@@ -585,6 +585,8 @@ class CypherTemporalOracleWithoutEraTest : CypherTemporalContract() {
     override val held = mapOf(
         "Arithmetic on temporal values read from the store" to listOf(CypherSpec.Hold("liberation-data/drivine4j#418", listOf("oracle"), steps = listOf(3, 4, 5, 6, 7, 10))),
         "A duration divided, and its seconds written" to listOf(CypherSpec.Hold("liberation-data/drivine4j#418", listOf("oracle"), steps = listOf(5))),
+        // Two values read from the store, of a nanosecond past the microsecond, worked out by the arithmetic function.
+        "A nanosecond past the microsecond" to listOf(CypherSpec.Hold("liberation-data/drivine4j#418", listOf("oracle"), steps = listOf(16))),
     )
 
     @Test
