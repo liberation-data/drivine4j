@@ -186,9 +186,19 @@ another kind, as Neo4j refuses it when it plans the statement: `RETURN 123 AND t
 the index of a list or a map written that isn't indexed by its kind, as in `WITH [1] AS l RETURN l[$k]` given a text,
 and a map, or a list of maps or of lists, written in `SET`, are refused too, though Neo4j fails on them only when a row
 reaches them: such a statement is refused even where it would match nothing. A statement is compiled for each call,
-with the parameters it is given, so a value given refuses that call alone. A value whose kind is known only when the
-row is read, such as a property or a parameter, is compiled: where it is of the wrong kind, the statement may give null
-where Neo4j fails.
+with the parameters it is given, so a value given refuses that call alone: a parameter given a value of another kind
+than `AND`, `OR`, `XOR`, `NOT`, `IN` or a property takes, null and a temporal value aside, is refused too, as in
+`RETURN $p AND true`, `RETURN 1 IN $p` and `RETURN $p.num` with `p` 1. So are a list or a map given to `AND`, `OR`,
+`XOR` or `NOT`, a map given to `IN`, and a list whose property is read. A parameter a `WITH` names again is not
+(`WITH $p AS q RETURN q AND true`).
+
+A value whose kind is known only when the row is read, such as a property or an unwound item, is compiled. Read as a
+predicate (a `WHERE`, `NOT`, `XOR`, a `CASE`'s `WHEN`, or a list's or a quantifier's filter) where it turns out a number
+or a text, it fails the statement as it runs, as on Neo4j
+([#420](https://github.com/liberation-data/drivine4j/issues/420)), and so does a parameter read so by a `WHERE`, a
+`WHEN` or a filter. A list or a map there is null, where Neo4j reads a list as whether it holds an item, and a map as
+true. Elsewhere, where it is of the wrong kind, the statement may give null or false where Neo4j fails or gives another
+value, as `n.v AND true` gives null of a number.
 
 A variable used as two kinds is refused too, as Neo4j refuses it: `MATCH (a)-[a]->()` or `WITH true AS n MATCH (n)`
 fails with `a is a node, and is used as a relationship: a variable is of one kind, as in Neo4j.` So is one a pattern
