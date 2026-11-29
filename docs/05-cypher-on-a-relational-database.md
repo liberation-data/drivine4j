@@ -196,9 +196,9 @@ A value whose kind is known only when the row is read, such as a property or an 
 predicate (a `WHERE`, `NOT`, `XOR`, a `CASE`'s `WHEN`, or a list's or a quantifier's filter) where it turns out a number
 or a text, it fails the statement as it runs, as on Neo4j
 ([#420](https://github.com/liberation-data/drivine4j/issues/420)), and so does a parameter read so by a `WHERE`, a
-`WHEN` or a filter. A list or a map there is null, where Neo4j reads a list as whether it holds an item, and a map as
-true. Elsewhere, where it is of the wrong kind, the statement may give null or false where Neo4j fails or gives another
-value, as `n.v AND true` gives null of a number.
+`WHEN` or a filter. A list, a map or a temporal value there is null, where Neo4j reads a list as whether it holds an
+item, and a map as true. Elsewhere, where it is of the wrong kind, the statement may give null or a truth value where
+Neo4j fails or gives another value, as `n.v AND true` gives null of a number.
 
 A variable used as two kinds is refused too, as Neo4j refuses it: `MATCH (a)-[a]->()` or `WITH true AS n MATCH (n)`
 fails with `a is a node, and is used as a relationship: a variable is of one kind, as in Neo4j.` So is one a pattern
