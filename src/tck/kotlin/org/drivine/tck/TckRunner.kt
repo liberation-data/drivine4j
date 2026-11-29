@@ -356,12 +356,12 @@ fun isRefusal(e: Throwable, query: String? = null): Boolean = chain(e).any { t -
 }
 
 /**
- * Whether the error [message] is the store's refusal of a fraction of a second past the microsecond, which it can't keep
- * (drivine4j#421): by its words on SQLite and Postgres; on SQLite also by the words the compiler writes in place of such a
- * fraction, which the store's read of the text then quotes as it fails, where a value kept since drivine-cypher-spec#302 is
- * worked out as the statement runs; on Oracle, where a refusal by name is a failing `TO_NUMBER` of its words, by ORA-01722 on
- * their first letter, and only for a [query] that gives such a fraction ([subMicrosecond]), so no other failure of that kind
- * is taken for it.
+ * Whether the error [message] is the refusal of a fraction of a second past the microsecond that a store gave before
+ * compiler 0.54.0, which works such a value out (drivine4j#421; taking this test out is drivine4j#921): by its words on
+ * SQLite and Postgres; on SQLite also by the words the compiler writes in place of such a fraction, which the store's read
+ * of the text then quotes as it fails, where a value kept since drivine-cypher-spec#302 is worked out as the statement runs;
+ * on Oracle, where a refusal by name is a failing `TO_NUMBER` of its words, by ORA-01722 on their first letter, and only for
+ * a [query] that gives such a fraction ([subMicrosecond]), so no other failure of that kind is taken for it.
  */
 fun subMicrosecondRefused(message: String, query: String?): Boolean =
     message.contains("past the microsecond isn't kept by the store") || message.contains("past the microsecond (drivine4j#421)") ||
