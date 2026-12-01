@@ -20,52 +20,90 @@ open build/reports/jacoco/test/html/index.html
 
 ## CI/CD Pipeline
 
-The project uses GitHub Actions for continuous integration. The workflow runs on:
-- Every push to `main` or `develop` branches
-- Every pull request to `main` or `develop` branches
+CI is a GitHub Actions workflow, `.github/workflows/ci.yml`. Its comments explain each job, so read it for detail; this
+section is the map.
 
-### What the CI Does
+### When CI runs
 
-1. **Builds the project** using Gradle
-2. **Runs all tests** against a Neo4j 5.28 service container
-3. **Generates readable test reports** that appear directly in the GitHub UI
-4. **Uploads test artifacts** including:
-   - XML test results
-   - HTML test reports (browsable)
-   - Code coverage reports (JaCoCo)
+- Every push to `main` or `develop`.
+- Every pull request to `main` or `develop`, when it is opened, reopened, pushed to, or given a label. A new push or a
+  new label cancels the pull request's run that is still going and starts a fresh one.
+- When another workflow calls it (`workflow_call`), as the nightly and the release do. The caller can pass
+  `full: true` to ask for the full run.
+
+### What a pull request runs
+
+Each job shows up as a check with the name in parentheses:
+
+- `tree` (`record the tree`) records the git tree the run tested, as an artifact. A release uses it to decide whether
+  it can trust this run.
+- `cypher-spec` runs `scripts/check-cypher-spec.sh`, which checks the copied Cypher spec against its tag.
+- `release-version` runs the tests of the release scripts: the version script, the CI trust script and the test sets
+  script.
+- `test-apoc` (`test (APOC_SORT_MAPS, <part>)`) runs the suite on Neo4j with APOC map sorting. It also runs the
+  Postgres tests.
+- `test-call-subquery` (`test (CALL_SUBQUERY, <part>)`) runs the suite on Neo4j with CALL subqueries.
+- `test-falkordb` (`test (FalkorDB)`) and `test-memgraph` (`test (Memgraph)`) run what only those engines run, on a
+  datasource of their own.
+- `test-oracle` (`test (Oracle, <part>)`) runs the Oracle tests, which a plain `./gradlew test` leaves out.
+- `test-postgres` (`test (Postgres)`) builds every module, checks that each committed `.drivine/model.json` is the one
+  the build writes, and runs the sample and Spring tests on Postgres.
+
+No job has a condition that skips it, because a release trusts a CI run only when every one of its jobs passed.
+
+The two Neo4j variants and Oracle are split into shards that run side by side, each on containers of its own. The
+shards cover the pull request set: every test class not marked `@Nightly` (`org.drivine.test.Nightly`). Oracle also
+has a `spring` part for the coroutines, sample and Spring tests. FalkorDB, Memgraph and Postgres run one part, `all`.
+`scripts/ci-test-part.sh` says what each part runs, and the shard counts are in `.github/workflows/ci.yml`.
+
+Every test job runs through the shared action `.github/actions/test-part/action.yml`. It sets up the JDK, publishes the
+pinned Cypher compiler with `scripts/compiler-local.sh`, pulls the database image the variant needs, and runs
+`scripts/ci-test-part.sh <variant> <part>`.
+
+### The full run
+
+The full run adds a `nightly` part to the two Neo4j variants and to Oracle, which runs only the classes marked
+`@Nightly`. These are the slow or demanding tests a pull request leaves out. Three things turn it on:
+
+- a push to `main` or `develop`;
+- the `full-ci` label on a pull request (adding the label starts a new run);
+- `full: true` passed by a workflow that calls CI.
+
+A pull request without the label runs only the pull request set.
+
+### The nightly run
+
+`.github/workflows/nightly.yml` runs every day on a schedule, and can be run by hand. It calls CI with `full: true`
+on `main`, using the images `gradle/test-images.txt` pins. When it fails it opens an issue labelled `nightly`, or
+comments on the one already open, naming the failed jobs, their failing tests and the commits since the last nightly
+that passed. When it passes again it closes that issue. `.github/workflows/nightly-latest.yml` runs the tests on the
+latest images instead.
+
+### How a release reuses CI
+
+Merging a version bump runs the release workflow. It skips running CI again when a full CI run has already passed on
+the same git tree, either a push run or a pull request run that included the nightly parts, which is why
+"Prepare release" labels its pull request `full-ci`. Otherwise it runs CI with `full: true` as its gate. See
+`RELEASING.md`.
 
 ### Reading Test Results
 
 #### In the GitHub UI
 
-After a workflow completes:
-
-1. **Check Summary**: Click on the workflow run → See "Test Results" section with:
-   - Total tests run
-   - Passed/Failed/Skipped counts
-   - List of all test cases with status
-   - Detailed failure messages for failed tests
-
-2. **Annotations**: Failed tests appear as annotations in the "Files changed" tab of PRs
+Each test job publishes a check named `Test Results (<name>, <part>)`, for example
+`Test Results (Oracle, spring)`. Open it from the pull request's checks or the workflow run to see the counts, every
+test case and the failure messages. Failed tests also appear as annotations.
 
 #### Downloadable Reports
 
-Test artifacts are available for 30 days:
+Each test job uploads two artifacts, kept for 30 days. Find them at the bottom of the workflow run's page:
 
-1. Go to the workflow run
-2. Scroll to "Artifacts" at the bottom
-3. Download:
-   - `test-report-html` - Full HTML report (open index.html)
-   - `test-results` - XML results for import into IDEs
-   - `coverage-report` - Code coverage HTML report
+- `test-results-<variant>-<part>` holds the XML results and the HTML test report (open `index.html` under
+  `build/reports/tests/test/`). It is uploaded whether the job passed or failed.
+- `coverage-report-<variant>-<part>` holds the JaCoCo coverage report, and is uploaded only when the job succeeded.
 
-### Matrix Testing
-
-The workflow tests against multiple configurations:
-- Java 21 (primary)
-- Gradle wrapper (primary) and Gradle 8.12.1
-
-This ensures compatibility across different build environments.
+An artifact name can't hold a `/`, so a shard's part is written with `-of-`: the first shard of APOC_SORT_MAPS uploads
+`test-results-APOC_SORT_MAPS-1-of-<n>`. The upload steps are in `.github/actions/test-part/action.yml`.
 
 ## Test Requirements
 
@@ -77,7 +115,7 @@ This ensures compatibility across different build environments.
 
 - Coverage reports are generated automatically
 - View them locally: `./gradlew jacocoTestReport && open build/reports/jacoco/test/html/index.html`
-- View them in CI: Download the `coverage-report` artifact
+- View them in CI: Download a `coverage-report-<variant>-<part>` artifact (uploaded only when the job succeeded)
 
 ## Local Neo4j Setup
 
@@ -102,7 +140,7 @@ docker run --rm \
 
 1. Check the "Test Results" section in the workflow summary
 2. Click on failed tests to see full stack traces
-3. Download `test-report-html` for detailed HTML report
+3. Download `test-results-<variant>-<part>`, which holds the HTML report
 
 ### Build Failures
 
