@@ -9,8 +9,9 @@
 # as a lookup by id reads it (an integer as its digits, a text quoted), and a root is found as that lookup finds it, through
 # the index over the id (drivine4j#868). Its `rows` are, for each id of a node that holds an
 # embedding the search can measure, in that order, the node's neighbours, best first, each its id and score, as the
-# module's statement gives them (VectorSearch, `{seed, near}`); an id of no node, or of a node without such an embedding,
-# has no row.
+# module's statement gives them (VectorSearch, `{seed, near}`), on a graph engine each with its place too, `pos`, by which
+# the library gives back its own id (`VectorPlan.places`) and which `rows` leaves out; an id of no node, or of a node
+# without such an embedding, has no row.
 #
 # The stores are neo4j, memgraph, falkordb, postgres, oracle and sqlite; `graph` names the first three and `sql` the rest.
 # A runner empties the graph, makes each of `indexes`, as the schema API ensures a spec (store.yaml's DDL), writes `graph`,
