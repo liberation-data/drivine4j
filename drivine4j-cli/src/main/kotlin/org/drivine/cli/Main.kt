@@ -1,9 +1,7 @@
 package org.drivine.cli
 
-import org.jline.reader.EndOfFileException
 import org.jline.reader.LineReader
 import org.jline.reader.LineReaderBuilder
-import org.jline.reader.UserInterruptException
 import org.jline.reader.impl.LineReaderImpl
 import org.jline.terminal.Terminal
 import org.jline.terminal.TerminalBuilder
@@ -14,9 +12,7 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FileOutputStream
-import java.io.IOError
 import java.io.IOException
-import java.io.InterruptedIOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.io.PushbackReader
@@ -99,18 +95,11 @@ private fun askPasswordOnStderr(user: String?): String? = try {
 
 /**
  * [reader]'s line at [prompt], echoing nothing: null at the input's end (Ctrl-D), and [interrupted] at Ctrl-C, read as
- * the REPL's [TerminalLines] reads it, JLine giving it at times as the input's end or a failed stty.
+ * the REPL's [TerminalLines] reads it ([readOrInterrupted]).
  */
-internal fun readPassword(reader: LineReader, prompt: String, interrupted: () -> Nothing): String? = try {
+internal fun readPassword(reader: LineReader, prompt: String, interrupted: () -> Nothing): String? =
     // A mask of NULL_MASK echoes nothing.
-    reader.readLine(prompt, LineReaderImpl.NULL_MASK)
-} catch (e: UserInterruptException) {
-    interrupted()
-} catch (e: EndOfFileException) {
-    if (Thread.interrupted()) interrupted() else null
-} catch (e: IOError) {
-    if (e.cause is InterruptedIOException) interrupted() else throw e
-}
+    readOrInterrupted({ reader.readLine(prompt, LineReaderImpl.NULL_MASK) }, interrupted)
 
 /**
  * Whether stdin and stdout are terminals: where with no input given the REPL would run, and where `auto` prints `table`.
@@ -251,7 +240,7 @@ class Cli(
                 else -> given
             }
             Repl(terminal, history, plan.profile ?: plan.address.store.flag, say)
-                .run(session, emptyList())
+                .run(session)
         }
     }
 

@@ -311,8 +311,10 @@ class ReplTest {
         assertEquals(null, read { throw EndOfFileException() })
         assertEquals(Interrupted::class, read { throw org.jline.reader.UserInterruptException("") })
         assertEquals(Interrupted::class, read { Thread.currentThread().interrupt(); throw EndOfFileException() })
-        assertEquals(Interrupted::class, read { throw java.io.IOError(java.io.InterruptedIOException("Command interrupted")) })
+        assertEquals(Interrupted::class, read { Thread.currentThread().interrupt(); throw java.io.IOError(java.io.InterruptedIOException("Command interrupted")) })
         assertFalse(Thread.interrupted())
+        // Any other failure of the terminal is no Ctrl-C's.
+        kotlin.test.assertFailsWith<java.io.IOError> { read { throw java.io.IOError(java.io.IOException("gone")) } }
     }
 
     private fun posix() = File("/").toPath().fileSystem.supportedFileAttributeViews().contains("posix")

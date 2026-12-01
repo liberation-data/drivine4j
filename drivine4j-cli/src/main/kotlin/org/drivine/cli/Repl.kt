@@ -30,8 +30,8 @@ internal class Repl(
     /** What the REPL says to the user, on stderr: the banner, Ctrl-C's line, `Bye!`. */
     private val say: (String) -> Unit,
 ) {
-    /** Runs [session]'s inputs as typed, given [parameters] first: the exit code. */
-    fun run(session: Session, parameters: List<Assignment>): Int {
+    /** Runs [session]'s inputs as typed: the exit code. */
+    fun run(session: Session): Int {
         val kept = WholeStatements()
         val reader = LineReaderBuilder.builder()
             .terminal(terminal)
@@ -53,7 +53,7 @@ internal class Repl(
         statements = Statements(lines)
         val inputs = Inputs(statements, say) { input -> keep(kept, input) }
         val code = try {
-            session.run(parameters, inputs)
+            session.run(emptyList(), inputs)
         } finally {
             try {
                 kept.save()
@@ -212,7 +212,7 @@ internal class TerminalLines(
     private val reader: LineReader,
     private val prompt: () -> String,
     private val pending: () -> Boolean,
-    /** Sets the terminal's INT handler back to the REPL's, which a read that fails as below leaves as JLine's. */
+    /** Sets the terminal's INT handler back to the REPL's, which a Ctrl-C that fails JLine's stty leaves as JLine's. */
     private val restoreInterrupt: () -> Unit = {},
 ) : Reader() {
     private var line = ""
@@ -221,32 +221,13 @@ internal class TerminalLines(
     override fun read(buffer: CharArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
         while (at >= line.length) {
-            val next = try {
-                reader.readLine(if (pending()) CONTINUATION else prompt())
-            } catch (e: UserInterruptException) {
-                line = ""
-                at = 0
-                throw Dropped()
-            } catch (e: EndOfFileException) {
-                // JLine reads the terminal's wake at a Ctrl-C as the input's end at times (AbstractPty's 50 ms rule):
-                // the interrupt its INT handler set says it was Ctrl-C's, and left set it would fail terminal.close().
-                if (Thread.interrupted()) {
-                    line = ""
-                    at = 0
-                    throw Dropped()
-                }
-                if (pending()) throw Leave()
-                return -1
-            } catch (e: IOError) {
-                // A Ctrl-C whose interrupt comes again as JLine puts the terminal back, with stty, fails that: Ctrl-C's
-                // too. JLine sets the interrupt again, which would fail the next stty, and leaves its INT handler set.
-                if (e.cause !is InterruptedIOException) throw e
-                Thread.interrupted()
+            val next = readOrInterrupted({ reader.readLine(if (pending()) CONTINUATION else prompt()) }) {
+                // A failed stty leaves JLine's INT handler set: the REPL's is set back.
                 restoreInterrupt()
                 line = ""
                 at = 0
                 throw Dropped()
-            }
+            } ?: if (pending()) throw Leave() else return -1
             line = next + "\n"
             at = 0
         }
@@ -262,6 +243,25 @@ internal class TerminalLines(
         /** The prompt of each line of a statement after its first. */
         const val CONTINUATION = "  > "
     }
+}
+
+/**
+ * [read]'s line, read by JLine: null at the input's end (Ctrl-D), and [interrupted] at Ctrl-C, the thread's interrupt
+ * cleared. JLine gives a Ctrl-C as a [UserInterruptException], and at times as the input's end, reading the terminal's
+ * wake at it (AbstractPty's 50 ms rule), the thread interrupted by its INT handler, an interrupt that left set would fail
+ * terminal.close(); or as an [IOError] of an [InterruptedIOException], where the interrupt comes again as it puts the
+ * terminal back with stty, which fails that and leaves its INT handler set.
+ */
+internal fun readOrInterrupted(read: () -> String, interrupted: () -> Nothing): String? = try {
+    read()
+} catch (e: UserInterruptException) {
+    interrupted()
+} catch (e: EndOfFileException) {
+    if (Thread.interrupted()) interrupted() else null
+} catch (e: IOError) {
+    if (e.cause !is InterruptedIOException) throw e
+    Thread.interrupted()
+    interrupted()
 }
 
 /**
