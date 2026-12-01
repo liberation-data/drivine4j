@@ -134,7 +134,8 @@ JSON(JSON_QUERY(JSON_SERIALIZE(list RETURNING CLOB), '$[0]' RETURNING CLOB))
 
 Drivine reads an item so where it is a text, and an item of any other type with the plain `JSON_QUERY` (see
 `OracleCypherCompiler.listItem`). An unwound item, which `JSON_TABLE` takes out, ran clean as it was. A list made of a
-long property, `JSON_ARRAY(JSON_QUERY(props, '$.a' RETURNING JSON), 'y')`, crashes in its making, and isn't worked around.
+long property, `JSON_ARRAY(JSON_QUERY(props, '$.a' RETURNING JSON), 'y')`, crashed in its making; the compiler now reads
+such a member the CLOB way instead (`OracleLongReads`, liberation-data/drivine4j#670).
 
 ## Two texts, compared
 

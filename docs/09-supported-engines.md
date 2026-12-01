@@ -360,9 +360,10 @@ of the label. Graph Bench's hand-written 1-hop walk, at 100,000 people, went fro
 - A property that a `RETURN` or a `WITH` returns or passes on (`RETURN n.name`) is read through its text, which
   costs about 2.4 to 3.8 times a plain read: 100,000 rows of `RETURN n.name` take about 490 ms, against 150 ms.
   This works around an Oracle bug, seen on 23.26.3: a string past about 32 KB taken from JSON as JSON, returned or fed
-  on into more SQL, crashes the session (ORA-03113, with ORA-00600 [17114] or ORA-07445 in the alert log) over two or more rows. Only
-  an item that is the property itself is read so: one inside an item (`RETURN [n.name]`, `collect(n.name)`) is read as
-  JSON, as before, and isn't worked around. It goes once an Oracle release no longer crashes on the repro in
+  on into more SQL, crashes the session (ORA-03113, with ORA-00600 [17114] or ORA-07445 in the alert log) over two or more rows.
+  A long text property that is a member of a list or a map (`RETURN [n.name]`, `collect(n.name)`, a map projection) is
+  read through its text too ([#670](https://github.com/liberation-data/drivine4j/issues/670)), and the list or map
+  around it is read whole as JSON. It goes once an Oracle release no longer crashes on the repro in
   [docs/oracle-long-json-string-crash.md](../docs/oracle-long-json-string-crash.md). Such a text still can't be sorted
   by, grouped by or made `DISTINCT`: Oracle sorts and groups JSON only up to about 32 KB, and refuses the statement
   (ORA-40180), leaving the session open.
@@ -383,7 +384,8 @@ of the label. Graph Bench's hand-written 1-hop walk, at 100,000 people, went fro
   read by index, by `head()` or `last()`, or after a slice, of a list `split` makes, a stored list, or one a `WITH`
   passes on (`split(n.bio, 'x')[0]`, `head(n.tags)`), is read from the list's text where it is a text, at about 1.4 to
   2.5 times a plain read, and the list is written out whole for it. Any other item is read as before, and so is an
-  unwound item. A list made of a long property (`[n.bio, 'y']`) still takes the property out as JSON, as above.
+  unwound item. A list made of a long property (`[n.bio, 'y']`) takes the property out through its text, as above
+  ([#670](https://github.com/liberation-data/drivine4j/issues/670)).
 - So are reads of an argument of `coalesce()` that is a property of a node or a relationship
   ([#459](https://github.com/liberation-data/drivine4j/issues/459)), wherever the `coalesce()` is (`coalesce($p.q,
   n.bio)`, `size(trim(coalesce(n.bio, '')))`, `SET n.a = coalesce(n.bio, '')`): a text of at most 4,000 bytes is read
