@@ -170,10 +170,13 @@ class Cli(
             }
         return terminal.use {
             val say = { line: String -> fail(ExitCode.OK, line); Unit }
-            say(Repl.banner(plan.address.store, plan.address, plan.user))
             val session = Session(store, Renderer.of(plan.format, stdoutTerminal), output, dir, continueOnFailure = true, plan.explain) {
                 withoutMark(it.bufferedReader(Charsets.UTF_8))
             }
+            // The -P parameters, before the REPL starts: one that fails ends the run with 1, as the contract's Parameters says.
+            val assigned = session.run(plan.parameters, emptyList<Input>().iterator())
+            if (assigned != ExitCode.OK) return@use assigned
+            say(Repl.banner(plan.address.store, plan.address, plan.user))
             // A relative --history is the working directory's, as a relative -f is.
             val history = when (val given = plan.history) {
                 null -> Repl.defaultHistory(home)
@@ -181,7 +184,7 @@ class Cli(
                 else -> given
             }
             Repl(terminal, history, plan.profile ?: plan.address.store.flag, say)
-                .run(session, plan.parameters)
+                .run(session, emptyList())
         }
     }
 

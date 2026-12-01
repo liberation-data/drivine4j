@@ -62,7 +62,8 @@ internal class Repl(
 
     /**
      * [builder]'s history as [history] says: its file made first, readable by its owner alone. A file that can't be made
-     * or secured, as one in a folder the user can't write, keeps the history for the session alone, and says so.
+     * or secured, as one in a folder the user can't write, or read as UTF-8, keeps the history for the session alone, and
+     * says so.
      */
     private fun configure(builder: LineReaderBuilder) {
         when (val history = history) {
@@ -70,6 +71,8 @@ internal class Repl(
                 val file = File(history.path)
                 try {
                     secure(file)
+                    // JLine reads it as UTF-8 at the first prompt, and throws out of it where it can't: so it's read here.
+                    Files.newBufferedReader(file.toPath()).use { reader -> while (reader.readLine() != null) Unit }
                     builder.variable(LineReader.HISTORY_FILE, file.toPath())
                 } catch (e: IOException) {
                     say("drivine: can't keep the history in ${history.path}, so it's kept for this session alone: ${e.message ?: e.javaClass.name}")
@@ -142,6 +145,8 @@ internal class Repl(
                 posix(folder, "rwx------")
             }
             if (!file.exists()) file.createNewFile()
+            // A folder, as `--history .` names, is no history file: made the owner's alone, it couldn't be entered.
+            if (!file.isFile) throw IOException("it's not a file")
             posix(file, "rw-------")
         }
 

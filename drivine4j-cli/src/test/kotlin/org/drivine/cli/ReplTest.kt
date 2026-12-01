@@ -14,6 +14,7 @@ import java.io.StringWriter
 import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.io.path.createTempDirectory
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -43,17 +44,29 @@ class ReplTest {
         address: String = "sqlite::memory:",
     ): Session {
         val shown = ByteArrayOutputStream()
+        val finished = AtomicBoolean(false)
+        // Each prompt the terminal showed, for a line read or a Ctrl-C's: a key typed before the REPL asks for it, while
+        // a statement runs, is read after it, and a Ctrl-C then isn't the prompt's, so each waits for its prompt.
+        fun awaitPrompt(count: Int) {
+            val until = System.currentTimeMillis() + 10_000
+            while (PROMPT.findAll(shown.toString(Charsets.UTF_8)).count() < count && !finished.get() && System.currentTimeMillis() < until) {
+                Thread.sleep(20)
+            }
+        }
         // Typed a line, or a Ctrl-C, at a time, as a person types: the terminal reads a Ctrl-C as a signal, which would
         // race the keys after it were they all there at once.
         val typing = PipedOutputStream()
         val keyboard = PipedInputStream(typing, 64 * 1024)
         val typist = Thread {
             typing.use { pipe ->
-                Regex("[^\r\u0003]*[\r\u0003]|[^\r\u0003]+$").findAll(keys).forEach { chunk ->
+                val chunks = Regex("[^\r\u0003]*[\r\u0003]|[^\r\u0003]+$").findAll(keys).toList()
+                chunks.forEachIndexed { i, chunk ->
+                    awaitPrompt(i + 1)
                     Thread.sleep(PAUSE_MILLIS)
                     pipe.write(chunk.value.toByteArray(Charsets.UTF_8))
                     pipe.flush()
                 }
+                awaitPrompt(chunks.size + 1)
                 Thread.sleep(PAUSE_MILLIS)
             }
         }.apply { isDaemon = true; start() }
@@ -66,13 +79,17 @@ class ReplTest {
         val err = StringWriter()
         val exit = Cli(env, out, err, stdinTerminal = true, dir = home, terminal = terminal)
             .run(listOf("-a", address, "--format", "plain") + args)
+        finished.set(true)
         typist.join(10_000)
         return Session(exit, out.toString(), err.toString(), shown.toString(Charsets.UTF_8))
     }
 
     private companion object {
-        /** The pause before each line typed: long enough for the REPL to have read the one before. */
-        const val PAUSE_MILLIS = 250L
+        /** The pause after the prompt before each line typed: for the line reader to be reading. */
+        const val PAUSE_MILLIS = 50L
+
+        /** The REPL's prompts, the first line's and a statement's after. */
+        val PROMPT = Regex("drivine@\\w+[>#] |  > ")
     }
 
     @Test
@@ -110,7 +127,7 @@ class ReplTest {
     @Test
     fun `Ctrl-C inside a transaction drops the statement being typed and leaves the transaction open, as nothing failed`() {
         val session = repl(":begin\rCREATE (:R);\rMATCH (n)\r\u0003:commit\rMATCH (n:R) RETURN count(n) AS c;\r:exit\r")
-        assertEquals("c\n1\n", session.stdout)
+        assertEquals("c\n1\n", session.stdout, session.stderr)
         assertTrue(Repl.INTERRUPTED in session.stderr, session.stderr)
         assertEquals(0, session.exit)
     }
@@ -123,6 +140,17 @@ class ReplTest {
         Cli(mapOf("HOME" to home.path), out, StringWriter(), dir = home)
             .run(listOf("-a", "sqlite:$db", "--format", "plain", "MATCH (n:R) RETURN count(n) AS c"))
         assertEquals("c\n0\n", out.toString())
+    }
+
+    @Test
+    fun `the -P parameters are set before the REPL starts, and one that fails ends the run with 1 before its banner`() {
+        val set = repl("RETURN \$x AS x;\r:exit\r", "-P", "x => 5")
+        assertEquals("x\n5\n", set.stdout)
+        assertEquals(0, set.exit)
+        val failed = repl(":exit\r", "-P", "x => 1/0")
+        assertEquals(1, failed.exit)
+        assertFalse("Connected to" in failed.stderr, failed.stderr)
+        assertFalse("Bye!" in failed.stderr, failed.stderr)
     }
 
     @Test
@@ -154,6 +182,8 @@ class ReplTest {
         repl("RETURN 1;\r:exit\r", "--history", "in-memory")
         repl("RETURN 1;\r:exit\r", "--history", "disable")
         assertFalse(File(home, ".drivine").exists())
+        // With no home, there's no default file: the session's alone.
+        assertEquals(History.InMemory, Repl.defaultHistory(null))
     }
 
     @Test
@@ -176,6 +206,28 @@ class ReplTest {
         } finally {
             locked.setWritable(true)
         }
+    }
+
+    @Test
+    fun `a history that names a folder keeps the history for the session, and leaves the folder's permissions as they were`() {
+        val folder = File(home, "work").apply { mkdirs() }
+        val before = if (posix()) PosixFilePermissions.toString(Files.getPosixFilePermissions(folder.toPath())) else null
+        val session = repl("RETURN 1 AS n;\r:exit\r", "--history", folder.path)
+        assertEquals(0, session.exit)
+        assertEquals("n\n1\n", session.stdout)
+        assertTrue("can't keep the history" in session.stderr, session.stderr)
+        if (posix()) assertEquals(before, PosixFilePermissions.toString(Files.getPosixFilePermissions(folder.toPath())))
+    }
+
+    @Test
+    fun `a history file that isn't UTF-8 keeps the history for the session, says so, and is left as it was`() {
+        val bytes = "1700000000000:RETURN \u00ff;\n".toByteArray(Charsets.ISO_8859_1)
+        val file = File(home, "latin1").apply { writeBytes(bytes) }
+        val session = repl("RETURN 1 AS n;\r:exit\r", "--history", file.path)
+        assertEquals(0, session.exit)
+        assertEquals("n\n1\n", session.stdout)
+        assertTrue("can't keep the history" in session.stderr, session.stderr)
+        assertTrue(bytes.contentEquals(file.readBytes()))
     }
 
     @Test
