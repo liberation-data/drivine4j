@@ -160,16 +160,27 @@ class Cli(
      */
     private fun repl(plan: Plan, store: Store): Int {
         val terminal = terminal?.invoke() ?: TerminalBuilder.builder().system(true)
-            // Ctrl-C while a statement runs ends the run, as outside the REPL: JLine's own reading of it is at the prompt.
             .signalHandler(Terminal.SignalHandler.SIG_DFL)
             .build()
+            .apply {
+                // Ctrl-C while a statement runs ends the run with 130, as outside the REPL: JLine's own reading of it is
+                // at the prompt. Ended as the JVM ends it, with the shutdown hooks run, so sqlite::memory:'s scratch is
+                // deleted: SIG_DFL, the OS's, would kill the process with none run.
+                handle(Terminal.Signal.INT) { Runtime.getRuntime().exit(ExitCode.INTERRUPTED) }
+            }
         return terminal.use {
             val say = { line: String -> fail(ExitCode.OK, line); Unit }
             say(Repl.banner(plan.address.store, plan.address, plan.user))
             val session = Session(store, Renderer.of(plan.format, stdoutTerminal), output, dir, continueOnFailure = true, plan.explain) {
                 withoutMark(it.bufferedReader(Charsets.UTF_8))
             }
-            Repl(terminal, plan.history ?: Repl.defaultHistory(home), plan.profile ?: plan.address.store.flag, say)
+            // A relative --history is the working directory's, as a relative -f is.
+            val history = when (val given = plan.history) {
+                null -> Repl.defaultHistory(home)
+                is History.File -> History.File(File(given.path).let { if (it.isAbsolute) it else File(dir, given.path) }.path)
+                else -> given
+            }
+            Repl(terminal, history, plan.profile ?: plan.address.store.flag, say)
                 .run(session, plan.parameters)
         }
     }

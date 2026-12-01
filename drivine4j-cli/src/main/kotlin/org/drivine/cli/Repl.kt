@@ -7,6 +7,7 @@ import org.jline.reader.LineReaderBuilder
 import org.jline.reader.UserInterruptException
 import org.jline.terminal.Terminal
 import java.io.File
+import java.io.IOException
 import java.io.Reader
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -59,13 +60,20 @@ internal class Repl(
     /** The prompt: `drivine@NAME> `, or `drivine@NAME# ` inside a transaction. */
     private fun prompt(session: Session) = "drivine@$name${if (session.inTransaction) "# " else "> "}"
 
-    /** [builder]'s history as [history] says: its file made first, readable by its owner alone. */
+    /**
+     * [builder]'s history as [history] says: its file made first, readable by its owner alone. A file that can't be made
+     * or secured, as one in a folder the user can't write, keeps the history for the session alone, and says so.
+     */
     private fun configure(builder: LineReaderBuilder) {
         when (val history = history) {
             is History.File -> {
                 val file = File(history.path)
-                secure(file)
-                builder.variable(LineReader.HISTORY_FILE, file.toPath())
+                try {
+                    secure(file)
+                    builder.variable(LineReader.HISTORY_FILE, file.toPath())
+                } catch (e: IOException) {
+                    say("drivine: can't keep the history in ${history.path}, so it's kept for this session alone: ${e.message ?: e.javaClass.name}")
+                }
             }
             History.InMemory -> Unit
             History.Disabled -> builder.variable(LineReader.HISTORY_SIZE, 0).variable(LineReader.HISTORY_FILE_SIZE, 0)

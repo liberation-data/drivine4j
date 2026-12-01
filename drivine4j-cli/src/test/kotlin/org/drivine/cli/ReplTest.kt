@@ -33,7 +33,12 @@ class ReplTest {
     private data class Session(val exit: Int, val stdout: String, val stderr: String, val shown: String)
 
     /** The REPL run with [args], given [keys] typed at its terminal, then the end of its input (Ctrl-D). */
-    private fun repl(keys: String, vararg args: String, env: Map<String, String> = mapOf("HOME" to home.path)): Session {
+    private fun repl(
+        keys: String,
+        vararg args: String,
+        env: Map<String, String> = mapOf("HOME" to home.path),
+        address: String = "sqlite::memory:",
+    ): Session {
         val shown = ByteArrayOutputStream()
         // Typed a line, or a Ctrl-C, at a time, as a person types: the terminal reads a Ctrl-C as a signal, which would
         // race the keys after it were they all there at once.
@@ -57,7 +62,7 @@ class ReplTest {
         val out = StringWriter()
         val err = StringWriter()
         val exit = Cli(env, out, err, stdinTerminal = true, dir = home, terminal = terminal)
-            .run(listOf("-a", "sqlite::memory:", "--format", "plain") + args)
+            .run(listOf("-a", address, "--format", "plain") + args)
         typist.join(10_000)
         return Session(exit, out.toString(), err.toString(), shown.toString(Charsets.UTF_8))
     }
@@ -100,6 +105,24 @@ class ReplTest {
     }
 
     @Test
+    fun `Ctrl-C inside a transaction drops the statement being typed and leaves the transaction open, as nothing failed`() {
+        val session = repl(":begin\rCREATE (:R);\rMATCH (n)\r\u0003:commit\rMATCH (n:R) RETURN count(n) AS c;\r:exit\r")
+        assertEquals("c\n1\n", session.stdout)
+        assertTrue(Repl.INTERRUPTED in session.stderr, session.stderr)
+        assertEquals(0, session.exit)
+    }
+
+    @Test
+    fun `Ctrl-D inside a transaction rolls it back`() {
+        val db = File(home, "graph.db").path
+        repl(":begin\rCREATE (:R);\r", address = "sqlite:$db")
+        val out = StringWriter()
+        Cli(mapOf("HOME" to home.path), out, StringWriter(), dir = home)
+            .run(listOf("-a", "sqlite:$db", "--format", "plain", "MATCH (n:R) RETURN count(n) AS c"))
+        assertEquals("c\n0\n", out.toString())
+    }
+
+    @Test
     fun `Ctrl-D leaves, dropping a statement half typed`() {
         val session = repl("RETURN 1 AS n;\rRETURN 2 AS m\r")
         assertEquals("n\n1\n", session.stdout)
@@ -129,6 +152,30 @@ class ReplTest {
         repl("RETURN 1;\r:exit\r", "--history", "disable")
         assertFalse(File(home, ".drivine").exists())
     }
+
+    @Test
+    fun `a relative history file is the working directory's, and one made readable by others is made the owner's alone`() {
+        val file = File(home, "h.txt").apply { writeText("") }
+        if (posix()) Files.setPosixFilePermissions(file.toPath(), PosixFilePermissions.fromString("rw-r--r--"))
+        repl("RETURN 1;\r:exit\r", "--history", "h.txt")
+        assertEquals(listOf("RETURN 1;", ":exit"), file.readLines().map { it.substringAfter(':') })
+        if (posix()) assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file.toPath())))
+    }
+
+    @Test
+    fun `a history file that can't be made keeps the history for the session, says so, and the REPL runs`() {
+        val locked = File(home, "locked").apply { mkdirs(); setWritable(false) }
+        try {
+            val session = repl("RETURN 1 AS n;\r:exit\r", "--history", File(locked, "sub/h").path)
+            assertEquals(0, session.exit)
+            assertEquals("n\n1\n", session.stdout)
+            assertTrue("can't keep the history" in session.stderr, session.stderr)
+        } finally {
+            locked.setWritable(true)
+        }
+    }
+
+    private fun posix() = File("/").toPath().fileSystem.supportedFileAttributeViews().contains("posix")
 
     @Test
     fun `a statement typed earlier is reached with the up arrow`() {

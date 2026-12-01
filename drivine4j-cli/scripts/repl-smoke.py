@@ -14,12 +14,17 @@ import struct
 import termios
 import select
 import sys
+import tempfile
 import time
 
 
-def main(binary):
+def typed(binary, keys):
+    """The REPL on sqlite::memory: given each of [keys] in turn, a pause after each: what it showed and its exit code."""
     pid, fd = pty.fork()
     if pid == 0:
+        # The scratch in the temporary folder this script looks in: the JVM's start script reads JAVA_OPTS, the binary
+        # /tmp, which is this script's too where TMPDIR isn't set, as on CI.
+        os.environ["JAVA_OPTS"] = "-Djava.io.tmpdir=" + tempfile.gettempdir()
         os.execv(binary, [binary, "-a", "sqlite::memory:", "--format", "plain", "--history", "in-memory"])
     # 24 rows of 80 columns: a terminal of no width, as a new one is, shows the prompt squeezed to nothing.
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
@@ -40,8 +45,8 @@ def main(binary):
                 shown += data
 
     drain(5)
-    for keys in [b"RETURN 1 AS n;\r", b"RETURN\r", b"2 AS m;\r", b"RETURN 3 AS k\r", b"\x03", b":exit\r"]:
-        os.write(fd, keys)
+    for key in keys:
+        os.write(fd, key)
         drain(2)
     drain(3)
     _, status = os.waitpid(pid, 0)
@@ -49,10 +54,25 @@ def main(binary):
     text = shown.decode("utf-8", "replace")
     print(text)
     print(f"exit {code}")
+    return text, code
+
+
+def scratches():
+    return {name for name in os.listdir(tempfile.gettempdir()) if name.startswith("drivine-")}
+
+
+def main(binary):
+    text, code = typed(binary, [b"RETURN 1 AS n;\r", b"RETURN\r", b"2 AS m;\r", b"RETURN 3 AS k\r", b"\x03", b":exit\r"])
     wanted = ["Connected to SQLite", "drivine@sqlite> ", "  > ", "n\r\n1", "m\r\n2", "Interrupted", "Bye!"]
     missing = [w for w in wanted if w not in text]
     if code != 0 or missing or "k\r\n3" in text:
         print(f"::error::The REPL on a terminal didn't show {missing}, ran the statement Ctrl-C dropped, or exited with {code}")
+        sys.exit(1)
+    before = scratches()
+    text, code = typed(binary, [b"UNWIND range(1, 1000000000) AS x RETURN count(x) AS c;\r", b"\x03"])
+    left = scratches() - before
+    if code != 130 or left:
+        print(f"::error::Ctrl-C while a statement ran exited with {code}, not 130, or left sqlite::memory:'s scratch {left}")
         sys.exit(1)
 
 

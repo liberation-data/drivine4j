@@ -17,6 +17,9 @@ object ExitCode {
 
     /** The store can't be reached, or it refused the user and password. Nothing ran. */
     const val UNREACHABLE = 3
+
+    /** Ctrl-C (SIGINT) while a statement runs: 128 and the signal's 2, as the contract's "The REPL" says. */
+    const val INTERRUPTED = 130
 }
 
 /** An invocation the CLI refuses, with the one line it prints to stderr: exit code [ExitCode.BAD_INVOCATION]. */
