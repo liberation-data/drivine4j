@@ -173,7 +173,8 @@ internal interface GraphBackend {
      * The search, for each root among [ids] that holds the embedding [property] names (null for the only
      * one the fragment declares), for its nearest among the other [ids]: one row for each such root,
      * `{seed, near}`, `near` up to [topK] of `{id, score}`, best first, none of them the seed, none
-     * scoring under [threshold]. A root with no neighbour left still has its row, with `near` empty. The
+     * scoring under [threshold]. A root with no neighbour left still has its row, with `near` empty. A graph engine's
+     * row and each of its neighbours have their `pos` beside ([GraphStatement.places]). The
      * score is the one [nearest] gives for the same pair. The [ids] come in the `@NodeId` type's own order
      * (`AmongOrder`), which breaks a tie of two scores; with [AmongNeighbours.AFTER] a root keeps only the ids after it there.
      *

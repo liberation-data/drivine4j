@@ -43,7 +43,7 @@ class NearestAmongPlannerTest {
         @VectorIndex val embedding: List<Float>?,
     )
 
-    /** A fragment of two labels, so a node the index on the first yields is checked for the second. */
+    /** A fragment of two labels, so a node the index on the first yields may be no root. */
     @NodeFragment(labels = ["Doc", "Draft"])
     data class DraftNode(@NodeId val id: String, @VectorIndex val embedding: List<Float>?)
 
