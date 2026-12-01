@@ -73,15 +73,32 @@ class ArgsTest {
     }
 
     @Test
+    fun `table's sample and wrap are taken, by the next argument or after an equals sign, and default to 1000 and true`() {
+        assertEquals(Table(), run("RETURN 1").table)
+        assertEquals(Table(sampleRows = 10, wrap = false), run("--sample-rows", "10", "--wrap", "false", "RETURN 1").table)
+        assertEquals(Table(sampleRows = 1, wrap = true), run("--sample-rows=1", "--wrap=true", "RETURN 1").table)
+        // A whole number past an Int's range is one too: it samples every row there can be.
+        assertEquals(Table(sampleRows = Int.MAX_VALUE), run("--sample-rows", "99999999999", "RETURN 1").table)
+    }
+
+    @Test
     fun `a flag's missing or bad value is refused`() {
         assertTrue("-a needs a value" in refused("-a"))
         assertTrue("-c needs a value" in refused("RETURN 1", "-c"))
         assertTrue("xml" in refused("--format", "xml"))
         assertTrue("verbose" in refused("--format", "verbose"))
         assertTrue("give auto, table, plain, json or csv" in refused("--format", "xml"))
-        // table's own flags come later: refused, and said so.
-        assertTrue("--sample-rows comes later" in refused("--format", "table", "--sample-rows", "10", "RETURN 1"))
-        assertTrue("--wrap comes later" in refused("--format", "table", "--wrap", "false", "RETURN 1"))
+        // table's own flags: a whole number of rows, 1 or more, and true or false; a value that isn't a plain word isn't echoed.
+        for (bad in listOf("0", "-1", "x", "1.5", "00", "١٢", "")) {
+            assertEquals("drivine: --sample-rows ${Args.shownValue(bad)} isn't a number of rows: give a whole number, 1 or more", refused("--sample-rows", bad))
+        }
+        assertEquals("drivine: --sample-rows that value isn't a number of rows: give a whole number, 1 or more", refused("--sample-rows", "s3cr3t!"))
+        assertEquals("drivine: --sample-rows that value isn't a number of rows: give a whole number, 1 or more", refused("--sample-rows=s3cr3t!"))
+        assertEquals("drivine: --wrap that value isn't one: give true or false", refused("--wrap", "s3cr3t!"))
+        assertEquals("drivine: --wrap that value isn't one: give true or false", refused("--wrap=s3cr3t!"))
+        assertEquals("drivine: --wrap maybe isn't one: give true or false", refused("--wrap", "maybe"))
+        assertEquals("drivine: --wrap TRUE isn't one: give true or false", refused("--wrap", "TRUE"))
+        assertEquals("drivine: --sample-rows needs a value; see --help", refused("--sample-rows"))
         assertTrue("isn't a store" in refused("--type", "neptune"))
         assertTrue("takes no value" in refused("--help=yes"))
         // A short flag with something attached is named as itself, not as an unknown flag.

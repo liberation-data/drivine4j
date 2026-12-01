@@ -30,6 +30,98 @@ cases:
     stdout: "+-------------------------------------------------+\n| n | s   | z    | l        | m      | f   | b    |\n+-------------------------------------------------+\n| 1 | \"a\" | NULL | [1, \"b\"] | {k: 2} | 1.5 | TRUE |\n+-------------------------------------------------+\n\n1 row\n"
     exit: 0
 
+  - name: "table sizes its columns from every row it samples, 1000 by default"
+    args: ["--format", "table", "UNWIND ['a', 'bbbbbbbbbb', 'cccccccccccccccccccccccccccccc'] AS s RETURN s, size(s) AS n"]
+    stdout: "+---------------------------------------+\n| s                                | n  |\n+---------------------------------------+\n| \"a\"                              | 1  |\n| \"bbbbbbbbbb\"                     | 10 |\n| \"cccccccccccccccccccccccccccccc\" | 30 |\n+---------------------------------------+\n\n3 rows\n"
+    exit: 0
+
+  - name: "table wraps a value wider than its column, from a row after --sample-rows, onto lines that start with a backslash"
+    args: ["--format", "table", "--sample-rows", "1", "UNWIND ['a', 'bbbbbbbbbb', 'cccccccccccccccccccccccccccccc'] AS s RETURN s, size(s) AS n"]
+    stdout: "+---------------------------+\n| s   | n                   |\n+---------------------------+\n| \"a\" | 1                   |\n| \"bb | 10                  |\n\\ bbb |                     |\n\\ bbb |                     |\n\\ bb\" |                     |\n| \"cc | 30                  |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ c\"  |                     |\n+---------------------------+\n\n3 rows\n"
+    exit: 0
+    note: "cypher-shell 2026.10.1's verbose output. The numbers' column is 19 wide, as more rows came than were sampled."
+
+  - name: "table with --wrap false cuts a value wider than its column, and ends it with an ellipsis"
+    args: ["--format", "table", "--sample-rows", "1", "--wrap", "false", "UNWIND ['a', 'bbbbbbbbbb', 'cccccccccccccccccccccccccccccc'] AS s RETURN s, size(s) AS n"]
+    stdout: "+---------------------------+\n| s   | n                   |\n+---------------------------+\n| \"a\" | 1                   |\n| \"b… | 10                  |\n| \"c… | 30                  |\n+---------------------------+\n\n3 rows\n"
+    exit: 0
+
+  - name: "table keeps the room of numbers it didn't sample only where rows came after the sample"
+    args: ["--format", "table", "--sample-rows", "2", "UNWIND [1, 2] AS i RETURN i, 'x' AS s"]
+    stdout: "+---------+\n| i | s   |\n+---------+\n| 1 | \"x\" |\n| 2 | \"x\" |\n+---------+\n\n2 rows\n"
+    exit: 0
+
+  - name: "table gives a sampled column of numbers 19, and others their sampled width, where rows came after the sample"
+    args: ["--format", "table", "--sample-rows", "1", "UNWIND [1, 2] AS i RETURN i, 'x' AS s, true AS b"]
+    stdout: "+----------------------------------+\n| i                   | s   | b    |\n+----------------------------------+\n| 1                   | \"x\" | TRUE |\n| 2                   | \"x\" | TRUE |\n+----------------------------------+\n\n2 rows\n"
+    exit: 0
+
+  - name: "table gives a sampled column of floats 19 too, where rows came after the sample"
+    args: ["--format", "table", "--sample-rows", "1", "UNWIND [1.5, 2.5] AS f RETURN f"]
+    stdout: "+---------------------+\n| f                   |\n+---------------------+\n| 1.5                 |\n| 2.5                 |\n+---------------------+\n\n2 rows\n"
+    exit: 0
+    note: "As cypher-shell 2026.10.1 was recorded giving it."
+
+  - name: "table wraps two cells of one row side by side"
+    args: ["--format", "table", "--sample-rows", "1", "UNWIND ['ab', 'abcd'] AS s RETURN s, s AS t"]
+    stdout: "+-------------+\n| s    | t    |\n+-------------+\n| \"ab\" | \"ab\" |\n| \"abc | \"abc |\n\\ d\"   \\ d\"   |\n+-------------+\n\n2 rows\n"
+    exit: 0
+
+  - name: "table breaks a value at its line breaks"
+    args: ["--format", "table", "RETURN 'ab\\n\\nc' AS a_long_header"]
+    stdout: "+---------------+\n| a_long_header |\n+---------------+\n| \"ab           |\n\\               |\n\\ c\"            |\n+---------------+\n\n1 row\n"
+    exit: 0
+
+  - name: "table with --wrap false shows a value's first line, then an ellipsis"
+    args: ["--format", "table", "--wrap", "false", "RETURN 'ab\\nc' AS a_long_header"]
+    stdout: "+---------------+\n| a_long_header |\n+---------------+\n| \"ab…          |\n+---------------+\n\n1 row\n"
+    exit: 0
+
+  - name: "table with --wrap false cuts a value's first line even where it fits, to leave room for the ellipsis"
+    args: ["--format", "table", "--wrap", "false", "RETURN 'a\\nb' AS s"]
+    stdout: "+----+\n| s  |\n+----+\n| \"… |\n+----+\n\n1 row\n"
+    exit: 0
+
+  - name: "table gives a column of numbers and nulls only its sampled width, where rows came after the sample"
+    args: ["--format", "table", "--sample-rows", "2", "UNWIND [1, null, 2] AS i RETURN i"]
+    stdout: "+------+\n| i    |\n+------+\n| 1    |\n| NULL |\n| 2    |\n+------+\n\n3 rows\n"
+    exit: 0
+
+  - name: "table counts a width in code points"
+    args: ["--format", "table", "--sample-rows", "1", "UNWIND ['ab', 'éééééé'] AS s RETURN s"]
+    stdout: "+------+\n| s    |\n+------+\n| \"ab\" |\n| \"ééé |\n\\ ééé\" |\n+------+\n\n2 rows\n"
+    exit: 0
+
+  - name: "--sample-rows 0 is a bad value"
+    store: false
+    args: ["--sample-rows", "0", "RETURN 1"]
+    stderr: "--sample-rows"
+    exit: 2
+
+  - name: "--sample-rows -1 is a bad value"
+    store: false
+    args: ["--sample-rows", "-1", "RETURN 1"]
+    stderr: "--sample-rows"
+    exit: 2
+
+  - name: "--sample-rows x is a bad value"
+    store: false
+    args: ["--sample-rows", "x", "RETURN 1"]
+    stderr: "--sample-rows"
+    exit: 2
+
+  - name: "--wrap takes true or false, and anything else is a bad value"
+    store: false
+    args: ["--wrap", "maybe", "RETURN 1"]
+    stderr: "--wrap"
+    exit: 2
+
+  - name: "--wrap TRUE is a bad value, as cypher-shell takes only true and false"
+    store: false
+    args: ["--wrap", "TRUE", "RETURN 1"]
+    stderr: "--wrap"
+    exit: 2
+
   - name: "verbose prints the columns of a result with no rows"
     cypherShell: true
     mode: cypher-shell

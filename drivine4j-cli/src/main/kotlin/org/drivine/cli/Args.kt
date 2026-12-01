@@ -79,6 +79,8 @@ data class Invocation(
     val user: String? = null,
     val type: StoreType? = null,
     val format: Format = Format.AUTO,
+    /** `--sample-rows` and `--wrap`: how `table` sizes its columns and shows a value wider than its column. */
+    val table: Table = Table(),
     /** `--continue`: run every statement, and report each failure as it comes, rather than stop at the first. */
     val continueOnFailure: Boolean = false,
     /** `--non-interactive`: read stdin, even where it's a terminal. */
@@ -148,6 +150,7 @@ data class Invocation(
             address = parsed,
             source = source,
             format = format,
+            table = table,
             continueOnFailure = continueOnFailure,
             parameters = parameters,
             explain = explain,
@@ -210,9 +213,11 @@ data class Plan(
     val graph: String? = null,
     /** The profile's name, where one was used. */
     val profile: String? = null,
+    /** `--sample-rows` and `--wrap`, for `table`. */
+    val table: Table = Table(),
 ) {
     override fun toString(): String =
-        "Plan(address=$address, source=$source, format=$format, user=$user, password=${password?.let { "***" }}, " +
+        "Plan(address=$address, source=$source, format=$format, table=$table, user=$user, password=${password?.let { "***" }}, " +
             "continueOnFailure=$continueOnFailure, parameters=$parameters, explain=$explain, database=$database, graph=$graph, profile=$profile)"
 }
 
@@ -246,7 +251,6 @@ object Args {
 
     /** The contract's flags that this build doesn't take yet: still a bad invocation, but said so, not called unknown. */
     internal val LATER = setOf(
-        "--sample-rows", "--wrap",
         "--history", "--idle-timeout", "--transaction-timeout", "--log",
         "--driver-version",
     )
@@ -314,6 +318,20 @@ object Args {
                         ?: throw BadInvocation("drivine: --format ${shownValue(named)} isn't a format: give auto, table, plain, json or csv")
                     invocation = invocation.copy(format = format)
                 }
+                "--sample-rows" -> {
+                    val given = value()
+                    // A whole number past an Int's range samples every row there can be, as Int.MAX_VALUE does.
+                    val rows = given.takeIf { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }?.toBigInteger()
+                        ?.takeIf { it.signum() > 0 }?.min(Int.MAX_VALUE.toBigInteger())?.toInt()
+                        ?: throw BadInvocation("drivine: --sample-rows ${shownValue(given)} isn't a number of rows: give a whole number, 1 or more")
+                    invocation = invocation.copy(table = invocation.table.copy(sampleRows = rows))
+                }
+                "--wrap" -> {
+                    val given = value()
+                    val wrap = given.toBooleanStrictOrNull()
+                        ?: throw BadInvocation("drivine: --wrap ${shownValue(given)} isn't one: give true or false")
+                    invocation = invocation.copy(table = invocation.table.copy(wrap = wrap))
+                }
                 in LATER -> throw BadInvocation("drivine: $flag comes later, and this build doesn't take it; see --help")
                 else -> throw BadInvocation("drivine: unknown flag ${named(flag)}; see --help")
             }
@@ -360,7 +378,10 @@ object Args {
         |  --profile NAME               The profile of ~/.drivine.yml or ./.drivine.yml to connect with, else its
         |                               default:. Flags and DRIVINE_ variables override its keys.
         |  --format FORMAT              auto (the default: table where stdout is a terminal, plain where it isn't),
-        |                               table, plain, json or csv. table's --sample-rows and --wrap come later.
+        |                               table, plain, json or csv.
+        |  --sample-rows N              For table, the rows sampled to size its columns: 1000 by default.
+        |  --wrap {true,false}          For table, whether a value wider than its column wraps onto lines of its
+        |                               own (true, the default) or is cut, ending in …
         |  -v, --version                Prints drivine's version.
         |  -h, --help                   Prints this.
         |
