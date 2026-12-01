@@ -56,6 +56,10 @@ class NearestAmongIdsTest {
 
     @NodeFragment(labels = ["KeyedMoment"]) data class KeyedMoment(@NodeId val id: Instant, @VectorIndex val embedding: List<Float>?)
 
+    @NodeFragment(labels = ["KeyedWeight"]) data class KeyedWeight(@NodeId val id: Double, @VectorIndex val embedding: List<Float>?)
+
+    @NodeFragment(labels = ["KeyedPrice"]) data class KeyedPrice(@NodeId val id: java.math.BigDecimal, @VectorIndex val embedding: List<Float>?)
+
     private fun ids(type: Class<*>, dialect: CypherDialect = CypherDialect.NEO4J_5) =
         backend(dialect).nearestAmongIds(type)
 
@@ -181,4 +185,31 @@ class NearestAmongIdsTest {
         assertEquals(found.getValue(a), found.getValue(again))
         assertEquals(listOf(a), found.getValue(b).map { it.value })
     }
+
+    /** FalkorDB gives a float in 15 significant digits (`%.15g`), and holds a decimal as a float. */
+    @Test
+    fun `a float of more than 15 digits is the one FalkorDB gives back, and is bound whole`() {
+        val falkor = CypherDialect.FALKORDB
+        for (type in listOf(sample.idkind.KeyedDouble::class.java, KeyedNumber::class.java, KeyedDecimal::class.java)) {
+            val idOf = ids(type, falkor)
+            for ((text, found) in listOf("0.12345678901234568" to 0.123456789012346, "-1234567.8901234567" to -1234567.89012346, "1.2345678901234567E20" to 1.23456789012346E20)) {
+                assertEquals(idOf(text), idOf(found), "${type.simpleName} $text")
+            }
+        }
+        assertNotEquals(ids(KeyedLong::class.java, falkor)("9007199254740993"), ids(KeyedLong::class.java, falkor)(9007199254740992L))
+        assertNotEquals(ids(KeyedDecimal::class.java, falkor)("9007199254740993"), ids(KeyedDecimal::class.java, falkor)(9007199254740992L))
+        assertEquals(Double.NaN, ids(sample.idkind.KeyedDouble::class.java, falkor)("NaN"))
+        val bound = backend(falkor).nearestAmong(KeyedWeight::class.java, null, listOf("0.12345678901234568"), 2, null, 3).bindings
+        assertTrue(listOf(0.12345678901234568) in bound.values, "$bound")
+    }
+
+    @Test
+    fun `two texts of one decimal are bound once on FalkorDB, as the float it holds`() {
+        val bound = backend(CypherDialect.FALKORDB).nearestAmong(KeyedPrice::class.java, null, listOf("2.5", "2.50", "9007199254740993"), 2, null, 3).bindings
+        assertTrue(bound.values.any { it is List<*> && it.size == 2 && it.any { id -> id.toString() == "9007199254740993" } && 2.5 in it }, "$bound")
+    }
+
+    @Test
+    fun `a Period whose years and months pass an Int is bound as it is on Neo4j`() =
+        assertEquals(java.time.Period.parse("P2147483647Y12M"), ids(KeyedPeriod::class.java)("P2147483647Y12M"))
 }

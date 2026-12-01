@@ -42,11 +42,15 @@ import org.drivine.query.dsl.KeysetPlanner
 import org.drivine.query.dsl.OrderClauseResult
 import org.drivine.query.dsl.WhereCondition
 import org.drivine.query.grammar.CypherGrammar
+import org.drivine.query.grammar.FalkorDbCypherGrammar
 import org.drivine.query.grammar.MemgraphGrammar
 import org.drivine.query.grammar.Neo4j5Grammar
 import org.drivine.query.savedByUnwind
 import org.drivine.session.SessionManager
 import org.neo4j.driver.exceptions.TransientException
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
@@ -217,7 +221,7 @@ internal class CypherBackend(
         val model = idModel(graphClass)
         return { given ->
             when (val value = held(idOf(model, given) ?: given.takeIf { it !is String })) {
-                is Double, is Float -> (value as Number).toDouble().let { if (it.isFinite()) it.toBigDecimal().stripTrailingZeros() else it }
+                is Double, is Float -> (value as Number).toDouble().let { if (it.isFinite()) given(it).stripTrailingZeros() else it }
                 is Number -> value.toString().toBigDecimal().stripTrailingZeros()
                 is ZonedDateTime -> value.toInstant()
                 is OffsetDateTime -> value.toInstant()
@@ -226,9 +230,14 @@ internal class CypherBackend(
         }
     }
 
+    /** [float] as the engine gives it: FalkorDB in 15 significant digits (`%.15g`), any other whole. */
+    private fun given(float: Double): BigDecimal =
+        if (grammar is FalkorDbCypherGrammar) BigDecimal(float).round(MathContext(15, RoundingMode.HALF_EVEN)) else float.toBigDecimal()
+
     /**
      * [value] as the engine holds it: Memgraph holds a time in microseconds, and gives an id of nanoseconds back so, and Neo4j
      * holds a `Period`'s years as months, which the other engines hold as its text.
+     * FalkorDB holds a decimal, but a whole number's digits, as the float its text is.
      */
     private fun held(value: Any?): Any? = when (grammar) {
         is MemgraphGrammar -> when (value) {
@@ -240,7 +249,8 @@ internal class CypherBackend(
             is Duration -> value.withNanos(value.nano / 1000 * 1000)
             else -> value
         }
-        is Neo4j5Grammar -> if (value is Period) value.normalized() else value
+        is Neo4j5Grammar -> if (value is Period) runCatching(value::normalized).getOrDefault(value) else value
+        is FalkorDbCypherGrammar -> if (value is BigDecimal && value.scale() != 0) value.toDouble().takeIf { it.isFinite() } ?: value else value
         else -> value
     }
 

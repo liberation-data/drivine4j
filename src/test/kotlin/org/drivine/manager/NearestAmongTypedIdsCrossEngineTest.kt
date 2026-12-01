@@ -61,6 +61,9 @@ abstract class NearestAmongTypedIdsContract {
     @NodeFragment(labels = ["AmongMoment"]) data class MomentDoc(@NodeId val id: java.util.Date, @VectorIndex val embedding: List<Float>?)
     @NodeFragment(labels = ["AmongSpan"]) data class SpanDoc(@NodeId val id: Duration, @VectorIndex val embedding: List<Float>?)
     @NodeFragment(labels = ["AmongNano"]) data class NanoDoc(@NodeId val id: Instant, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongLongDouble"]) data class LongDoubleDoc(@NodeId val id: Double, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongOldNano"]) data class OldNanoDoc(@NodeId val id: Instant, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongNanoSpan"]) data class NanoSpanDoc(@NodeId val id: Duration, @VectorIndex val embedding: List<Float>?)
     @NodeFragment(labels = ["AmongFloat"]) data class FloatDoc(@NodeId val id: Float, @VectorIndex val embedding: List<Float>?)
 
     @NodeFragment(labels = ["AmongBoth", "AmongSecond"]) data class BothDoc(@NodeId val id: Long, @VectorIndex val embedding: List<Float>?)
@@ -114,6 +117,9 @@ abstract class NearestAmongTypedIdsContract {
     @Test fun `a Date id`() { val ids = listOf("2030-01-01T10:00:00Z", "2030-01-01T10:00:01Z", "2030-01-01T10:00:02.500Z"); three(MomentDoc::class.java, ids) { e, i -> MomentDoc(java.util.Date.from(Instant.parse(ids[i])), e) } }
     @Test fun `a Duration id`() { val ids = listOf("PT1H", "PT26H", "PT48H0.5S"); three(SpanDoc::class.java, ids) { e, i -> SpanDoc(Duration.parse(ids[i]), e) } }
     @Test fun `a Float id`() { val ids = listOf("0.1", "0.25", "3.5"); three(FloatDoc::class.java, ids) { e, i -> FloatDoc(ids[i].toFloat(), e) } }
+    @Test fun `a Double id of 17 digits, which FalkorDB gives in 15`() { val ids = listOf("0.12345678901234568", "0.30000000000000004", "1234567.8901234567"); three(LongDoubleDoc::class.java, ids) { e, i -> LongDoubleDoc(ids[i].toDouble(), e) } }
+    @Test fun `an Instant id of nanoseconds before 1970, which Memgraph holds in microseconds`() { val ids = listOf("1969-12-31T23:59:58.123456789Z", "1969-12-31T23:59:59.123456789Z", "1960-01-01T10:00:02.987654321Z"); three(OldNanoDoc::class.java, ids) { e, i -> OldNanoDoc(Instant.parse(ids[i]), e) } }
+    @Test fun `a negative Duration id of nanoseconds, which Memgraph holds in microseconds`() { val ids = listOf("PT-1.123456789S", "PT-26H-0.123456789S", "PT1.123456789S"); three(NanoSpanDoc::class.java, ids) { e, i -> NanoSpanDoc(Duration.parse(ids[i]), e) } }
     @Test fun `an Instant id of nanoseconds, which Memgraph holds in microseconds`() { val ids = listOf("2031-01-01T10:00:00.123456789Z", "2031-01-01T10:00:01.123456789Z", "2031-01-01T10:00:02.123456789Z"); three(NanoDoc::class.java, ids) { e, i -> NanoDoc(Instant.parse(ids[i]), e) } }
 
     @Test

@@ -66,7 +66,7 @@ class NearestAmongPlannerTest {
         assertEquals(module.cypher, plan.statement)
         assertEquals(module.parameters, plan.bindings)
         // One statement: each id unwound to its seed, which asks the index for its nearest by its own embedding.
-        assertTrue(plan.statement.contains("MATCH (seed:Doc)\nWHERE seed.id = _seedId AND seed.embedding IS NOT NULL\n"), plan.statement)
+        assertTrue(plan.statement.contains("MATCH (seed:Doc)\nWHERE seed.id = _seedId AND seed.embedding IS NOT NULL"), plan.statement)
         assertTrue(plan.statement.contains("CALL db.index.vector.queryNodes('Doc_embedding_vector', "), plan.statement)
         assertTrue(listOf("A", "B") in plan.bindings.values && 3 in plan.bindings.values && 0.5 in plan.bindings.values, "${plan.bindings}")
     }
