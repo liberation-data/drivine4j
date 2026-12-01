@@ -332,13 +332,6 @@ cases:
         rows:
           - {seed: "a", near: [{id: "b", score: 0.9}]}
           - {seed: "b", near: []}
-        today:
-          - stores: ["falkordb"]
-            rows:
-              - {seed: "a", near: [{id: "b", score: 0.9}, {id: "z", score: 0.5}]}
-              - {seed: "b", near: [{id: "z", score: 0.5}]}
-              - {seed: "z", near: []}
-            issue: "liberation-data/drivine-cypher-spec#409"
       - among: {label: "Doc", property: "embedding", ids: ["c"], topK: 2, neighbours: "after"}
         rows:
           - {seed: "c", near: []}
@@ -348,13 +341,13 @@ cases:
         rows:
           - {seed: "a", near: [{id: "b", score: 0.9}]}
           - {seed: "b", near: [{id: "a", score: 0.9}]}
-        today:
-          - stores: ["falkordb"]
-            rows:
-              - {seed: "a", near: [{id: "b", score: 0.9}, {id: "z", score: 0.5}]}
-              - {seed: "b", near: [{id: "a", score: 0.9}, {id: "z", score: 0.5}]}
-              - {seed: "z", near: [{id: "a", score: 0.5}, {id: "b", score: 0.5}]}
-            issue: "liberation-data/drivine-cypher-spec#409"
+      - among: {label: "Doc", property: "embedding", ids: ["a", "b", "bare", "nothing", "z"], topK: 2, searchK: 10, neighbours: "all"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "a", near: [{id: "b", score: 0.9}]}
+          - {seed: "b", near: [{id: "a", score: 0.9}]}
+      - among: {label: "Doc", property: "embedding", ids: ["z"], topK: 2, neighbours: "all"}
+        rows: []
 
   - name: "Euclidean"
     description: "On a euclidean index each pair scores 1 / (1 + d²), and an embedding of zeros is a point like any other, for each pair once or every neighbour."

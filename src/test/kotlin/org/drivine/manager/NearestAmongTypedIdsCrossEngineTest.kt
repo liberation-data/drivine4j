@@ -157,7 +157,6 @@ abstract class NearestAmongTypedIdsContract {
     private fun run(step: JsonNode) {
         val among = step["among"]
         val type = mapOf("Doc" to Doc::class.java, "Place" to Place::class.java, "Tie" to Tie::class.java, "Named" to Named::class.java, "Counted" to Counted::class.java, "Measured" to Measured::class.java).getValue(among["label"].textValue())
-        // What FalkorDB measures of an embedding of no length (liberation-data/drivine-cypher-spec#409) is its step's `today`.
         val today = step["today"]?.firstOrNull { t -> t["stores"].any { it.textValue() == store } }
         val expected = (today ?: step)["rows"].associate { row -> row["seed"].textValue() to row["near"].map { it["id"].textValue() to it["score"].doubleValue() } }
         val found = gom.loadNearestAmong(
