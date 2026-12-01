@@ -84,10 +84,14 @@ internal object JdbcTypedValues {
         Temporal.DURATION -> duration(text)
     }
 
-    /** A duration's canonical text, as `P1Y2M3DT4H5M6.7S`, as the driver's `IsoDuration` of its months, days, seconds and nanoseconds. */
+    /**
+     * A duration's canonical text, as `P1Y2M3DT4H5M6.7S`, as the driver's `IsoDuration` of its months, days, seconds and
+     * nanoseconds. A store can hold a duration given as text with its seconds past nanoseconds (`PT0.0000000001S`), which
+     * the driver's can't: they are cut to nanoseconds, toward zero, as the compiler's own arithmetic cuts them.
+     */
     private fun duration(text: String): Any {
         val negative = text.startsWith('-')
-        val body = if (negative) text.substring(1) else text
+        val body = (if (negative) text.substring(1) else text).replace(PAST_NANOS, "$1S")
         val t = body.indexOf('T')
         val period = if (t < 0) java.time.Period.parse(body) else if (t == 1) java.time.Period.ZERO else java.time.Period.parse(body.substring(0, t))
         val time = if (t < 0) java.time.Duration.ZERO else java.time.Duration.parse("PT" + body.substring(t + 1))
@@ -97,4 +101,7 @@ internal object JdbcTypedValues {
             if (negative && time.nano > 0) 1_000_000_000 - time.nano else time.nano,
         ).asIsoDuration()
     }
+
+    /** A duration's seconds with a fraction past nine digits, the nanoseconds in its group. */
+    private val PAST_NANOS = Regex("""(\.[0-9]{9})[0-9]+S$""")
 }

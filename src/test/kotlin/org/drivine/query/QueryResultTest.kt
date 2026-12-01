@@ -120,6 +120,15 @@ class QueryResultTest {
         assertEquals(iso(0, -1, -2, 500_000_000), JdbcTypedValues.temporal(Temporal.DURATION, "-P1DT1.5S"))
         assertEquals(iso(0, 0, 1, 500_000_000), JdbcTypedValues.temporal(Temporal.DURATION, "-PT-1.5S"))
         assertEquals("P14M3DT14706.700000000S", JdbcTypedValues.temporal(Temporal.DURATION, "P1Y2M3DT4H5M6.7S").toString())
+        // A store holds a duration's text past nanoseconds as given; the driver's has none, so they are cut toward zero.
+        assertEquals(iso(0, 0, 0, 0), JdbcTypedValues.temporal(Temporal.DURATION, "PT0.0000000001S"))
+        assertEquals(iso(0, 0, -2, 876_543_211), JdbcTypedValues.temporal(Temporal.DURATION, "PT-1.1234567891S"))
+        assertEquals(iso(0, 0, 43201, 123_456_789), JdbcTypedValues.temporal(Temporal.DURATION, "PT12H1.12345678912345S"))
+        val pm = SqliteTestDatabase.graphManager("result_nanos")
+        assertEquals(
+            listOf(listOf(iso(0, 0, 0, 0))),
+            pm.queryResult(QuerySpecification.withStatement(CypherStatement("RETURN duration('PT0.0000000001S') AS d"))).rows,
+        )
     }
 
     @Test
