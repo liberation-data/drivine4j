@@ -7,6 +7,9 @@ import org.drivine.connection.DatabaseType
 import org.drivine.manager.PersistenceManager
 import org.drivine.query.CypherStatement
 import org.drivine.query.QuerySpecification
+import org.drivine.schema.ddl.SchemaDdl
+import org.drivine.schema.ddl.SchemaDdlResult
+import org.drivine.transaction.Propagation
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -63,6 +66,50 @@ class Store private constructor(private val drivine: Drivine, private val scratc
         manager.plan(QuerySpecification.withStatement(CypherStatement(cypher)).bind(parameters))
     } catch (e: Exception) {
         throw if (Failures.unreachable(e)) Unreachable(e) else e
+    }
+
+    /**
+     * Whether [cypher] is a schema command this store can't run inside a transaction: on Postgres, Oracle and SQLite,
+     * where Drivine applies one on connections of its own, any but `CALL db.awaitIndexes`, which does nothing there; on
+     * Memgraph, any in Neo4j's form.
+     * Inside `:begin`, the session runs it with [runAlone], as the contract's "Files" says.
+     */
+    fun schemaCommandAlone(cypher: String): Boolean = when {
+        !runsCypher -> when (SchemaDdl.translate(cypher)) {
+            is SchemaDdlResult.NotDdl, is SchemaDdlResult.AwaitIndexes -> false
+            else -> true
+        }
+        // Memgraph refuses index and constraint changes in an explicit transaction itself.
+        type == StoreType.MEMGRAPH -> neo4jSchemaCommand(cypher)
+        else -> false
+    }
+
+    /**
+     * Whether [cypher] is a schema command in Neo4j's form, as an `apoc.export.cypher` file writes them, on Memgraph or
+     * FalkorDB, which take few of them: where the store refuses it, the session skips it with a warning, as the
+     * contract's "Files" says. drivine doesn't translate them (#928).
+     */
+    fun skipsRefusedSchemaCommand(cypher: String): Boolean =
+        type in setOf(StoreType.MEMGRAPH, StoreType.FALKORDB) && neo4jSchemaCommand(cypher)
+
+    /**
+     * Whether [cypher] reads as one of Neo4j's schema commands, `CALL db.awaitIndexes` among them: inside `:begin`, not a
+     * statement of the transaction that a schema command after it can't run on its own after.
+     */
+    fun neo4jSchemaCommand(cypher: String): Boolean = SchemaDdl.translate(cypher) !is SchemaDdlResult.NotDdl
+
+    /** Runs [cypher] as [run] does, outside the transaction that is open, committed as it runs. */
+    fun runAlone(cypher: String, parameters: Map<String, Any?> = emptyMap()): Result =
+        drivine.transaction(Propagation.NOT_SUPPORTED) { run(cypher, parameters) }
+
+    /** The store's name, as a message names it: `Postgres`, `SQLite`. */
+    val displayName: String get() = when (type) {
+        StoreType.NEO4J -> "Neo4j"
+        StoreType.MEMGRAPH -> "Memgraph"
+        StoreType.FALKORDB -> "FalkorDB"
+        StoreType.POSTGRES -> "Postgres"
+        StoreType.ORACLE -> "Oracle"
+        StoreType.SQLITE -> "SQLite"
     }
 
     /** Whether this store runs Cypher itself, as Neo4j, Memgraph and FalkorDB do, so has no SQL to show. */

@@ -235,6 +235,91 @@ cases:
     exit: 1
     note: "The MATCH after :rollback doesn't run, as the run stops at the first failure by default."
 
+  - name: "A schema command first in a transaction runs on its own on a SQL store, and :rollback doesn't undo it"
+    only: [sql]
+    files: {"s.cypher": ":begin\nCREATE CONSTRAINT cli_begin_key IF NOT EXISTS FOR (n:CliBegin) REQUIRE n.key IS UNIQUE;\nCREATE (:CliBegin {key: 2});\n:rollback\nCREATE (:CliBegin {key: 1});\nCREATE (:CliBegin {key: 1});\nDROP CONSTRAINT cli_begin_key;\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "s.cypher"]
+    stdout: "c\n1\n"
+    stderr: "can't run a schema command in a transaction; it runs and commits on its own"
+    exit: 1
+    note: "The constraint outlives the :rollback, which undoes the CREATE in the transaction, so the second CREATE after it fails; --continue goes on to drop it. An apoc.export.cypher file opens with such a transaction."
+
+  - name: "Schema commands one after another first in a transaction each run on their own on a SQL store"
+    only: [sql]
+    files: {"s.cypher": ":begin\nCREATE CONSTRAINT cli_begin_a IF NOT EXISTS FOR (n:CliBegin) REQUIRE n.a IS UNIQUE;\nCREATE CONSTRAINT cli_begin_b IF NOT EXISTS FOR (n:CliBegin) REQUIRE n.b IS UNIQUE;\nCREATE (:CliBegin {a: 1, b: 1});\n:commit\nDROP CONSTRAINT cli_begin_b;\nDROP CONSTRAINT cli_begin_a;\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "s.cypher"]
+    stdout: "c\n1\n"
+    stderr: "can't run a schema command in a transaction; it runs and commits on its own"
+    exit: 0
+    note: "A schema command that ran on its own isn't a statement of the transaction, so the next one is still first; an apoc.export.cypher file's first batch holds several."
+
+  - name: "A schema command in a transaction is rolled back with it on Neo4j"
+    only: [neo4j]
+    files: {"s.cypher": ":begin\nCREATE CONSTRAINT cli_begin_key IF NOT EXISTS FOR (n:CliBegin) REQUIRE n.key IS UNIQUE;\n:rollback\nCREATE (:CliBegin {key: 1});\nCREATE (:CliBegin {key: 1});\nDROP CONSTRAINT cli_begin_key IF EXISTS;\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "c\n2\n"
+    exit: 0
+
+  - name: "A schema command after another statement of a transaction fails as a statement does"
+    only: [neo4j, memgraph, sql]
+    files: {"s.cypher": ":begin\nCREATE (:CliBegin {key: 1});\nCREATE INDEX cli_begin_index IF NOT EXISTS FOR (n:CliBegin) ON (n.key);\n:commit\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "s.cypher"]
+    stdout: "c\n0\n"
+    exit: 1
+    note: "Neo4j refuses a schema command after a write in one transaction; the SQL stores and Memgraph refuse it after any statement, and Memgraph doesn't skip it. As a failed statement does, it rolls the transaction back and closes it, so the CREATE before it is undone and :commit fails."
+
+  - name: "On Memgraph, a schema command in its own form, Neo4j's older one, runs on its own inside :begin"
+    only: [memgraph]
+    files: {"s.cypher": ":begin\nCREATE INDEX ON :CliBegin(key);\n:commit\nDROP INDEX ON :CliBegin(key);\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: ""
+    stderr: "Memgraph can't run a schema command in a transaction; it runs and commits on its own"
+    exit: 0
+    note: "The DROP INDEX, outside the transaction, leaves nothing behind."
+
+  - name: "On Memgraph, an export's CREATE CONSTRAINT runs, and its DROP CONSTRAINT by name is skipped, so the constraint is still there"
+    only: [memgraph]
+    files: {"s.cypher": ":begin\nCREATE CONSTRAINT cli_begin_key FOR (n:CliBegin) REQUIRE (n.key) IS UNIQUE;\n:commit\n:begin\nDROP CONSTRAINT cli_begin_key;\n:commit\nCREATE (:CliBegin {key: 1});\nCREATE (:CliBegin {key: 1});\nDROP CONSTRAINT ON (n:CliBegin) ASSERT n.key IS UNIQUE;\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "s.cypher"]
+    stdout: "c\n1\n"
+    stderr: "Memgraph refused a schema command, which is skipped: "
+    exit: 1
+    note: "The second CREATE fails on the constraint that outlived the DROP; the DROP in Memgraph's own form, outside a transaction, removes it."
+
+  - name: "On Memgraph, a schema command first in a transaction runs on its own, as on a SQL store"
+    only: [memgraph]
+    files: {"s.cypher": ":begin\nCALL db.awaitIndexes(300);\nCREATE (:CliBegin {key: 1});\n:commit\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "c\n1\n"
+    stderr: "Memgraph can't run a schema command in a transaction; it runs and commits on its own"
+    exit: 0
+
+  - name: "An EXPLAIN statement before a schema command in a transaction is a statement of it on a SQL store"
+    only: [sql]
+    files: {"s.cypher": ":begin\nEXPLAIN MATCH (n:CliBegin) RETURN n;\nCREATE CONSTRAINT cli_begin_explain IF NOT EXISTS FOR (n:CliBegin) REQUIRE n.key IS UNIQUE;\n:commit\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stderr: "can't run a schema command after another statement of a transaction"
+    exit: 1
+    note: "The store plans the EXPLAIN in the transaction, as it evaluates a :param there."
+
+  - name: "A :param before a schema command in a transaction is a statement of it on a SQL store and Memgraph"
+    only: [memgraph, sql]
+    files: {"s.cypher": ":begin\n:param k => 1\nCREATE CONSTRAINT cli_begin_param IF NOT EXISTS FOR (n:CliBegin) REQUIRE n.key IS UNIQUE;\n:commit\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: ""
+    stderr: "can't run a schema command after another statement of a transaction"
+    exit: 1
+    note: "The store evaluates the :param in the transaction, which may then hold a lock that the schema command, on a connection of its own, would wait on."
+
+  - name: "On Memgraph and FalkorDB, a schema command in Neo4j's form that the store refuses is skipped, and the data still replays"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": ":begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nCREATE (:CliSkip {key: 1});\n:commit\nMATCH (n:CliSkip) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "c\n1\n"
+    stderr: "refused a schema command, which is skipped: "
+    exit: 0
+    note: "An apoc.export.cypher file ends with that DROP CONSTRAINT, by name, which neither store takes. The CLI doesn't translate Neo4j's schema commands for these stores."
+
   - name: ":source runs a file's statements in place, read from the working directory"
     files: {"a.cypher": "RETURN 1 AS a;\n:source b.cypher\nRETURN 3 AS c;\n", "b.cypher": "RETURN 2 AS b;\n"}
     args: ["--format", "plain", "-f", "a.cypher"]

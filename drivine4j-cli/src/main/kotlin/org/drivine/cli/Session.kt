@@ -38,6 +38,12 @@ internal class Session(
     private val parameters = LinkedHashMap<String, Any?>()
     private var failed = false
 
+    /** Whether a statement, or a `:param`, has run in the transaction open, so a schema command after it can't run on its own. */
+    private var ranInTransaction = false
+
+    /** Whether a schema command has run on its own inside `:begin` in this run, which warns once. */
+    private var warnedSchemaAlone = false
+
     /** How [inputs] ended, which says what the run does next. */
     private sealed interface Outcome {
         /** The input ended. */
@@ -129,9 +135,12 @@ internal class Session(
                     // A statement that starts with EXPLAIN is explained as --explain=plan explains it, whatever the flags.
                     val explainedAlone = explainedStatement(input.cypher)
                     val code = when {
-                        explainedAlone != null -> explained(explainedAlone, Explain.PLAN)
+                        // Explained in the transaction, which may then hold a lock the schema command after it would wait on.
+                        explainedAlone != null -> explained(explainedAlone, Explain.PLAN).also { if (transaction) ranInTransaction = true }
                         explain != null -> explained(input.cypher, explain)
-                        else -> statement(input.cypher)
+                        transaction && store.schemaCommandAlone(input.cypher) -> schemaCommandAlone(input.cypher)
+                        // A schema command run in the transaction, as `CALL db.awaitIndexes` on a SQL store, isn't a statement of it.
+                        else -> statement(input.cypher).also { if (transaction && !store.neo4jSchemaCommand(input.cypher)) ranInTransaction = true }
                     }
                     handled(code, transaction, statement = true)
                 }
@@ -175,7 +184,11 @@ internal class Session(
             ":param" -> when (val assignment = Assignment.parse(rest)) {
                 null -> handled(out.fail(ExitCode.STATEMENT_FAILED, "drivine: :param takes NAME => EXPRESSION, NAME=EXPRESSION or a map, {NAME: EXPRESSION}"), transaction)
                 // A :param is a statement where the store failed to evaluate it: then its transaction may be unusable.
-                else -> assign(assignment).let { (code, storeFailed) -> handled(code, transaction, statement = storeFailed) }
+                else -> assign(assignment).let { (code, storeFailed) ->
+                    // The store evaluated it in the transaction, so a schema command after it can't run on its own.
+                    if (transaction) ranInTransaction = true
+                    handled(code, transaction, statement = storeFailed)
+                }
             }
             ":params" -> handled(
                 when (rest) {
@@ -198,6 +211,7 @@ internal class Session(
      * after a failure, with the statements after it run on their own, as no transaction is open then.
      */
     private fun begin(inputs: Sources): Outcome? = try {
+        ranInTransaction = false
         store.transaction {
             val outcome = inputs(inputs, transaction = true)
             if (outcome != Outcome.Committed) throw Rollback(outcome)
@@ -301,16 +315,46 @@ internal class Session(
         }
     }
 
-    /** Runs one statement and prints what it gives: [ExitCode.OK], or the code it failed with, or [Cli.DONE] where stdout was closed. */
-    private fun statement(cypher: String): Int {
+    /**
+     * [cypher], a schema command the store can't run inside a transaction, met inside `:begin`, as the contract's
+     * "Files" says: before any other statement of the transaction, it runs on its own and commits, warning once in the
+     * run; after one, it fails as a statement does, as Neo4j fails a schema command after a write.
+     */
+    private fun schemaCommandAlone(cypher: String): Int {
+        if (ranInTransaction) {
+            return out.fail(
+                ExitCode.STATEMENT_FAILED,
+                "drivine: ${store.displayName} can't run a schema command after another statement of a transaction: " +
+                    "run it before them, or outside the transaction",
+            )
+        }
+        if (!warnedSchemaAlone) {
+            out.warn("${store.displayName} $SCHEMA_ALONE")
+            warnedSchemaAlone = true
+        }
+        return statement(cypher) { store.runAlone(cypher, parameters) }
+    }
+
+    /**
+     * Runs one statement, [cypher], with [run], in the transaction open or its own unless [run] says otherwise, and prints
+     * what it gives: [ExitCode.OK], or the code it failed with, or [Cli.DONE] where stdout was closed. A schema command in
+     * Neo4j's form that Memgraph or FalkorDB refuses is skipped with a warning, and gives [ExitCode.OK].
+     */
+    private fun statement(cypher: String, run: () -> Result = { store.run(cypher, parameters) }): Int {
         val result = try {
-            store.run(cypher, parameters)
+            run()
         } catch (e: Unreachable) {
             return unreachable(e)
         } catch (e: Exception) {
             out.trace(e)
+            val message = e.message ?: e.javaClass.name
+            if (store.skipsRefusedSchemaCommand(cypher) && !Failures.forbidden(e)) {
+                // An export's index or constraint, in Neo4j's form, that Memgraph or FalkorDB refuses: skipped, so its data still replays.
+                out.warn("${store.displayName} $SCHEMA_SKIPPED${message.lineSequence().first().trim()}")
+                return ExitCode.OK
+            }
             // The store's message, or the compiler's refusal: a statement that failed prints nothing to stdout.
-            return out.fail(ExitCode.STATEMENT_FAILED, e.message ?: e.javaClass.name)
+            return out.fail(ExitCode.STATEMENT_FAILED, message)
         }
         return out.print { renderer.render(result, it) }
     }
@@ -343,6 +387,12 @@ internal class Session(
     companion object {
         /** The contract's commands that this build doesn't run yet. */
         internal val LATER = setOf(":use")
+
+        /** The contract's warning, after the store's name, where a schema command inside `:begin` runs on its own. */
+        const val SCHEMA_ALONE = "can't run a schema command in a transaction; it runs and commits on its own"
+
+        /** The contract's warning, after the store's name and before its message, where a schema command it refused is skipped. */
+        const val SCHEMA_SKIPPED = "refused a schema command, which is skipped: "
 
         /** The contract's warning, word for word, where `:begin` opens no transaction, on FalkorDB. */
         const val FALKORDB_BEGIN = "FalkorDB has no multi-statement transactions; each statement runs and commits on its own"
