@@ -41,9 +41,13 @@ internal object Failures {
     private fun oracleUnreachable(code: Int) = code in 12500..12599 || code == 17002
 
     fun unreachable(failure: Throwable): Boolean =
-        generateSequence(failure) { it.cause.takeIf { cause -> cause !== it } }.take(MAX_DEPTH).any { cause ->
+        causes(failure).any { cause ->
             (named(cause.javaClass) && !forbidden(cause)) || (cause is SQLException && sqlUnreachable(cause))
         }
+
+    /** [failure] and its causes, as deep as Drivine's wrapping goes. */
+    fun causes(failure: Throwable): Sequence<Throwable> =
+        generateSequence(failure) { it.cause.takeIf { cause -> cause !== it } }.take(MAX_DEPTH)
 
     /** Jedis's `NOPERM`, a command the user, signed in, may not run: the statement's failure, as Neo4j's `Forbidden` is. */
     private fun forbidden(cause: Throwable) = cause.message.orEmpty().startsWith("NOPERM")

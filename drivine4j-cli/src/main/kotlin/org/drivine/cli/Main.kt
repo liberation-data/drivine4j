@@ -134,17 +134,23 @@ class Cli(
         } catch (e: Unreachable) {
             return unreachable(plan, e)
         }
-        return store.use {
-            try {
-                reader(plan.source).use { reader ->
-                    Session(store, Renderer.of(plan.format, stdoutTerminal), output, dir, plan.continueOnFailure, plan.explain) { withoutMark(it.bufferedReader(Charsets.UTF_8)) }
-                        .run(plan.parameters, Statements(reader), (plan.source as? Source.File)?.file)
-                }
-            } catch (e: IOException) {
-                // The input couldn't be read to its end, as a file removed under the run or stdin's pipe broken.
-                trace(e)
-                fail(ExitCode.STATEMENT_FAILED, "drivine: can't read the statements: ${e.message ?: e.javaClass.name}")
+        var session: Session? = null
+        return try {
+            reader(plan.source).use { reader ->
+                Session(
+                    store, Renderer.of(plan.format, stdoutTerminal), output, dir, plan.continueOnFailure, plan.explain,
+                    open = { withoutMark(it.bufferedReader(Charsets.UTF_8)) },
+                    reopen = { database -> Store.open(plan.on(database)) },
+                ).also { session = it }
+                    .run(plan.parameters, Statements(reader), (plan.source as? Source.File)?.file)
             }
+        } catch (e: IOException) {
+            // The input couldn't be read to its end, as a file removed under the run or stdin's pipe broken.
+            trace(e)
+            fail(ExitCode.STATEMENT_FAILED, "drivine: can't read the statements: ${e.message ?: e.javaClass.name}")
+        } finally {
+            // The store the run ended on: the one it opened, or the one a :use moved it to, which closed the one before.
+            (session?.store ?: store).close()
         }
     }
 

@@ -20,12 +20,12 @@ internal interface Output {
 }
 
 /**
- * One run's statements and commands against one [store], as the contract's "Files" and "Parameters" say: the parameters
- * set so far, which every statement is given; `:begin` to `:commit` or `:rollback` in one transaction of the store's; a
+ * One run's statements and commands against one [store], or the one a `:use` moves it to, as the contract's "Files" and
+ * "Parameters" say: the parameters set so far, which every statement is given; `:begin` to `:commit` or `:rollback` in one transaction of the store's; a
  * `:source` file's inputs run in place; and the run stopped at the first failure, unless [continueOnFailure].
  */
 internal class Session(
-    private val store: Store,
+    store: Store,
     private val renderer: Renderer,
     private val out: Output,
     private val dir: File,
@@ -34,7 +34,16 @@ internal class Session(
     private val explain: Explain? = null,
     /** Opens a `:source` file's text as the run reads a `-f` file's, its byte-order mark left out. */
     private val open: (File) -> Reader,
+    /**
+     * Opens the store again on the database or service named, or on the store's default where null, for `:use`: null
+     * where the run can't move, as a test's session.
+     */
+    private val reopen: ((String?) -> Store)? = null,
 ) {
+    /** The store the run is on: the one it opened, or the one the last `:use` moved it to. Its caller closes it. */
+    var store: Store = store
+        private set
+
     private val parameters = LinkedHashMap<String, Any?>()
     private var failed = false
 
@@ -186,6 +195,7 @@ internal class Session(
                 transaction,
             )
             ":source" -> source(rest, inputs, transaction)
+            ":use" -> use(rest, transaction)
             ":help" -> handled(out.print { it.append(HELP) }, transaction)
             in LATER -> handled(out.fail(ExitCode.STATEMENT_FAILED, "drivine: ${command.name} comes later, and this build doesn't run it"), transaction)
             else -> handled(out.fail(ExitCode.STATEMENT_FAILED, "Could not find command ${command.name}, use :help to see available commands"), transaction)
@@ -219,6 +229,59 @@ internal class Session(
         out.trace(e)
         handled(out.fail(ExitCode.STATEMENT_FAILED, e.message ?: e.javaClass.name), transaction = false)
     }
+
+    /**
+     * `:use NAME`, or `:use` alone, as the contract's "Moving to another database" says: moves the run to the database or
+     * Oracle's service [rest] names, in backticks or not, one trailing `;` left out, or to the store's default where it
+     * names none. The store is opened there and a statement that reads nothing run on it first, so a database that isn't
+     * there fails as a statement does, and the run stays where it was. Inside a transaction, on a store that names no
+     * database, and for Oracle's default, which it hasn't, it fails as a command does.
+     */
+    private fun use(rest: String, transaction: Boolean): Outcome? {
+        if (transaction) return handled(out.fail(ExitCode.STATEMENT_FAILED, USE_IN_TRANSACTION), transaction)
+        // In backticks, as a Cypher name, a doubled backtick inside is one.
+        val name = rest.removeSuffix(";").trim()
+            .let { if (it.length >= 2 && it.startsWith('`') && it.endsWith('`')) it.substring(1, it.length - 1).replace("``", "`") else it }
+            .ifEmpty { null }
+        val refusal = when {
+            store.type == StoreType.FALKORDB || store.type == StoreType.SQLITE ->
+                "drivine: ${store.type.flag} names no database, so there's none to :use: --graph names the graph"
+            name == null && store.type == StoreType.ORACLE -> "drivine: Oracle has no default service: give :use a service, as :use FREEPDB1"
+            reopen == null -> "drivine: this run can't :use another database"
+            else -> null
+        }
+        if (refusal != null) return handled(out.fail(ExitCode.STATEMENT_FAILED, refusal), transaction)
+        val moved = try {
+            reopen!!(name)
+        } catch (e: Exception) {
+            out.trace(e)
+            return handled(out.fail(ExitCode.STATEMENT_FAILED, e.message ?: e.javaClass.name), transaction, statement = true)
+        }
+        try {
+            moved.run("RETURN 1")
+        } catch (e: Exception) {
+            if (systemDatabase(e)) return moved(moved)
+            moved.close()
+            out.trace(e)
+            return handled(out.fail(ExitCode.STATEMENT_FAILED, e.message ?: e.javaClass.name), transaction, statement = true)
+        }
+        return moved(moved)
+    }
+
+    /** Moves the run to [moved], closing the store it was on: nothing printed, and the run goes on. */
+    private fun moved(moved: Store): Outcome? {
+        val left = store
+        store = moved
+        left.close()
+        return null
+    }
+
+    /**
+     * Whether [e] is Neo4j's refusal of a plain statement on its system database, which runs only system commands, as
+     * `SHOW DATABASES`: the database is there, so `:use system` moves, as cypher-shell's does.
+     */
+    private fun systemDatabase(e: Throwable): Boolean =
+        Failures.causes(e).any { "can only be executed in a user database" in it.message.orEmpty() }
 
     /**
      * Reads the inputs of the file at [path], from the working directory where it's relative, before the rest of
@@ -342,7 +405,10 @@ internal class Session(
 
     companion object {
         /** The contract's commands that this build doesn't run yet. */
-        internal val LATER = setOf(":use")
+        internal val LATER = emptySet<String>()
+
+        /** cypher-shell's words, where `:use` comes inside a transaction. */
+        const val USE_IN_TRANSACTION = "There is an open transaction. You need to close it before you can switch database."
 
         /** The contract's warning, word for word, where `:begin` opens no transaction, on FalkorDB. */
         const val FALKORDB_BEGIN = "FalkorDB has no multi-statement transactions; each statement runs and commits on its own"
@@ -356,6 +422,7 @@ internal class Session(
             |:rollback                    Rolls it back.
             |:param NAME => EXPRESSION    Sets a parameter. Also :param NAME=EXPRESSION and :param {NAME: EXPRESSION, …}.
             |:params                      Prints the parameters. :params clear clears them.
+            |:use DATABASE                Moves to another database, or Oracle's service. :use alone, to the default.
             |:source FILE                 Runs a file's statements in place.
             |:exit, :quit                 Stops reading.
             |:help                        Prints this.

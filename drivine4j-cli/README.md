@@ -4,8 +4,8 @@ The `drivine` command line: Cypher statements, from the argument, a file or stdi
 Neo4j, Memgraph, FalkorDB, Postgres, Oracle or SQLite, printed as `table`, `plain`, `json` or `csv`. On Postgres, Oracle and SQLite,
 Drivine compiles the Cypher to SQL, as it does in an application. Its contract is drivine-cypher-spec's
 [`cli/README.md`](https://github.com/liberation-data/drivine-cypher-spec/tree/main/cli) (liberation-data/drivine-cypher-spec#99).
-This build has part of it, for liberation-data/drivine4j#706 and #709: the REPL, `:use`,
-and `table`'s `--sample-rows` and `--wrap` come later.
+This build has part of it, for liberation-data/drivine4j#706 and #709: the REPL and `table`'s `--sample-rows` and
+`--wrap` come later.
 
 ## Build
 
@@ -109,7 +109,10 @@ ends the run with 1 before any statement runs. `:params` prints them, a text in 
 `:source FILE` runs a file's statements and commands in place, as though its text stood there, so a `:begin` or a
 `:commit` in it opens or ends the run's transaction; a file that is being read already, as one that sources itself,
 fails. One byte-order mark at the very start of a `-f` file, stdin or a `:source` file isn't part of its text. `:help`
-lists the commands. `:use` comes later. A command the contract doesn't have, as `:nope`, fails as a
+lists the commands. `:use NAME` moves the run to another database, or Oracle's service, on the same store, once a
+statement that reads nothing has run there, so one that isn't there fails as a statement does and the run stays where it
+was; `:use` alone moves to the store's default. It fails as a command does inside a transaction, with cypher-shell's
+line, on FalkorDB and SQLite, which name no database, and, alone, on Oracle, which has no default service. A command the contract doesn't have, as `:nope`, fails as a
 statement does too, with cypher-shell's line, `Could not find command :nope, use :help to see available commands`. A command is a line that starts with `:`, so a `:` after a
 statement's `;` on the same line is no command.
 

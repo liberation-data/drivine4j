@@ -235,6 +235,75 @@ cases:
     exit: 1
     note: "The MATCH after :rollback doesn't run, as the run stops at the first failure by default."
 
+  - name: ":use moves to another database, and :use alone back to the default"
+    cypherShell: true
+    only: [neo4j]
+    files: {"u.cypher": ":use system\nSHOW DATABASES YIELD name RETURN name ORDER BY name;\n:use\nRETURN 1 AS n;\n"}
+    args: ["--format", "plain", "-f", "u.cypher"]
+    stdout: "name\n\"neo4j\"\n\"system\"\nn\n1\n"
+    exit: 0
+
+  - name: ":use takes a name in backticks, and ignores a trailing semicolon"
+    only: [neo4j]
+    files: {"u.cypher": ":use `system`;\nSHOW DATABASES YIELD name RETURN count(*) AS c;\n"}
+    args: ["--format", "plain", "-f", "u.cypher"]
+    stdout: "c\n2\n"
+    exit: 0
+
+  - name: ":use keeps the parameters set"
+    only: [neo4j]
+    files: {"u.cypher": ":param x => 5\n:use system\n:use\nRETURN $x AS x;\n"}
+    args: ["--format", "plain", "-f", "u.cypher"]
+    stdout: "x\n5\n"
+    exit: 0
+
+  - name: ":use moves to another database on Postgres"
+    only: [postgres]
+    files: {"u.cypher": ":use postgres\nRETURN 1 AS n;\n"}
+    args: ["--format", "plain", "-f", "u.cypher"]
+    stdout: "n\n1\n"
+    exit: 0
+    note: "The container's own postgres database: the statement :use runs makes Drivine's tables there."
+
+  - name: ":use of a database that isn't there fails as a statement does, and the run stays where it was"
+    only: [neo4j, memgraph, postgres, oracle]
+    files: {"u.cypher": ":use nope_db\nRETURN 1 AS n;\n"}
+    args: ["--format", "plain", "--continue", "-f", "u.cypher"]
+    stdout: "n\n1\n"
+    exit: 1
+
+  - name: ":use of a database that isn't there stops the run"
+    cypherShell: true
+    only: [neo4j, memgraph, postgres, oracle]
+    files: {"u.cypher": ":use nope_db\nRETURN 1 AS n;\n"}
+    args: ["--format", "plain", "-f", "u.cypher"]
+    stdout: ""
+    exit: 1
+
+  - name: ":use inside a transaction fails as a command does, and the transaction stays open"
+    only: [neo4j, memgraph, postgres, oracle]
+    files: {"u.cypher": ":begin\nCREATE (:CliUse);\n:use nope_db\n:commit\nMATCH (n:CliUse) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "u.cypher"]
+    stdout: "c\n1\n"
+    stderr: "There is an open transaction. You need to close it before you can switch database."
+    exit: 1
+
+  - name: ":use fails as a command does where the store names no database"
+    only: [falkordb, sqlite]
+    files: {"u.cypher": ":use x\nRETURN 1 AS n;\n"}
+    args: ["--format", "plain", "--continue", "-f", "u.cypher"]
+    stdout: "n\n1\n"
+    stderr: ":use"
+    exit: 1
+
+  - name: ":use alone fails as a command does on Oracle, which has no default service"
+    only: [oracle]
+    files: {"u.cypher": ":use\nRETURN 1 AS n;\n"}
+    args: ["--format", "plain", "--continue", "-f", "u.cypher"]
+    stdout: "n\n1\n"
+    stderr: ":use"
+    exit: 1
+
   - name: ":source runs a file's statements in place, read from the working directory"
     files: {"a.cypher": "RETURN 1 AS a;\n:source b.cypher\nRETURN 3 AS c;\n", "b.cypher": "RETURN 2 AS b;\n"}
     args: ["--format", "plain", "-f", "a.cypher"]
