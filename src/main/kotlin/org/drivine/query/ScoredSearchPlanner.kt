@@ -189,10 +189,11 @@ internal object VectorSearchPlanner {
         val idProperty = requireNotNull(model.nodeIdProperty) { "${model.className} has no @NodeId field to find a node by." }
         // The shared module writes the whole statement (VectorSearch, liberation-data/drivine-cypher-spec#100), as for the SQL
         // stores, so every library searches among ids alike.
+        val given = ids.mapNotNull { text -> valueOf(model, text)?.let { text to it } }
         val request = VectorRequest(
             labels = model.labels, property = resolved.property,
             similarity = resolved.similarity, topK = topK, searchK = searchK, index = VectorIndex(name = resolved.indexName),
-            among = VectorAmong(ids.mapNotNull { valueOf(model, it) }.distinct(), idProperty, threshold, neighbours.module),
+            among = VectorAmong(given.map { it.second }, idProperty, threshold, neighbours.module),
         )
         return when (val planned = VectorSearch.plan(store, GRAPH_ENGINE, request)) {
             is VectorPlan -> {
@@ -202,6 +203,7 @@ internal object VectorSearchPlanner {
                 GraphStatement(
                     requireNotNull(planned.cypher) { "The search among ids on ${store.id} gave no Cypher." }, planned.parameters,
                     timeoutMillis = planned.timeoutMillis,
+                    places = given.map { it.first }.zip(requireNotNull(planned.places) { "The search among ids on ${store.id} gave no places." }).toMap(),
                 )
             }
             is Refusal -> throw IllegalArgumentException(planned.message)

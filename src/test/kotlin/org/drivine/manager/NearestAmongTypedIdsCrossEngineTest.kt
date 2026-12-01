@@ -66,6 +66,8 @@ abstract class NearestAmongTypedIdsContract {
     @NodeFragment(labels = ["AmongNanoSpan"]) data class NanoSpanDoc(@NodeId val id: Duration, @VectorIndex val embedding: List<Float>?)
     @NodeFragment(labels = ["AmongFloat"]) data class FloatDoc(@NodeId val id: Float, @VectorIndex val embedding: List<Float>?)
 
+    @NodeFragment(labels = ["AmongClose"]) data class CloseDoc(@NodeId val id: Double, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongMicros"]) data class MicrosDoc(@NodeId val id: Instant, @VectorIndex val embedding: List<Float>?)
     @NodeFragment(labels = ["AmongBoth", "AmongSecond"]) data class BothDoc(@NodeId val id: Long, @VectorIndex val embedding: List<Float>?)
     @NodeFragment(labels = ["AmongBoth"]) data class FirstDoc(@NodeId val id: Long, @VectorIndex val embedding: List<Float>?)
 
@@ -130,6 +132,32 @@ abstract class NearestAmongTypedIdsContract {
             assertEquals(setOf("1", "01", "2"), found.keys, "searchK $searchK")
             assertEquals(listOf("1"), found.getValue("2").map { it.value }, "searchK $searchK")
             assertEquals(emptyMap(), gom.loadNearestAmong(LongDoc::class.java, listOf("abc"), 5, null, null, searchK))
+        }
+    }
+
+    /** FalkorDB gives both ids back as 0.3 (its floats come in 15 digits). */
+    @Test
+    fun `two Double ids alike in 15 digits are told apart`() {
+        pm.indexes.ensure(VectorIndexSpec("AmongClose", "embedding", 3))
+        gom.save(CloseDoc(0.3, near.first)); gom.save(CloseDoc(0.30000000000000004, near.second)); gom.save(CloseDoc(7.5, far))
+        if (store == "neo4j") pm.execute(QuerySpecification.withStatement("CALL db.awaitIndexes(300)"))
+        val expected = mapOf("0.3" to listOf("0.30000000000000004", "7.5"), "0.30000000000000004" to listOf("0.3", "7.5"), "7.5" to listOf("0.30000000000000004", "0.3"))
+        for (searchK in listOf(null, 10)) {
+            assertEquals(expected, gom.loadNearestAmong(CloseDoc::class.java, expected.keys, 5, null, null, searchK).mapValues { (_, n) -> n.map { it.value } }, "searchK $searchK")
+        }
+    }
+
+    /** Memgraph holds a time in microseconds, so it takes both texts for its one node's id: a node is no neighbour of its own. */
+    @Test
+    fun `two ids an engine takes for one are no neighbours of each other`() {
+        pm.indexes.ensure(VectorIndexSpec("AmongMicros", "embedding", 3))
+        gom.save(MicrosDoc(Instant.parse("2032-01-01T10:00:00.123456Z"), near.first))
+        if (store == "neo4j") pm.execute(QuerySpecification.withStatement("CALL db.awaitIndexes(300)"))
+        val ids = listOf("2032-01-01T10:00:00.123456001Z", "2032-01-01T10:00:00.123456002Z")
+        for (searchK in listOf(null, 10)) for (neighbours in AmongNeighbours.entries) {
+            val found = gom.loadNearestAmong(MicrosDoc::class.java, ids, 5, neighbours, null, null, searchK)
+            assertEquals(if (store == "memgraph") ids.toSet() else emptySet(), found.keys, "$neighbours searchK $searchK")
+            assert(found.values.all { it.isEmpty() }) { "$neighbours searchK $searchK: $found" }
         }
     }
 

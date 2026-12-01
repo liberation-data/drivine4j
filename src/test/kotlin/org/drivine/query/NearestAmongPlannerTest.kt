@@ -145,7 +145,7 @@ class NearestAmongPlannerTest {
         val plan = VectorSearchPlanner.planAmong(NamedNode::class.java, null, listOf("A", "B"), 2, null, 3, Neo4j5Grammar(ApocSortMapsEmitter()))
 
         assertTrue(plan.statement.contains("WHERE seed.note_id = _seedId"), plan.statement)
-        assertTrue(plan.statement.contains("{id: n.note_id, score: _score}"), plan.statement)
+        assertTrue(plan.statement.contains("{id: n.note_id, pos: _place, score: _score}"), plan.statement)
         assertTrue(plan.statement.contains("CALL db.index.vector.queryNodes('notes_by_meaning', "), plan.statement)
     }
 
