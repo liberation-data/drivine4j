@@ -159,6 +159,16 @@ abstract class NearestAmongTypedIdsContract {
             assertEquals(if (store == "memgraph") ids.toSet() else emptySet(), found.keys, "$neighbours searchK $searchK")
             assert(found.values.all { it.isEmpty() }) { "$neighbours searchK $searchK: $found" }
         }
+        // Each of the two is another root's neighbour, though, in either direction and through the index or not.
+        if (store != "memgraph") return
+        val (first, second) = ids
+        val before = "2031-12-31T00:00:00Z"
+        gom.save(MicrosDoc(Instant.parse(before), near.second))
+        for (searchK in listOf(null, 10)) {
+            fun found(neighbours: AmongNeighbours) = gom.loadNearestAmong(MicrosDoc::class.java, ids + before, 5, neighbours, null, null, searchK).mapValues { (_, n) -> n.map { it.value } }
+            assertEquals(mapOf(first to listOf(before), second to listOf(before), before to listOf(first, second)), found(AmongNeighbours.ALL), "searchK $searchK")
+            assertEquals(mapOf(first to emptyList(), second to emptyList(), before to listOf(first, second)), found(AmongNeighbours.AFTER), "searchK $searchK")
+        }
     }
 
     /** Nodes of the index's label alone, each embedded as root 1 is, are nearer it than any root, so with a small searchK they are all it finds. */

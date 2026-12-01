@@ -137,7 +137,7 @@ class NearestAmongPlannerTest {
         assertTrue(plan.statement.contains("MATCH (seed:Doc:Draft)"), plan.statement)
         assertTrue(plan.statement.contains("CALL db.index.vector.queryNodes('Doc_embedding_vector', "), plan.statement)
         // Only a node matched by both as a root has a place, so a hit of the index's label alone is no neighbour.
-        assertTrue(plan.statement.contains("WHERE _place IS NOT NULL"), plan.statement)
+        assertTrue(plan.statement.contains("UNWIND _places AS _place"), plan.statement)
     }
 
     @Test
