@@ -5,6 +5,7 @@ import org.drivine.query.GraphPath
 import org.drivine.query.GraphRelationship
 import java.math.BigDecimal
 import java.math.BigInteger
+import java.time.Duration
 import java.time.temporal.TemporalAccessor
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAmount
@@ -331,9 +332,11 @@ class CsvRenderer : Renderer {
 internal object Durations {
     /**
      * [duration] as a driver gives one, the Neo4j driver's `IsoDuration`, which the CLI doesn't compile against: its
-     * months, days, seconds and nanoseconds, the units it has, read through [TemporalAmount].
+     * months, days, seconds and nanoseconds, the units it has, read through [TemporalAmount]. An amount in any other unit
+     * prints as its own `toString`, which drops none of it.
      */
     fun text(duration: TemporalAmount): String {
+        if (duration.units.any { it !in UNITS }) return duration.toString()
         fun unit(unit: ChronoUnit) = if (unit in duration.units) duration.get(unit) else 0L
         val nanos = unit(ChronoUnit.NANOS)
         // java.time's Duration keeps its nanoseconds' seconds in SECONDS, as IsoDuration does; a Period has no time.
@@ -346,23 +349,10 @@ internal object Durations {
         (months / 12).takeIf { it != 0L }?.let { text.append(it).append('Y') }
         (months % 12).takeIf { it != 0L }?.let { text.append(it).append('M') }
         if (days != 0L) text.append(days).append('D')
-        if (seconds != 0L || nanos != 0) {
-            text.append('T')
-            // The driver's seconds are floored, with nanoseconds from 0 up: -1.5 s is -2 s and 500000000 ns. Written as the
-            // seconds' own sign, so the whole seconds count toward zero and the fraction keeps the sign.
-            val negative = seconds < 0 && nanos > 0
-            val wholeSeconds = if (negative) seconds + 1 else seconds
-            val fraction = if (negative) 1_000_000_000 - nanos else nanos
-            (wholeSeconds / 3600).takeIf { it != 0L }?.let { text.append(it).append('H') }
-            (wholeSeconds % 3600 / 60).takeIf { it != 0L }?.let { text.append(it).append('M') }
-            val rest = wholeSeconds % 60
-            if (rest != 0L || fraction != 0) {
-                if (rest == 0L && negative) text.append('-')
-                text.append(rest)
-                if (fraction != 0) text.append('.').append(fraction.toString().padStart(9, '0').trimEnd('0'))
-                text.append('S')
-            }
-        }
+        // java.time's Duration writes the time as Neo4j does: hours, minutes and seconds, each with its own sign (PT-1.5S).
+        if (seconds != 0L || nanos != 0) text.append(Duration.ofSeconds(seconds, nanos.toLong()).toString().substring(1))
         return text.toString()
     }
+
+    private val UNITS = setOf(ChronoUnit.YEARS, ChronoUnit.MONTHS, ChronoUnit.DAYS, ChronoUnit.SECONDS, ChronoUnit.NANOS)
 }

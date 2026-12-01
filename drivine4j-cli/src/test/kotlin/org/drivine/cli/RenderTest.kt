@@ -224,5 +224,30 @@ class RenderTest {
         // Read through TemporalAmount, as the CLI is given the driver's IsoDuration: java.time's Duration has the same units.
         assertEquals("PT36H", Durations.text(java.time.Duration.ofHours(36)))
         assertEquals("P1Y2M3D", Durations.text(java.time.Period.of(1, 2, 3)))
+        // Each part keeps its own sign; minutes below zero with a fraction; the widest seconds.
+        assertEquals("P-1MT1S", Durations.text(-1, 0, 1, 0))
+        assertEquals("PT-1M-0.5S", Durations.text(0, 0, -61, 500_000_000))
+        assertEquals("PT-2562047788015215H-30M-8S", Durations.text(0, 0, Long.MIN_VALUE, 0))
+        assertEquals("PT-2562047788015215H-30M-7.999999999S", Durations.text(0, 0, Long.MIN_VALUE, 1))
+        // An amount in units a driver's duration doesn't have prints as its own toString, not as PT0S.
+        val hours = object : java.time.temporal.TemporalAmount {
+            override fun get(unit: java.time.temporal.TemporalUnit) = if (unit == java.time.temporal.ChronoUnit.HOURS) 2L else throw java.time.temporal.UnsupportedTemporalTypeException("$unit")
+            override fun getUnits() = listOf<java.time.temporal.TemporalUnit>(java.time.temporal.ChronoUnit.HOURS)
+            override fun addTo(temporal: java.time.temporal.Temporal) = temporal.plus(2, java.time.temporal.ChronoUnit.HOURS)
+            override fun subtractFrom(temporal: java.time.temporal.Temporal) = temporal.minus(2, java.time.temporal.ChronoUnit.HOURS)
+            override fun toString() = "PT2H"
+        }
+        assertEquals("PT2H", Durations.text(hours))
+    }
+
+    @Test
+    fun `plain, table, json and csv each print a duration as Neo4j writes one`() {
+        val duration = java.time.Period.ofMonths(14)
+        assertEquals("P1Y2M", plain(duration))
+        assertEquals("[P1Y2M]", plain(listOf(duration)))
+        assertEquals("\"P1Y2M\"", json(duration))
+        assertEquals("{\"d\":\"P1Y2M\"}", json(mapOf("d" to duration)))
+        assertEquals("d,l\nP1Y2M,\"[\"\"P1Y2M\"\"]\"\n", StringBuilder().also { CsvRenderer().render(Result(listOf("d", "l"), listOf(listOf(duration, listOf(duration)))), it) }.toString())
+        assertEquals(true, "| P1Y2M |" in table(Result(listOf("d"), listOf(listOf(duration)))))
     }
 }
