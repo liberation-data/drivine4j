@@ -854,6 +854,17 @@ relationships with it.
   through it and is approximate; with no index made, it measures every node of the label whose
   embedding is of the vector's size, and is exact. pgvector is made with the graph where the server
   has it and the user may: without it, everything else works.
+- A vector index on a large label, one whose node table is over `min_parallel_table_scan_size` (8 MB by default), is
+  built in parallel, and the build asks for nearly all of `maintenance_work_mem` (64 MB by default) as one segment in
+  `/dev/shm`. In a container with Docker's default 64 MB of `/dev/shm` it fails as soon as anything else holds a
+  little of that memory, with
+  `could not resize shared memory segment "/PostgreSQL.N" to 63999616 bytes: No space left on device`. Since v0.7.0
+  Drivine closes the session it builds an index on, or builds with no parallel workers
+  ([#626](https://github.com/liberation-data/drivine4j/issues/626); see "Index builds" in
+  [docs/10-schema-management.md](10-schema-management.md)). What is left is other pooled sessions that ran parallel
+  work, such as a parallel query, a `VACUUM` or an index build: each holds about 1.2 MB until it closes, and a pool keeps
+  them open. Any one of these avoids it: more shared memory for the container (`--shm-size`, or `shm_size` in
+  Compose), a lower `maintenance_work_mem` for the build, or `max_parallel_maintenance_workers = 0` for the build.
 - `loadMatching` reads the full-text syntax Oracle reads, and counts each term in the text as Oracle
   does without Oracle Text. It scores by BM25, as Lucene and so Neo4j's full-text index do
   (`k1` 1.2, `b` 0.75): a term weighs as it is rare among the label's nodes, and a text's counts
