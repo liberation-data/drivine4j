@@ -107,6 +107,15 @@ class ReplTest {
     }
 
     @Test
+    fun `the prompt names the profile where one is used`() {
+        File(home, Profiles.FILE).writeText("profiles:\n  local:\n    address: \"sqlite::memory:\"\n")
+        val session = repl("RETURN 1 AS n;\r:exit\r", "--profile", "local")
+        assertEquals("n\n1\n", session.stdout)
+        assertTrue("drivine@local> " in session.shown, session.shown)
+        assertFalse("drivine@sqlite" in session.shown, session.shown)
+    }
+
+    @Test
     fun `inside a transaction the prompt is a hash, and a failure prints its message and the REPL goes on, leaving with 0`() {
         val session = repl(":begin\rCREATE (:R);\rRETURN 1/0;\rMATCH (n:R) RETURN count(n) AS c;\r:exit\r")
         // The failure rolled the transaction back and closed it, as --continue does, so the CREATE is gone.
