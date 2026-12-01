@@ -190,6 +190,9 @@ class ReplTest {
         repl("RETURN 1;\r:exit\r", "--history", "in-memory")
         repl("RETURN 1;\r:exit\r", "--history", "disable")
         assertFalse(File(home, ".drivine").exists())
+        // in-memory keeps it for the session, which up reaches, and disable keeps none.
+        assertEquals("x\n7\nx\n7\n", repl("RETURN 7 AS x;\r\u001bOA\r:exit\r", "--history", "in-memory").stdout)
+        assertEquals("x\n7\n", repl("RETURN 7 AS x;\r\u001bOA\r:exit\r", "--history", "disable").stdout)
         // With no home, there's no default file: the session's alone.
         assertEquals(History.InMemory, Repl.defaultHistory(null))
     }
