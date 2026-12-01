@@ -74,7 +74,8 @@ The full run adds a `nightly` part to the two Neo4j variants and to Oracle, whic
 
 CI on a pull request without the label runs only the pull request set. A pull request that changes a file listed in
 `.github/workflows/release.yml`'s `paths` filter also gets the release workflow's dry run, which runs CI with
-`full: true` unless a qualifying run has already passed on the same tree.
+`full: true` unless a qualifying run has already passed on the same tree; the same wait rules as a release, below,
+apply to it.
 
 ### The nightly run
 
@@ -83,8 +84,9 @@ on `main`, using the images `gradle/test-images.txt` pins. When it fails it open
 comments on the one already open, naming the failed jobs, their failing tests and the commits since the last nightly
 that passed. When it passes again it closes that issue. A run started by hand on a branch other than `main` tests
 that branch and writes its report to the run summary only; it does not open, update or close the `nightly` issue.
-`.github/workflows/nightly-latest.yml` runs the tests on the latest images instead, except its TCK job (Neo4j, Postgres,
-Oracle and SQLite), which keeps the pinned Neo4j image; Oracle and Postgres run the same moving tags in both nightlies.
+`.github/workflows/nightly-latest.yml` runs the tests on unpinned tags instead (the latest of each engine, plus
+Neo4j's 5.26 for its compatibility test), except its TCK job (Neo4j, Postgres, Oracle and SQLite), which keeps the
+pinned Neo4j image; Oracle and Postgres run the same moving tags in both nightlies.
 
 ### How a release reuses CI
 
@@ -102,7 +104,8 @@ runs out, the release runs the full gate. See `RELEASING.md`.
 Each test job publishes a check named `Test Results (<name>, <part>)`, for example
 `Test Results (Oracle, spring)`. Open it from the pull request's checks or the workflow run to see the counts, every
 test case and the failure messages. Failed tests also appear as annotations. A cancelled or timed-out job publishes
-no such check; use its artifact if one was uploaded, or its log.
+no such check, and a pull request from a fork may get none either; use the job's artifact if one was uploaded, or its
+log.
 
 #### Downloadable Reports
 
@@ -113,7 +116,8 @@ Each test job uploads two artifacts, kept for 30 days. Find them at the bottom o
   written; a job that fails before that, in an earlier step or early in the test step, has no results artifact, and
   the failure is in that step's log. The Neo4j jobs also run `standaloneTest`, whose results have no HTML report: they
   are only in the XML under `build/test-results/standaloneTest/`. The Oracle `spring` and Postgres jobs run the root
-  module's tests twice, and the first run's results are only in the XML under `build/test-results-spring/`.
+  module's tests twice: once the first run passes, its results are only in the XML under `build/test-results-spring/`;
+  if it fails, they stay under `build/test-results/test/`.
 - `coverage-report-<variant>-<part>` holds the JaCoCo coverage report, and is uploaded only when the job succeeded.
 
 An artifact name can't hold a `/`, so a shard's part is written with `-of-`: the first shard of APOC_SORT_MAPS uploads
