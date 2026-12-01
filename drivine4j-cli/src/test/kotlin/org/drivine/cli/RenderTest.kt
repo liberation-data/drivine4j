@@ -200,4 +200,29 @@ class RenderTest {
         // A run's own: another run starts with no separator.
         assertEquals("n\n1\n", StringBuilder().also { CsvRenderer().render(Result(listOf("n"), listOf(listOf(1L))), it) }.toString())
     }
+
+    @Test
+    fun `a duration prints as cypher-shell 2026_10_1 was recorded printing it, from the driver's months, days, seconds and nanoseconds`() {
+        // (months, days, seconds, nanoseconds) as the Neo4j driver normalises each, its seconds floored and its nanoseconds from 0 up.
+        val recorded = listOf(
+            listOf(14L, 3L, 14706L, 700_000_000L) to "P1Y2M3DT4H5M6.7S",
+            listOf(0L, 0L, 0L, 0L) to "PT0S",
+            listOf(14L, 0L, 0L, 0L) to "P1Y2M",
+            listOf(0L, 0L, 129600L, 0L) to "PT36H",
+            listOf(0L, 0L, -2L, 500_000_000L) to "PT-1.5S",
+            listOf(0L, 1L, -1L, 0L) to "P1DT-1S",
+            listOf(0L, 0L, 0L, 1L) to "PT0.000000001S",
+            listOf(0L, 14L, 0L, 0L) to "P14D",
+            listOf(-12L, 0L, 0L, 0L) to "P-1Y",
+            listOf(0L, 1L, 43200L, 0L) to "P1DT12H",
+        )
+        for ((parts, text) in recorded) assertEquals(text, Durations.text(parts[0], parts[1], parts[2], parts[3].toInt()), "$parts")
+        // A fraction of a second below zero keeps its sign where no whole second is left; minutes and hours keep theirs.
+        assertEquals("PT-0.5S", Durations.text(0, 0, -1, 500_000_000))
+        assertEquals("PT-1H-1M-1.25S", Durations.text(0, 0, -3662, 750_000_000))
+        assertEquals("P-1Y-1M", Durations.text(-13, 0, 0, 0))
+        // Read through TemporalAmount, as the CLI is given the driver's IsoDuration: java.time's Duration has the same units.
+        assertEquals("PT36H", Durations.text(java.time.Duration.ofHours(36)))
+        assertEquals("P1Y2M3D", Durations.text(java.time.Period.of(1, 2, 3)))
+    }
 }
