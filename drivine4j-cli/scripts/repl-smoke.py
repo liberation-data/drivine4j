@@ -4,7 +4,7 @@
     python3 drivine4j-cli/scripts/repl-smoke.py path/to/drivine
 
 The native image's terminal is JLine's exec provider, which runs stty: this checks it reads keys, shows the prompt, runs
-a statement over two lines, drops one at Ctrl-C and leaves at :exit with 0, so a gap in the image's metadata shows here.
+a statement over two lines, drops one at Ctrl-C and leaves at :exit with 0, and runs with stdout a file, so a gap in the image's metadata shows here.
 cli-native.yml runs it.
 """
 import fcntl
@@ -18,10 +18,13 @@ import tempfile
 import time
 
 
-def typed(binary, keys):
-    """The REPL on sqlite::memory: given each of [keys] in turn, a pause after each: what it showed and its exit code."""
+def typed(binary, keys, stdout=None):
+    """The REPL on sqlite::memory: given each of [keys] in turn, a pause after each: what it showed and its exit code.
+    [stdout], where given, is a file the REPL's stdout goes to, not the terminal."""
     pid, fd = pty.fork()
     if pid == 0:
+        if stdout:
+            os.dup2(os.open(stdout, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 1)
         # The scratch in the temporary folder this script looks in: the JVM's start script reads JAVA_OPTS, the binary
         # /tmp, which is this script's too where TMPDIR isn't set, as on CI.
         os.environ["JAVA_OPTS"] = "-Djava.io.tmpdir=" + tempfile.gettempdir()
@@ -73,6 +76,15 @@ def main(binary):
     left = scratches() - before
     if code != 130 or left:
         print(f"::error::Ctrl-C while a statement ran exited with {code}, not 130, or left sqlite::memory:'s scratch {left}")
+        sys.exit(1)
+    # stdin a terminal and stdout a file is the REPL's too, its prompts on stderr and its results in the file.
+    with tempfile.TemporaryDirectory() as folder:
+        results = os.path.join(folder, "out.txt")
+        text, code = typed(binary, [b"RETURN 1 AS n;\r", b":exit\r"], stdout=results)
+        with open(results) as f:
+            written = f.read()
+    if code != 0 or "drivine@sqlite> " not in text or "Bye!" not in text or written != "n\n1\n":
+        print(f"::error::With stdout a file, the REPL didn't prompt on the terminal, wrote {written!r}, or exited with {code}")
         sys.exit(1)
 
 

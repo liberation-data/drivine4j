@@ -62,8 +62,8 @@ internal class Repl(
 
     /**
      * [builder]'s history as [history] says: its file made first, readable by its owner alone. A file that can't be made
-     * or secured, as one in a folder the user can't write, or read as UTF-8, keeps the history for the session alone, and
-     * says so.
+     * or secured, as one in a folder the user can't write, or read as UTF-8 lines of `MILLIS:TEXT`, keeps the history for
+     * the session alone, and says so, its text left as it was.
      */
     private fun configure(builder: LineReaderBuilder) {
         when (val history = history) {
@@ -72,7 +72,14 @@ internal class Repl(
                 try {
                     secure(file)
                     // JLine reads it as UTF-8 at the first prompt, and throws out of it where it can't: so it's read here.
-                    Files.newBufferedReader(file.toPath()).use { reader -> while (reader.readLine() != null) Unit }
+                    // A line that isn't MILLIS:TEXT, as in a file that's no history, makes JLine drop the whole file and
+                    // write the session's over it.
+                    Files.newBufferedReader(file.toPath()).use { reader ->
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.substringBefore(':', "").toLongOrNull() == null) throw IOException("a line of it isn't MILLIS:TEXT")
+                        }
+                    }
                     builder.variable(LineReader.HISTORY_FILE, file.toPath())
                 } catch (e: IOException) {
                     say("drivine: can't keep the history in ${history.path}, so it's kept for this session alone: ${e.message ?: e.javaClass.name}")

@@ -2,6 +2,8 @@ package org.drivine.cli
 
 import org.jline.terminal.Terminal
 import org.jline.terminal.TerminalBuilder
+import org.jline.terminal.spi.SystemStream
+import org.jline.terminal.spi.TerminalProvider
 
 import java.io.BufferedReader
 import java.io.File
@@ -40,9 +42,28 @@ fun main(args: Array<String>) {
     exitProcess(
         Cli(
             System.getenv(), out, err, stdin = { InputStreamReader(System.`in`, Charsets.UTF_8) },
-            stdinTerminal = terminal, stdoutTerminal = terminal, askPassword = ::askPassword,
+            stdinTerminal = terminal || (replWanted(args.toList()) && stdinTerminal()), stdoutTerminal = terminal,
+            // Asked only where stdout is a terminal too, as before the REPL: the console's prompt is written to stdout.
+            askPassword = { user -> if (terminal) askPassword(user) else null },
         ).run(args.toList()),
     )
+}
+
+/** Whether [args] start the REPL where stdin is a terminal: no statement, `-c`, `-f` or `--non-interactive`. */
+private fun replWanted(args: List<String>): Boolean = try {
+    (Args.parse(args) as? Parsed.Run)?.invocation?.let { it.inputs.isEmpty() && it.files.isEmpty() && !it.nonInteractive } ?: false
+} catch (e: BadInvocation) {
+    false
+}
+
+/**
+ * Whether stdin alone is a terminal, as where stdout is piped or a file: the REPL's still, as the contract's "The REPL"
+ * says, its prompts on stderr. Asked of JLine's exec provider, which runs `test -t 0`, so only where the REPL would run.
+ */
+private fun stdinTerminal(): Boolean = try {
+    TerminalProvider.load("exec").isSystemStream(SystemStream.Input)
+} catch (e: Exception) {
+    false
 }
 
 /**
@@ -57,7 +78,7 @@ private fun askPassword(user: String?): String? {
 /**
  * Whether stdin and stdout are terminals: where with no input given the REPL would run, and where `auto` prints `table`.
  * Java can't ask of one stream alone, so a run typed at a terminal with its stdout piped is taken as not one, and prints
- * `plain`, as `auto` is to where stdout isn't a terminal. On JDK 21, which the CLI compiles against,
+ * `plain`, as `auto` is to where stdout isn't a terminal; whether the REPL runs is asked of stdin alone ([stdinTerminal]). On JDK 21, which the CLI compiles against,
  * the console is there only where stdin and stdout both are terminals. From JDK 22, as the native image's GraalVM 25 is,
  * it's there where they aren't too, and `Console.isTerminal` says: called by reflection, as JDK 21 has no such method,
  * which the native image's metadata registers (`java.io.Console`). A pipe or a file on stdin is never a terminal here.

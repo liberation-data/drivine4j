@@ -136,10 +136,12 @@ so, as are cypher-shell's that the contract doesn't take, as unknown flags.
 with JLine for its line editing, as the contract's "The REPL" says. It prints the banner, `Connected to SQLite at
 sqlite::memory:.` and two lines more, to stderr, and prompts `drivine@NAME> `, NAME being the profile or the store's type,
 `drivine@NAME# ` inside a transaction (never on FalkorDB), and `  > ` on a statement's lines after its first. A statement
-runs once its `;` ends it; a failure prints its message and the REPL goes on, as `--continue` does. Up and down step
+runs once its `;` ends it; a failure prints its message and the REPL goes on, as `--continue` does. With stdout piped or
+a file, it's still the REPL, as stdin is the terminal: its prompts go to stderr and, with no `--format`, its results print `plain`. Up and down step
 through the history, which is `~/.drivine/history` (mode 0600) unless `--history` gives a file (a relative one in the
 working directory), `in-memory` or `disable`, and keeps each statement and command whole, as `MILLIS:TEXT`, as
-cypher-shell does. A file that can't be made keeps the history for the session alone, and says so. Ctrl-C drops the
+cypher-shell does. A file that can't be made, or read as UTF-8 lines of `MILLIS:TEXT`, keeps the history for the session
+alone, and says so, its text left as it was. Ctrl-C drops the
 statement being typed, and while a statement runs ends the CLI with 130, `sqlite::memory:`'s file deleted; `:exit`,
 `:quit` or Ctrl-D leaves with `Bye!` and exit code 0, whatever failed, but 3 where the store can't be reached. The terminal is JLine's exec provider, which runs `stty`, so the native image needs no JNI for it; cli-native.yml
 drives the binary's REPL on a pseudo-terminal (`scripts/repl-smoke.py`). Tests drive it on a terminal of their own

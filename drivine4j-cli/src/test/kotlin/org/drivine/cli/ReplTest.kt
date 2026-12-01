@@ -231,6 +231,17 @@ class ReplTest {
     }
 
     @Test
+    fun `a file whose lines aren't MILLIS and TEXT keeps the history for the session, says so, and is left as it was`() {
+        val text = "MATCH (n) RETURN n;\n1700000000000:RETURN 1;\n"
+        val file = File(home, "other").apply { writeText(text) }
+        val session = repl("RETURN 1 AS n;\r:exit\r", "--history", file.path)
+        assertEquals(0, session.exit)
+        assertEquals("n\n1\n", session.stdout)
+        assertTrue("can't keep the history" in session.stderr, session.stderr)
+        assertEquals(text, file.readText())
+    }
+
+    @Test
     fun `an end of input JLine reads at a Ctrl-C, its INT handler having interrupted the thread, is Ctrl-C's, not Ctrl-D's`() {
         // On a real terminal, JLine at times reads the wake a Ctrl-C gives as the input's end: what this reader does.
         val answers = ArrayDeque<() -> String>(
