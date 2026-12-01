@@ -45,6 +45,8 @@ import org.drivine.query.grammar.CypherGrammar
 import org.drivine.query.savedByUnwind
 import org.drivine.session.SessionManager
 import org.neo4j.driver.exceptions.TransientException
+import java.time.OffsetDateTime
+import java.time.ZonedDateTime
 
 /** The backend of the engines that speak Cypher: Neo4j, FalkorDB, Memgraph and Neptune, told apart by [grammar]. */
 internal class CypherBackend(
@@ -195,7 +197,25 @@ internal class CypherBackend(
         }
 
     override fun nearestAmong(graphClass: Class<*>, property: String?, ids: List<String>, topK: Int, threshold: Double?, searchK: Int?, neighbours: AmongNeighbours): GraphStatement =
-        VectorSearchPlanner.planAmong(graphClass, property, ids, topK, threshold, searchK, grammar, neighbours)
+        VectorSearchPlanner.planAmong(graphClass, property, ids, topK, threshold, searchK, grammar, neighbours, ::idOf)
+
+    /**
+     * An id as the value a save wrote for the `@NodeId` ([idOf]), where it is text, and as the engine gives it, where it is
+     * none: numbers alike by value, as an engine compares them, and a moment by its instant, as a driver can give it in
+     * another class, or another offset, than it was bound in.
+     */
+    override fun nearestAmongIds(graphClass: Class<*>): (Any?) -> Any? {
+        val model = idModel(graphClass)
+        return { given ->
+            when (val value = if (given is String) idOf(model, given) else given) {
+                is Double, is Float -> (value as Number).toDouble().let { if (it.isFinite()) it.toBigDecimal().stripTrailingZeros() else it }
+                is Number -> value.toString().toBigDecimal().stripTrailingZeros()
+                is ZonedDateTime -> value.toInstant()
+                is OffsetDateTime -> value.toInstant()
+                else -> value
+            }
+        }
+    }
 
     override fun matching(graphClass: Class<*>, property: String?, query: GraphQuerySpec<*>?, text: String, topK: Int, threshold: Double): ScoredSearchPlan =
         if (query == null) {

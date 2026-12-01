@@ -126,7 +126,7 @@ class NearestAmongPlannerTest {
         val plan = VectorSearchPlanner.planAmong(DocView::class.java, null, listOf("A"), 2, null, 3, MemgraphGrammar(CallSubqueryEmitter()))
 
         assertTrue(plan.statement.contains("MATCH (seed:Doc)"), plan.statement)
-        assertFalse(plan.statement.contains("m.score >="), plan.statement)
+        assertFalse(plan.statement.contains("_score >="), plan.statement)
         assertTrue(plan.bindings.values.none { it is Double }, "${plan.bindings}")
     }
 
@@ -144,7 +144,7 @@ class NearestAmongPlannerTest {
         val plan = VectorSearchPlanner.planAmong(NamedNode::class.java, null, listOf("A", "B"), 2, null, 3, Neo4j5Grammar(ApocSortMapsEmitter()))
 
         assertTrue(plan.statement.contains("WHERE seed.note_id = _seedId"), plan.statement)
-        assertTrue(plan.statement.contains("collect({id: n.note_id, "), plan.statement)
+        assertTrue(plan.statement.contains("{id: n.note_id, score: _score}"), plan.statement)
         assertTrue(plan.statement.contains("CALL db.index.vector.queryNodes('notes_by_meaning', "), plan.statement)
     }
 

@@ -1,0 +1,250 @@
+package org.drivine.manager
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
+import org.drivine.annotation.NodeFragment
+import org.drivine.annotation.NodeId
+import org.drivine.annotation.VectorIndex
+import org.drivine.connection.DatabaseType
+import org.drivine.connection.FalkorDbConnectionProvider
+import org.drivine.connection.Neo4jConnectionProvider
+import org.drivine.mapper.Neo4jObjectMapper
+import org.drivine.mapper.SubtypeRegistry
+import org.drivine.oracle.OracleTestDatabase
+import org.drivine.oracle.OracleTests
+import org.drivine.postgres.PostgresTestDatabase
+import org.drivine.postgres.PostgresTests
+import org.drivine.query.QuerySpecification
+import org.drivine.query.grammar.CypherDialect
+import org.drivine.schema.SimilarityFunction
+import org.drivine.schema.VectorIndexSpec
+import org.drivine.sqlite.SqliteTestDatabase
+import org.drivine.test.SharedFalkorDb
+import org.drivine.test.SharedMemgraph
+import org.drivine.test.SharedNeo4j
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestFactory
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZonedDateTime
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.test.assertEquals
+
+/**
+ * [GraphObjectOperations.loadNearestAmong] by an id of each type a `@NodeId` takes: each root is found as a load by its id
+ * finds it, and each id comes back as the text it was given (liberation-data/drivine-cypher-spec#422). And the spec's
+ * `among.yaml`, every step, on each store.
+ */
+abstract class NearestAmongTypedIdsContract {
+
+    enum class Colour { RED, GREEN, BLUE }
+
+    @NodeFragment(labels = ["AmongLong"]) data class LongDoc(@NodeId val id: Long, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongInt"]) data class IntDoc(@NodeId val id: Int, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongDouble"]) data class DoubleDoc(@NodeId val id: Double, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongDate"]) data class DateDoc(@NodeId val id: LocalDate, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongLocal"]) data class LocalDoc(@NodeId val id: LocalDateTime, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongInstant"]) data class InstantDoc(@NodeId val id: Instant, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongOffset"]) data class OffsetDoc(@NodeId val id: OffsetDateTime, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongZoned"]) data class ZonedDoc(@NodeId val id: ZonedDateTime, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongUuid"]) data class UuidDoc(@NodeId val id: UUID, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongEnum"]) data class EnumDoc(@NodeId val id: Colour, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongFlag"]) data class FlagDoc(@NodeId val id: Boolean, @VectorIndex val embedding: List<Float>?)
+
+    @NodeFragment(labels = ["Doc"]) data class Doc(@NodeId val id: String, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["Place"]) data class Place(@NodeId val id: String, @VectorIndex(similarity = SimilarityFunction.EUCLIDEAN) val embedding: List<Float>?)
+    @NodeFragment(labels = ["Tie"]) data class Tie(@NodeId val id: String, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["Named"]) data class Named(@NodeId val id: String, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["Counted"]) data class Counted(@NodeId val id: Long, @VectorIndex val embedding: List<Float>?)
+
+    protected abstract val store: String
+    protected abstract val pm: PersistenceManager
+    protected abstract val gom: StatelessGraphObjectManager
+    protected abstract fun write(cypher: String)
+    protected open fun vec(literal: String): String = literal
+
+    private val near = listOf(1f, 0f, 0f) to listOf(0.8f, 0.6f, 0f)
+    private val far = listOf(0f, 1f, 0f)
+
+    /** Saves three nodes of [make]'s class, by [ids], and searches among their texts in each way: the first is nearest the second, and the second the third. */
+    private fun <T : Any> check(type: Class<T>, ids: List<T>, texts: List<String>) {
+        val label = type.getAnnotation(NodeFragment::class.java).labels.single()
+        pm.indexes.ensure(VectorIndexSpec(label, "embedding", 3))
+        ids.forEach { gom.save(it) }
+        if (store == "neo4j") pm.execute(QuerySpecification.withStatement("CALL db.awaitIndexes(300)"))
+        val expected = if (texts.size == 2) mapOf(texts[0] to listOf(texts[1]), texts[1] to listOf(texts[0]))
+        else mapOf(texts[0] to listOf(texts[1], texts[2]), texts[1] to listOf(texts[0], texts[2]), texts[2] to listOf(texts[1], texts[0]))
+        for (searchK in listOf(null, 10)) {
+            val found = gom.loadNearestAmong(type, texts.reversed(), 5, null, null, searchK).mapValues { (_, n) -> n.map { it.value } }
+            assertEquals(expected, found, "$label searchK $searchK")
+        }
+    }
+
+    private fun <T : Any> three(type: Class<T>, texts: List<String>, make: (List<Float>, Int) -> T) =
+        check(type, listOf(near.first, near.second, far).take(texts.size).mapIndexed { i, e -> make(e, i) }, texts)
+
+    @Test fun `a Long id`() = three(LongDoc::class.java, listOf("1", "2", "9007199254740993")) { e, i -> LongDoc(listOf(1L, 2L, 9007199254740993L)[i], e) }
+    @Test fun `an Int id`() = three(IntDoc::class.java, listOf("1", "2", "-10")) { e, i -> IntDoc(listOf(1, 2, -10)[i], e) }
+    @Test fun `a Double id`() {
+        // Oracle finds no root by a float id (liberation-data/drivine-cypher-spec#474).
+        assumeTrue(store != "oracle", "liberation-data/drivine-cypher-spec#474")
+        three(DoubleDoc::class.java, listOf("1.5", "2.0", "1.0E20")) { e, i -> DoubleDoc(listOf(1.5, 2.0, 1e20)[i], e) }
+    }
+    @Test fun `a LocalDate id`() = three(DateDoc::class.java, listOf("2030-01-01", "2030-01-02", "1969-12-31")) { e, i -> DateDoc(LocalDate.parse(listOf("2030-01-01", "2030-01-02", "1969-12-31")[i]), e) }
+    @Test fun `a LocalDateTime id`() = three(LocalDoc::class.java, listOf("2030-01-01T10:00", "2030-01-01T10:00:01", "2030-01-01T10:00:00.5")) { e, i -> LocalDoc(LocalDateTime.parse(listOf("2030-01-01T10:00", "2030-01-01T10:00:01", "2030-01-01T10:00:00.5")[i]), e) }
+    @Test fun `an Instant id`() = three(InstantDoc::class.java, listOf("2030-01-01T10:00:00Z", "2030-01-01T10:00:01Z", "1969-01-01T00:00:00Z")) { e, i -> InstantDoc(Instant.parse(listOf("2030-01-01T10:00:00Z", "2030-01-01T10:00:01Z", "1969-01-01T00:00:00Z")[i]), e) }
+    @Test fun `an OffsetDateTime id`() = three(OffsetDoc::class.java, listOf("2030-01-01T10:00:00Z", "2030-01-01T10:00:01Z", "2030-01-01T10:00:02Z")) { e, i -> OffsetDoc(OffsetDateTime.parse("2030-01-01T10:00:0${i}Z"), e) }
+    @Test fun `a ZonedDateTime id`() = three(ZonedDoc::class.java, listOf("2030-01-01T10:00:00Z", "2030-01-01T10:00:01Z", "2030-01-01T10:00:02Z")) { e, i -> ZonedDoc(ZonedDateTime.parse("2030-01-01T10:00:0${i}Z"), e) }
+    @Test fun `a UUID id`() { val ids = (1..3).map { UUID(0, it.toLong()) }; three(UuidDoc::class.java, ids.map { it.toString() }) { e, i -> UuidDoc(ids[i], e) } }
+    @Test fun `an enum id`() = three(EnumDoc::class.java, listOf("RED", "GREEN", "BLUE")) { e, i -> EnumDoc(Colour.entries[i], e) }
+    @Test fun `a Boolean id`() = three(FlagDoc::class.java, listOf("true", "false")) { e, i -> FlagDoc(i == 0, e) }
+
+    @Test
+    fun `text that is no value of the id's type names no root, and two texts of one id are one`() {
+        three(LongDoc::class.java, listOf("1", "2", "9007199254740993")) { e, i -> LongDoc(listOf(1L, 2L, 9007199254740993L)[i], e) }
+        for (searchK in listOf(null, 10)) {
+            val found = gom.loadNearestAmong(LongDoc::class.java, listOf("abc", "1", "01", "2"), 5, null, null, searchK)
+            assertEquals(setOf("1", "01", "2"), found.keys, "searchK $searchK")
+            assertEquals(listOf("1"), found.getValue("2").map { it.value }, "searchK $searchK")
+            assertEquals(emptyMap(), gom.loadNearestAmong(LongDoc::class.java, listOf("abc"), 5, null, null, searchK))
+        }
+    }
+
+    @TestFactory
+    fun `among yaml`(): List<DynamicTest> {
+        val spec = ObjectMapper(YAMLFactory()).readTree(requireNotNull(javaClass.getResource("/cypher/among.yaml")) { "No spec file cypher/among.yaml" })
+        pm.execute(QuerySpecification.withStatement("MATCH (n) WHERE n:Doc OR n:Place OR n:Tie OR n:Named OR n:Counted DETACH DELETE n"))
+        for (index in spec["indexes"]) pm.indexes.ensure(
+            VectorIndexSpec(index["label"].textValue(), "embedding", 3, similarity = SimilarityFunction.valueOf(index["options"]["similarity"].textValue()))
+        )
+        write(Regex("embedding: (\\[[^]]*])").replace(spec["graph"].textValue()) { "embedding: ${vec(it.groupValues[1])}" })
+        if (store == "neo4j") pm.execute(QuerySpecification.withStatement("CALL db.awaitIndexes(300)"))
+        return spec["cases"].flatMap { case -> case["steps"].mapIndexed { i, step -> DynamicTest.dynamicTest("${case["name"].textValue()} ${i + 1}") { run(step) } } }
+    }
+
+    private fun run(step: JsonNode) {
+        val among = step["among"]
+        val type = mapOf("Doc" to Doc::class.java, "Place" to Place::class.java, "Tie" to Tie::class.java, "Named" to Named::class.java, "Counted" to Counted::class.java).getValue(among["label"].textValue())
+        // What FalkorDB measures of an embedding of no length (liberation-data/drivine-cypher-spec#409) is its step's `today`.
+        val today = step["today"]?.firstOrNull { t -> t["stores"].any { it.textValue() == store } }
+        val expected = (today ?: step)["rows"].associate { row -> row["seed"].textValue() to row["near"].map { it["id"].textValue() to it["score"].doubleValue() } }
+        val found = gom.loadNearestAmong(
+            type, among["ids"].map { it.textValue() }, among["topK"].intValue(), AmongNeighbours.valueOf((among["neighbours"]?.textValue() ?: "all").uppercase()),
+            among["threshold"]?.doubleValue(), null, among["searchK"]?.intValue(),
+        ).mapValues { (_, near) -> near.map { it.value to it.score } }
+        assertEquals(expected.mapValues { (_, n) -> n.map { it.first } }, found.mapValues { (_, n) -> n.map { it.first } }, "$among")
+        for ((seed, near) in expected) for ((want, got) in near.zip(found.getValue(seed))) assert(abs(want.second - got.second) < 1e-6) { "$among $seed: $want, $got" }
+    }
+}
+
+private fun manager(pm: PersistenceManager, registry: SubtypeRegistry) = StatelessGraphObjectManager(pm, Neo4jObjectMapper.instance, registry)
+
+class NearestAmongTypedIdsNeo4jTest : NearestAmongTypedIdsContract() {
+    companion object {
+        @JvmField val container = SharedNeo4j.forClass()
+        private val registry = SubtypeRegistry()
+        private lateinit var provider: Neo4jConnectionProvider
+        private lateinit var shared: NonTransactionalPersistenceManager
+
+        @JvmStatic @BeforeAll
+        fun setup() {
+            provider = Neo4jConnectionProvider(
+                name = "neo-among-typed", type = DatabaseType.NEO4J, host = container.host, port = container.getMappedPort(7687), user = "neo4j",
+                password = SharedNeo4j.PASSWORD, database = "neo4j", config = emptyMap(), subtypeRegistry = registry, cypherDialect = CypherDialect.NEO4J_5,
+            )
+            shared = NonTransactionalPersistenceManager(provider, "neo4j", DatabaseType.NEO4J, registry)
+        }
+
+        @JvmStatic @AfterAll fun teardown() = provider.end()
+    }
+
+    override val store = "neo4j"
+    override val pm get() = shared
+    override val gom get() = manager(shared, registry)
+    override fun write(cypher: String) = shared.execute(QuerySpecification.withStatement(cypher))
+}
+
+class NearestAmongTypedIdsMemgraphTest : NearestAmongTypedIdsContract() {
+    companion object {
+        @JvmField val container = SharedMemgraph.forClass()
+        private val registry = SubtypeRegistry()
+        private lateinit var provider: Neo4jConnectionProvider
+        private lateinit var shared: NonTransactionalPersistenceManager
+
+        @JvmStatic @BeforeAll
+        fun setup() {
+            provider = Neo4jConnectionProvider(
+                name = "memgraph-among-typed", type = DatabaseType.MEMGRAPH, host = container.host, port = container.getMappedPort(7687), user = "",
+                password = "", database = null, config = emptyMap(), subtypeRegistry = registry, cypherDialect = CypherDialect.MEMGRAPH,
+            )
+            shared = NonTransactionalPersistenceManager(provider, "memgraph", DatabaseType.MEMGRAPH, registry)
+        }
+
+        @JvmStatic @AfterAll fun teardown() = provider.end()
+    }
+
+    override val store = "memgraph"
+    override val pm get() = shared
+    override val gom get() = manager(shared, registry)
+    override fun write(cypher: String) = shared.execute(QuerySpecification.withStatement(cypher))
+}
+
+class NearestAmongTypedIdsFalkorDbTest : NearestAmongTypedIdsContract() {
+    companion object {
+        private const val GRAPH = "amongtyped"
+        @JvmField val container = SharedFalkorDb.forClass()
+        private val registry = SubtypeRegistry()
+        private lateinit var provider: FalkorDbConnectionProvider
+        private lateinit var shared: NonTransactionalPersistenceManager
+
+        @JvmStatic @BeforeAll
+        fun setup() {
+            provider = FalkorDbConnectionProvider(
+                name = "falkor-among-typed", host = container.host, port = container.getMappedPort(6379), password = null, graphName = GRAPH, subtypeRegistry = registry,
+            )
+            shared = NonTransactionalPersistenceManager(provider, GRAPH, DatabaseType.FALKORDB, registry)
+        }
+
+        @JvmStatic @AfterAll fun teardown() = provider.end()
+    }
+
+    override val store = "falkordb"
+    override val pm get() = shared
+    override val gom get() = manager(shared, registry)
+    override fun vec(literal: String) = "vecf32($literal)"
+    override fun write(cypher: String) = shared.execute(QuerySpecification.withStatement(cypher))
+}
+
+@OracleTests
+class NearestAmongTypedIdsOracleTest : NearestAmongTypedIdsContract() {
+    private val registry = SubtypeRegistry()
+    override val store = "oracle"
+    override val pm = OracleTestDatabase.graphManager("amongtyped", registry)
+    override val gom get() = manager(pm, registry)
+    override fun write(cypher: String) = OracleTestDatabase.seed(pm, cypher)
+}
+
+@PostgresTests
+class NearestAmongTypedIdsPostgresTest : NearestAmongTypedIdsContract() {
+    private val registry = SubtypeRegistry()
+    override val store = "postgres"
+    override val pm = PostgresTestDatabase.graphManager("amongtyped", registry)
+    override val gom get() = manager(pm, registry)
+    override fun write(cypher: String) = PostgresTestDatabase.seed(pm, cypher)
+}
+
+class NearestAmongTypedIdsSqliteTest : NearestAmongTypedIdsContract() {
+    private val registry = SubtypeRegistry()
+    override val store = "sqlite"
+    override val pm = SqliteTestDatabase.graphManager("amongtyped", registry)
+    override val gom get() = manager(pm, registry)
+    override fun write(cypher: String) = SqliteTestDatabase.seed(pm, cypher)
+}

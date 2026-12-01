@@ -89,9 +89,9 @@ internal abstract class SqlBackend<S : SqlSelect>(objectMapper: ObjectMapper) : 
     }
 
     /** Each id's text as the JSON text a root holds it as, as [idsJson] reads it. */
-    override fun nearestAmongIds(graphClass: Class<*>): (String) -> Any? {
+    override fun nearestAmongIds(graphClass: Class<*>): (Any?) -> Any? {
         val model = FragmentModel.from(select(graphClass).rootFragment)
-        return { ids.json(model, it) }
+        return { ids.json(model, it.toString()) }
     }
 
     override val cypherGrammar: CypherGrammar? = null

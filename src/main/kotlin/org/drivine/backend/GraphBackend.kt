@@ -179,11 +179,11 @@ internal interface GraphBackend {
     fun nearestAmong(graphClass: Class<*>, property: String?, ids: List<String>, topK: Int, threshold: Double?, searchK: Int?, neighbours: AmongNeighbours = AmongNeighbours.ALL): GraphStatement
 
     /**
-     * How [nearestAmong]'s ids of [graphClass] are told apart: each given or found id's text as the id the store finds a root
+     * How [nearestAmong]'s ids of [graphClass] are told apart: each given id's text, or a found id as the store gives it, as the id the store finds a root
      * by, so two texts of one id, `2030-01-01T10:00` and `2030-01-01T10:00:00`, are the same id; null for text that finds no
-     * root. A graph engine compares the text itself.
+     * root.
      */
-    fun nearestAmongIds(graphClass: Class<*>): (String) -> Any? = { it }
+    fun nearestAmongIds(graphClass: Class<*>): (Any?) -> Any?
 
     /**
      * The search for the roots whose indexed text meets [text], by the full-text index that covers

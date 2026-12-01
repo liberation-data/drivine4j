@@ -368,11 +368,11 @@ class GraphObjectManager internal constructor(
         // (`2030-01-01T10:00:00` for `2030-01-01T10:00`), so each is given back as the caller's text of it.
         val idOf = backend.nearestAmongIds(graphClass)
         val given = set.reversed().associateBy(idOf)
-        fun asGiven(id: Any?): String = id.toString().let { given[idOf(it)] ?: it }
+        fun asGiven(id: Any?): String = id.toString().let { given[idOf(id)] ?: it }
         val found = persistenceManager.query(statement.spec().transform(Map::class.java)).associate { row ->
             @Suppress("UNCHECKED_CAST")
             val near = (row["near"] as List<Map<String, Any?>>).map { Scored(asGiven(it["id"]), (it["score"] as Number).toDouble()) }
-            idOf(row["seed"].toString()) to near
+            idOf(row["seed"]) to near
         }
         // In the caller's order, which the store does not keep.
         return set.filter { idOf(it) in found }.associateWith { found.getValue(idOf(it)) }

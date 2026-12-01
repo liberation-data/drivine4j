@@ -165,7 +165,9 @@ internal object VectorSearchPlanner {
      * others, as the shared module writes it (`VectorSearch`, with an among): one statement on every
      * graph engine, as on the SQL stores. A view searches its root fragment, as [plan] does; its
      * relationships play no part, as the set is named by id. The index is asked for [searchK] for each; with no [searchK],
-     * every pair of the set is measured through no index, exactly, and on FalkorDB under the plan's own timeout.
+     * every pair of the set is measured through no index, exactly, and on FalkorDB under the plan's own timeout. Each id is
+     * bound as [valueOf] makes it, the value a node holds it as; one it gives no value for names no root, and is left out
+     * (liberation-data/drivine-cypher-spec#422).
      */
     fun planAmong(
         graphClass: Class<*>,
@@ -176,6 +178,7 @@ internal object VectorSearchPlanner {
         searchK: Int?,
         grammar: CypherGrammar,
         neighbours: AmongNeighbours = AmongNeighbours.ALL,
+        valueOf: (FragmentModel, String) -> Any? = { _, id -> id },
     ): GraphStatement {
         requireSupport(grammar)
         val fragment = rootFragment(graphClass)
@@ -184,13 +187,12 @@ internal object VectorSearchPlanner {
         val resolved = VectorIndexResolver.resolve(fragment, property, TOP_K_PARAM, QUERY_PARAM)
         val store = requireNotNull(grammar.searchStore) { "loadNearestAmong is not written for ${grammar::class.simpleName}" }
         val idProperty = requireNotNull(model.nodeIdProperty) { "${model.className} has no @NodeId field to find a node by." }
-        requireTextId(model, store)
         // The shared module writes the whole statement (VectorSearch, liberation-data/drivine-cypher-spec#100), as for the SQL
         // stores, so every library searches among ids alike.
         val request = VectorRequest(
             labels = model.labels, property = resolved.property,
             similarity = resolved.similarity, topK = topK, searchK = searchK, index = VectorIndex(name = resolved.indexName),
-            among = VectorAmong(ids, idProperty, threshold, neighbours.module),
+            among = VectorAmong(ids.mapNotNull { valueOf(model, it) }.distinct(), idProperty, threshold, neighbours.module),
         )
         return when (val planned = VectorSearch.plan(store, GRAPH_ENGINE, request)) {
             is VectorPlan -> {
@@ -203,22 +205,6 @@ internal object VectorSearchPlanner {
                 )
             }
             is Refusal -> throw IllegalArgumentException(planned.message)
-        }
-    }
-
-    /**
-     * Refuses a search among ids on a graph engine whose @NodeId it holds as other than text: the ids reach the search as
-     * their text, so a root with a number, a temporal or a truth value for its id is never found, and a node whose id is
-     * the text of a given id is found in its place (liberation-data/drivine-cypher-spec#422). Refused, not left to answer
-     * wrongly; a SQL store finds every kind of id, through the index over it.
-     */
-    private fun requireTextId(model: FragmentModel, store: SearchStore) {
-        val type = model.fields.firstOrNull { it.name == model.nodeIdField }?.type ?: return
-        if (!GraphIdText.isText(type)) {
-            throw UnsupportedOperationException(
-                "loadNearestAmong on ${store.id} finds roots by a text @NodeId only; ${model.className}'s is a ${type.kotlin.javaObjectType.simpleName} " +
-                    "(liberation-data/drivine-cypher-spec#422)."
-            )
         }
     }
 
