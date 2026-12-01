@@ -361,9 +361,10 @@ of the label. Graph Bench's hand-written 1-hop walk, at 100,000 people, went fro
   costs about 2.4 to 3.8 times a plain read: 100,000 rows of `RETURN n.name` take about 490 ms, against 150 ms.
   This works around an Oracle bug, seen on 23.26.3: a string past about 32 KB taken from JSON as JSON, returned or fed
   on into more SQL, crashes the session (ORA-03113, with ORA-00600 [17114] or ORA-07445 in the alert log) over two or more rows.
-  A long text property that is a member of a list or a map (`RETURN [n.name]`, `collect(n.name)`, a map projection) is
-  read through its text too ([#670](https://github.com/liberation-data/drivine4j/issues/670)), and the list or map
-  around it is read whole as JSON. It goes once an Oracle release no longer crashes on the repro in
+  A long text property that is a member of a list or a map (`RETURN [n.name]`, `collect(n.name)`, a map projection of
+  chosen properties, `n {.name}`) is read through its text too ([#670](https://github.com/liberation-data/drivine4j/issues/670)),
+  and the list or map around it is read whole as JSON. A projection of all of them, `n {.*}`, reads the properties whole
+  as JSON, as before. It goes once an Oracle release no longer crashes on the repro in
   [docs/oracle-long-json-string-crash.md](../docs/oracle-long-json-string-crash.md). Such a text still can't be sorted
   by, grouped by or made `DISTINCT`: Oracle sorts and groups JSON only up to about 32 KB, and refuses the statement
   (ORA-40180), leaving the session open.
