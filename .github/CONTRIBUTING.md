@@ -72,9 +72,9 @@ The full run adds a `nightly` part to the two Neo4j variants and to Oracle, whic
 - the `full-ci` label on a pull request (adding the label starts a new run);
 - `full: true` passed by a workflow that calls CI.
 
-CI on a pull request without the label runs only the pull request set, but a pull request that changes the release
-files (`.github/workflows/release.yml`, `RELEASING.md`, the Gradle build files) also gets the release workflow's dry
-run, which runs CI with `full: true`.
+CI on a pull request without the label runs only the pull request set. A pull request that changes a file listed in
+`.github/workflows/release.yml`'s `paths` filter also gets the release workflow's dry run, which runs CI with
+`full: true` unless a qualifying run has already passed on the same tree.
 
 ### The nightly run
 
@@ -112,7 +112,8 @@ Each test job uploads two artifacts, kept for 30 days. Find them at the bottom o
   `build/reports/tests/test/`). It is uploaded whether the tests passed or failed, but only if report files were
   written; a job that fails before that, in an earlier step or early in the test step, has no results artifact, and
   the failure is in that step's log. The Neo4j jobs also run `standaloneTest`, whose results have no HTML report: they
-  are only in the XML under `build/test-results/standaloneTest/`.
+  are only in the XML under `build/test-results/standaloneTest/`. The Oracle `spring` and Postgres jobs run the root
+  module's tests twice, and the first run's results are only in the XML under `build/test-results-spring/`.
 - `coverage-report-<variant>-<part>` holds the JaCoCo coverage report, and is uploaded only when the job succeeded.
 
 An artifact name can't hold a `/`, so a shard's part is written with `-of-`: the first shard of APOC_SORT_MAPS uploads
