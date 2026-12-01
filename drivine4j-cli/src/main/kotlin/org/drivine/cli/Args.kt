@@ -358,7 +358,8 @@ object Args {
     val USAGE: String = """
         |Usage: drivine [flags] [cypher]
         |
-        |Runs Cypher statements against a store and exits. On Postgres, Oracle and SQLite, Drivine compiles them to SQL.
+        |Runs Cypher statements against a store and exits, or, on a terminal with none given, reads them as they're typed
+        |(the REPL: :exit leaves). On Postgres, Oracle and SQLite, Drivine compiles them to SQL.
         |Statements are split on ;, each runs in its own transaction, unless it falls between :begin and :commit, and
         |each result is printed as it comes. A line that starts with : is a command: :help lists them.
         |
