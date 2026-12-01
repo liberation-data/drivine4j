@@ -185,12 +185,15 @@ another kind, as Neo4j refuses it when it plans the statement: `RETURN 123 AND t
 `RETURN left('hello', toFloat(2))`. A step of 0 in `range()`, written or given, a parameter given as
 the index of a list or a map written that isn't indexed by its kind, as in `WITH [1] AS l RETURN l[$k]` given a text,
 and a map, or a list of maps or of lists, written in `SET`, are refused too, though Neo4j fails on them only when a row
-reaches them: such a statement is refused even where it would match nothing. A statement is compiled for each call,
+reaches them: such a statement is refused even where it would match nothing. So is an index or a key of a kind its
+subject doesn't take, as Neo4j refuses it when it plans the statement, where both kinds are fixed, given, or given and
+named again by a `WITH` (`WITH $m AS m RETURN m[0]` with `m` a map), and a list of nodes or relationships a statement
+collects, read by a text. A float given isn't: Neo4j fails it only as a row is read. A statement is compiled for each call,
 with the parameters it is given, so a value given refuses that call alone: a parameter given a value of another kind
 than `AND`, `OR`, `XOR`, `NOT`, `IN` or a property takes, null and a temporal value aside, is refused too, as in
 `RETURN $p AND true`, `RETURN 1 IN $p` and `RETURN $p.num` with `p` 1. So are a list or a map given to `AND`, `OR`,
-`XOR` or `NOT`, a map given to `IN`, and a list whose property is read. A parameter a `WITH` names again is not
-(`WITH $p AS q RETURN q AND true`).
+`XOR` or `NOT`, a map given to `IN`, and a list whose property is read. A parameter a `WITH` names again is not,
+but as an index or what it reads (`WITH $p AS q RETURN q AND true`).
 
 A value whose kind is known only when the row is read, such as a property or an unwound item, is compiled. Read as a
 predicate (a `WHERE`, `NOT`, `XOR`, a `CASE`'s `WHEN`, or a list's or a quantifier's filter) where it turns out no truth
@@ -200,7 +203,14 @@ Neo4j fails there on a number, a text or a temporal value, reads a list as wheth
 value for a row the statement's other conditions exclude
 ([drivine-cypher-spec#453](https://github.com/liberation-data/drivine-cypher-spec/issues/453)). Elsewhere, where it is
 of the wrong kind, the statement may give null or a truth value where Neo4j fails or gives another value, as `n.v AND
-true` gives null of a number, or, as the list of an `IN`, fail as the store reads it.
+true` gives null of a number.
+
+So is an index or a key of another kind than its subject's, which only the row tells (`n.list[n.k]` of a text, `n[n.k]`
+of a number), where Neo4j fails
+([drivine-cypher-spec#458](https://github.com/liberation-data/drivine-cypher-spec/issues/458)). A value that turns out
+no list is read as a list of one by `IN`, `any`, `all`, `none`, `single` and a list comprehension, as on Neo4j, but on
+SQLite a date or a map there is read as its parts
+([drivine-cypher-spec#459](https://github.com/liberation-data/drivine-cypher-spec/issues/459)).
 
 A variable used as two kinds is refused too, as Neo4j refuses it: `MATCH (a)-[a]->()` or `WITH true AS n MATCH (n)`
 fails with `a is a node, and is used as a relationship: a variable is of one kind, as in Neo4j.` So is one a pattern
@@ -265,9 +275,8 @@ holds each store to the scenarios it passed, one by one, so none can slip back u
   16th significant digit, and still comes back as a float.
 - [SQLite](09-supported-engines.md#sqlite) adds floats in `sum()` and `avg()` as doubles, as Neo4j does, but corrects for rounding as it
   adds, so a long sum of floats can be more accurate than Neo4j's in its last digit.
-- [Oracle](09-supported-engines.md#oracle) reads an empty text as null in `=~`. A text function that gives an empty
-  text (`'' + ''`, `toUpper('')`, `trim(' ')` …) gives it there too, and `STARTS WITH`, `ENDS WITH` and `CONTAINS` of an
-  empty text, and `size()` and `isEmpty()` of one, give what the other stores give. `size()` of a text past 4,000 bytes counts a
+- [Oracle](09-supported-engines.md#oracle) reads an empty text as the other stores do, though its own is null: in text
+  predicates, `=~`, `split()` and `replace()`, and as what a text function gives. `size()` of a text past 4,000 bytes counts a
   character past U+FFFF, an emoji say, as 2 ([#729](https://github.com/liberation-data/drivine4j/issues/729)).
 - A `sum()` of integers past a long's range is a float on Oracle and Postgres, as on Neo4j. Neo4j goes on as a
   double from the row where a long would overflow, so a sum that passes the range on the way and comes back into it,
