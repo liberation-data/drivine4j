@@ -293,6 +293,28 @@ class ReplTest {
         assertFalse(Thread.interrupted())
     }
 
+    @Test
+    fun `Ctrl-C at the password prompt on JLine's terminal is Ctrl-C's, as an end of input or a failed stty too`() {
+        class Interrupted : RuntimeException()
+        fun read(answer: () -> String): Any? {
+            val reader = Proxy.newProxyInstance(LineReader::class.java.classLoader, arrayOf(LineReader::class.java)) { _, method, _ ->
+                check(method.name == "readLine") { method.name }
+                answer()
+            } as LineReader
+            return try {
+                readPassword(reader, "Password: ") { throw Interrupted() }
+            } catch (e: Interrupted) {
+                Interrupted::class
+            }
+        }
+        assertEquals("sekrit", read { "sekrit" })
+        assertEquals(null, read { throw EndOfFileException() })
+        assertEquals(Interrupted::class, read { throw org.jline.reader.UserInterruptException("") })
+        assertEquals(Interrupted::class, read { Thread.currentThread().interrupt(); throw EndOfFileException() })
+        assertEquals(Interrupted::class, read { throw java.io.IOError(java.io.InterruptedIOException("Command interrupted")) })
+        assertFalse(Thread.interrupted())
+    }
+
     private fun posix() = File("/").toPath().fileSystem.supportedFileAttributeViews().contains("posix")
 
     @Test

@@ -1,6 +1,7 @@
 package org.drivine.cli
 
 import org.jline.reader.EndOfFileException
+import org.jline.reader.LineReader
 import org.jline.reader.LineReaderBuilder
 import org.jline.reader.UserInterruptException
 import org.jline.reader.impl.LineReaderImpl
@@ -13,7 +14,9 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FileOutputStream
+import java.io.IOError
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.io.PushbackReader
@@ -88,15 +91,25 @@ private fun askPassword(user: String?): String? {
 private fun askPasswordOnStderr(user: String?): String? = try {
     TerminalBuilder.builder().system(true).build().use { terminal ->
         val prompt = if (user.isNullOrEmpty()) "Password: " else "Password for $user: "
-        // A mask of NULL_MASK echoes nothing.
-        LineReaderBuilder.builder().terminal(terminal).build().readLine(prompt, LineReaderImpl.NULL_MASK)
+        readPassword(LineReaderBuilder.builder().terminal(terminal).build(), prompt) { exitProcess(ExitCode.INTERRUPTED) }
     }
-} catch (e: EndOfFileException) {
-    null
-} catch (e: UserInterruptException) {
-    exitProcess(ExitCode.INTERRUPTED)
 } catch (e: IOException) {
     null
+}
+
+/**
+ * [reader]'s line at [prompt], echoing nothing: null at the input's end (Ctrl-D), and [interrupted] at Ctrl-C, read as
+ * the REPL's [TerminalLines] reads it, JLine giving it at times as the input's end or a failed stty.
+ */
+internal fun readPassword(reader: LineReader, prompt: String, interrupted: () -> Nothing): String? = try {
+    // A mask of NULL_MASK echoes nothing.
+    reader.readLine(prompt, LineReaderImpl.NULL_MASK)
+} catch (e: UserInterruptException) {
+    interrupted()
+} catch (e: EndOfFileException) {
+    if (Thread.interrupted()) interrupted() else null
+} catch (e: IOError) {
+    if (e.cause is InterruptedIOException) interrupted() else throw e
 }
 
 /**
