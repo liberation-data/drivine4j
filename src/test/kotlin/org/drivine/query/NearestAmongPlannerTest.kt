@@ -131,12 +131,13 @@ class NearestAmongPlannerTest {
     }
 
     @Test
-    fun `a root of two labels is matched by both, and a neighbour the index yields is checked for both`() {
+    fun `a root of two labels is matched by both, and a neighbour the index yields is one of the roots`() {
         val plan = VectorSearchPlanner.planAmong(DraftNode::class.java, null, listOf("A", "B"), 2, null, 3, Neo4j5Grammar(ApocSortMapsEmitter()))
 
         assertTrue(plan.statement.contains("MATCH (seed:Doc:Draft)"), plan.statement)
         assertTrue(plan.statement.contains("CALL db.index.vector.queryNodes('Doc_embedding_vector', "), plan.statement)
-        assertTrue(plan.statement.contains("WHERE n:`Doc`:`Draft`"), plan.statement)
+        // Only a node matched by both as a root has a place, so a hit of the index's label alone is no neighbour.
+        assertTrue(plan.statement.contains("WHERE _place IS NOT NULL"), plan.statement)
     }
 
     @Test

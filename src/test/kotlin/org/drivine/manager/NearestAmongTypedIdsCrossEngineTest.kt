@@ -24,7 +24,6 @@ import org.drivine.test.SharedFalkorDb
 import org.drivine.test.SharedMemgraph
 import org.drivine.test.SharedNeo4j
 import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
@@ -59,11 +58,16 @@ abstract class NearestAmongTypedIdsContract {
     @NodeFragment(labels = ["AmongEnum"]) data class EnumDoc(@NodeId val id: Colour, @VectorIndex val embedding: List<Float>?)
     @NodeFragment(labels = ["AmongFlag"]) data class FlagDoc(@NodeId val id: Boolean, @VectorIndex val embedding: List<Float>?)
 
+    @NodeFragment(labels = ["AmongBoth", "AmongSecond"]) data class BothDoc(@NodeId val id: Long, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongBoth"]) data class FirstDoc(@NodeId val id: Long, @VectorIndex val embedding: List<Float>?)
+
     @NodeFragment(labels = ["Doc"]) data class Doc(@NodeId val id: String, @VectorIndex val embedding: List<Float>?)
     @NodeFragment(labels = ["Place"]) data class Place(@NodeId val id: String, @VectorIndex(similarity = SimilarityFunction.EUCLIDEAN) val embedding: List<Float>?)
     @NodeFragment(labels = ["Tie"]) data class Tie(@NodeId val id: String, @VectorIndex val embedding: List<Float>?)
     @NodeFragment(labels = ["Named"]) data class Named(@NodeId val id: String, @VectorIndex val embedding: List<Float>?)
     @NodeFragment(labels = ["Counted"]) data class Counted(@NodeId val id: Long, @VectorIndex val embedding: List<Float>?)
+
+    @NodeFragment(labels = ["Measured"]) data class Measured(@NodeId val id: Double, @VectorIndex val embedding: List<Float>?)
 
     protected abstract val store: String
     protected abstract val pm: PersistenceManager
@@ -93,11 +97,7 @@ abstract class NearestAmongTypedIdsContract {
 
     @Test fun `a Long id`() = three(LongDoc::class.java, listOf("1", "2", "9007199254740993")) { e, i -> LongDoc(listOf(1L, 2L, 9007199254740993L)[i], e) }
     @Test fun `an Int id`() = three(IntDoc::class.java, listOf("1", "2", "-10")) { e, i -> IntDoc(listOf(1, 2, -10)[i], e) }
-    @Test fun `a Double id`() {
-        // Oracle finds no root by a float id (liberation-data/drivine-cypher-spec#474).
-        assumeTrue(store != "oracle", "liberation-data/drivine-cypher-spec#474")
-        three(DoubleDoc::class.java, listOf("1.5", "2.0", "1.0E20")) { e, i -> DoubleDoc(listOf(1.5, 2.0, 1e20)[i], e) }
-    }
+    @Test fun `a Double id`() = three(DoubleDoc::class.java, listOf("1.5", "2.0", "1.0E20")) { e, i -> DoubleDoc(listOf(1.5, 2.0, 1e20)[i], e) }
     @Test fun `a LocalDate id`() = three(DateDoc::class.java, listOf("2030-01-01", "2030-01-02", "1969-12-31")) { e, i -> DateDoc(LocalDate.parse(listOf("2030-01-01", "2030-01-02", "1969-12-31")[i]), e) }
     @Test fun `a LocalDateTime id`() = three(LocalDoc::class.java, listOf("2030-01-01T10:00", "2030-01-01T10:00:01", "2030-01-01T10:00:00.5")) { e, i -> LocalDoc(LocalDateTime.parse(listOf("2030-01-01T10:00", "2030-01-01T10:00:01", "2030-01-01T10:00:00.5")[i]), e) }
     @Test fun `an Instant id`() = three(InstantDoc::class.java, listOf("2030-01-01T10:00:00Z", "2030-01-01T10:00:01Z", "1969-01-01T00:00:00Z")) { e, i -> InstantDoc(Instant.parse(listOf("2030-01-01T10:00:00Z", "2030-01-01T10:00:01Z", "1969-01-01T00:00:00Z")[i]), e) }
@@ -118,10 +118,25 @@ abstract class NearestAmongTypedIdsContract {
         }
     }
 
+    /** Nodes of the index's label alone, each embedded as root 1 is, are nearer it than any root, so with a small searchK they are all it finds. */
+    @Test
+    fun `a root of two labels keeps its row where the index gives it none of both, and no neighbour lacks one`() {
+        pm.indexes.ensure(VectorIndexSpec("AmongBoth", "embedding", 3))
+        (101L..120L).forEach { gom.save(FirstDoc(it, near.first)) }
+        gom.save(BothDoc(1, near.first)); gom.save(BothDoc(2, near.second))
+        if (store == "neo4j") pm.execute(QuerySpecification.withStatement("CALL db.awaitIndexes(300)"))
+        val ids = listOf("1", "2", "101")
+        fun found(searchK: Int?) = gom.loadNearestAmong(BothDoc::class.java, ids, 1, null, null, searchK).mapValues { (_, n) -> n.map { it.value } }
+        for (searchK in listOf(null, 50)) assertEquals(mapOf("1" to listOf("2"), "2" to listOf("1")), found(searchK), "searchK $searchK")
+        val few = found(1)
+        assertEquals(setOf("1", "2"), few.keys, "every root has its row: $few")
+        assert(few.values.flatten().none { it == "101" }) { "$few" }
+    }
+
     @TestFactory
     fun `among yaml`(): List<DynamicTest> {
         val spec = ObjectMapper(YAMLFactory()).readTree(requireNotNull(javaClass.getResource("/cypher/among.yaml")) { "No spec file cypher/among.yaml" })
-        pm.execute(QuerySpecification.withStatement("MATCH (n) WHERE n:Doc OR n:Place OR n:Tie OR n:Named OR n:Counted DETACH DELETE n"))
+        pm.execute(QuerySpecification.withStatement("MATCH (n) WHERE n:Doc OR n:Place OR n:Tie OR n:Named OR n:Counted OR n:Measured DETACH DELETE n"))
         for (index in spec["indexes"]) pm.indexes.ensure(
             VectorIndexSpec(index["label"].textValue(), "embedding", 3, similarity = SimilarityFunction.valueOf(index["options"]["similarity"].textValue()))
         )
@@ -132,7 +147,7 @@ abstract class NearestAmongTypedIdsContract {
 
     private fun run(step: JsonNode) {
         val among = step["among"]
-        val type = mapOf("Doc" to Doc::class.java, "Place" to Place::class.java, "Tie" to Tie::class.java, "Named" to Named::class.java, "Counted" to Counted::class.java).getValue(among["label"].textValue())
+        val type = mapOf("Doc" to Doc::class.java, "Place" to Place::class.java, "Tie" to Tie::class.java, "Named" to Named::class.java, "Counted" to Counted::class.java, "Measured" to Measured::class.java).getValue(among["label"].textValue())
         // What FalkorDB measures of an embedding of no length (liberation-data/drivine-cypher-spec#409) is its step's `today`.
         val today = step["today"]?.firstOrNull { t -> t["stores"].any { it.textValue() == store } }
         val expected = (today ?: step)["rows"].associate { row -> row["seed"].textValue() to row["near"].map { it["id"].textValue() to it["score"].doubleValue() } }

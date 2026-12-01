@@ -2,10 +2,10 @@
 # loadNearestAmong(ids, topK, threshold, searchK, neighbours) gives it. See README.md.
 #
 # A step names the label, the embedding's property and its index, the ids as a caller gives them, topK, and where it gives
-# them a threshold, a searchK, `idType`, the type of the label's @NodeId (`text`, as where it's left out, or `integer`),
+# them a threshold, a searchK, `idType`, the type of the label's @NodeId (`text`, as where it's left out, `integer` or `float`),
 # and `neighbours`: `all`, every other node of the set, or `after`, only those after the node in
 # the ids, so each pair comes back once. A library gives the ids to the module in its id type's own order, here text by
-# code point and an integer by value, so a step gives them in any order, and a repeat once. On a SQL store the library gives each id as its JSON,
+# code point and a number by value, so a step gives them in any order, and a repeat once. On a SQL store the library gives each id as its JSON,
 # as a lookup by id reads it (an integer as its digits, a text quoted), and a root is found as that lookup finds it, through
 # the index over the id (drivine4j#868). Its `rows` are, for each id of a node that holds an
 # embedding the search can measure, in that order, the node's neighbours, best first, each its id and score, as the
@@ -62,7 +62,11 @@ graph: |
          (:Counted {id: 1, embedding: [1.0, 0.0, 0.0]}),
          (:Counted {id: 2, embedding: [0.8, 0.6, 0.0]}),
          (:Counted {id: 10, embedding: [0.0, 1.0, 0.0]}),
-         (:Counted {id: '2', embedding: [0.6, 0.8, 0.0]})
+         (:Counted {id: '2', embedding: [0.6, 0.8, 0.0]}),
+         (:Measured {id: 1.5, embedding: [1.0, 0.0, 0.0]}),
+         (:Measured {id: 2.25, embedding: [0.8, 0.6, 0.0]}),
+         (:Measured {id: 10.5, embedding: [0.0, 1.0, 0.0]}),
+         (:Measured {id: '2.25', embedding: [0.6, 0.8, 0.0]})
 
 indexes:
   - {kind: "VECTOR_INDEX", label: "Doc", properties: ["embedding"], options: {dimensions: 3, similarity: "COSINE"}}
@@ -70,6 +74,7 @@ indexes:
   - {kind: "VECTOR_INDEX", label: "Tie", properties: ["embedding"], options: {dimensions: 3, similarity: "COSINE"}}
   - {kind: "VECTOR_INDEX", label: "Named", properties: ["embedding"], options: {dimensions: 3, similarity: "COSINE"}}
   - {kind: "VECTOR_INDEX", label: "Counted", properties: ["embedding"], options: {dimensions: 3, similarity: "COSINE"}}
+  - {kind: "VECTOR_INDEX", label: "Measured", properties: ["embedding"], options: {dimensions: 3, similarity: "COSINE"}}
 
 cases:
   - name: "Each pair once"
@@ -237,6 +242,35 @@ cases:
           - {seed: "1", near: [{id: "2", score: 0.9}, {id: "10", score: 0.5}]}
           - {seed: "2", near: [{id: "10", score: 0.8}]}
           - {seed: "10", near: []}
+
+  - name: "Ids that are floats"
+    description: >-
+      Where the @NodeId is a float, each id is found as a lookup by id finds it, and placed by value, 2.25 before 10.5. Oracle
+      holds a float as a binary double, and found no root by one (liberation-data/drivine-cypher-spec#474). The text '2.25' is
+      no root, and no neighbour.
+    steps:
+      - among: {label: "Measured", property: "embedding", ids: ["10.5", "2.25", "1.5"], idType: "float", topK: 2, neighbours: "all"}
+        rows:
+          - {seed: "1.5", near: [{id: "2.25", score: 0.9}, {id: "10.5", score: 0.5}]}
+          - {seed: "2.25", near: [{id: "1.5", score: 0.9}, {id: "10.5", score: 0.8}]}
+          - {seed: "10.5", near: [{id: "2.25", score: 0.8}, {id: "1.5", score: 0.5}]}
+      - among: {label: "Measured", property: "embedding", ids: ["10.5", "2.25", "1.5"], idType: "float", topK: 2, neighbours: "after"}
+        rows:
+          - {seed: "1.5", near: [{id: "2.25", score: 0.9}, {id: "10.5", score: 0.5}]}
+          - {seed: "2.25", near: [{id: "10.5", score: 0.8}]}
+          - {seed: "10.5", near: []}
+      - among: {label: "Measured", property: "embedding", ids: ["10.5", "2.25", "1.5"], idType: "float", topK: 2, searchK: 10, neighbours: "all"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "1.5", near: [{id: "2.25", score: 0.9}, {id: "10.5", score: 0.5}]}
+          - {seed: "2.25", near: [{id: "1.5", score: 0.9}, {id: "10.5", score: 0.8}]}
+          - {seed: "10.5", near: [{id: "2.25", score: 0.8}, {id: "1.5", score: 0.5}]}
+      - among: {label: "Measured", property: "embedding", ids: ["10.5", "2.25", "1.5"], idType: "float", topK: 2, searchK: 10, neighbours: "after"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "1.5", near: [{id: "2.25", score: 0.9}, {id: "10.5", score: 0.5}]}
+          - {seed: "2.25", near: [{id: "10.5", score: 0.8}]}
+          - {seed: "10.5", near: []}
 
   - name: "The ids' order is their own"
     description: >-
