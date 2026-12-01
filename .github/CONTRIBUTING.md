@@ -52,18 +52,20 @@ Each job shows up as a check with the name in parentheses:
 No job has a condition that skips it, because a release trusts a CI run only when every one of its jobs passed.
 
 The two Neo4j variants and Oracle are split into shards that run side by side, each on containers of its own. The
-shards cover the pull request set: every test class not marked `@Nightly` (`org.drivine.test.Nightly`). Oracle also
+shards cover the pull request set: every test not marked `@Nightly` (a class or a single test, see
+`org.drivine.test.Nightly`). Oracle also
 has a `spring` part for the coroutines, sample and Spring tests. FalkorDB, Memgraph and Postgres run one part, `all`.
 `scripts/ci-test-part.sh` says what each part runs, and the shard counts are in `.github/workflows/ci.yml`.
 
 Every test job runs through the shared action `.github/actions/test-part/action.yml`. It sets up the JDK, publishes the
-pinned Cypher compiler with `scripts/compiler-local.sh`, pulls the database image the variant needs, and runs
-`scripts/ci-test-part.sh <variant> <part>`.
+pinned Cypher compiler with `scripts/compiler-local.sh`, pre-pulls the Oracle and Postgres images for the variants
+that use them, and runs `scripts/ci-test-part.sh <variant> <part>`. The Neo4j, FalkorDB and Memgraph images are pulled
+by Testcontainers when the tests start.
 
 ### The full run
 
-The full run adds a `nightly` part to the two Neo4j variants and to Oracle, which runs only the classes marked
-`@Nightly`. These are the slow or demanding tests a pull request leaves out. Three things turn it on:
+The full run adds a `nightly` part to the two Neo4j variants and to Oracle, which runs only the tests marked
+`@Nightly`, whether a class or a single test. These are the slow or demanding tests a pull request leaves out. Three things turn it on:
 
 - a push to `main` or `develop`;
 - the `full-ci` label on a pull request (adding the label starts a new run);
@@ -76,15 +78,18 @@ A pull request without the label runs only the pull request set.
 `.github/workflows/nightly.yml` runs every day on a schedule, and can be run by hand. It calls CI with `full: true`
 on `main`, using the images `gradle/test-images.txt` pins. When it fails it opens an issue labelled `nightly`, or
 comments on the one already open, naming the failed jobs, their failing tests and the commits since the last nightly
-that passed. When it passes again it closes that issue. `.github/workflows/nightly-latest.yml` runs the tests on the
-latest images instead.
+that passed. When it passes again it closes that issue. A run started by hand on a branch other than `main` tests
+that branch and writes its report to the run summary only; it does not open, update or close the `nightly` issue.
+`.github/workflows/nightly-latest.yml` runs the tests on the latest images instead, except its TCK job, which keeps
+the pinned images, so a TCK failure there is Drivine's own and not a new image's.
 
 ### How a release reuses CI
 
 Merging a version bump runs the release workflow. It skips running CI again when a full CI run has already passed on
 the same git tree, either a push run or a pull request run that included the nightly parts, which is why
-"Prepare release" labels its pull request `full-ci`. Otherwise it runs CI with `full: true` as its gate. See
-`RELEASING.md`.
+"Prepare release" labels its pull request `full-ci`. Otherwise it runs CI with `full: true` as its gate. If a CI run
+on the same tree is still going, the release waits for it; if that run then fails or is cancelled, the release stops
+and nothing is released, rather than falling back to the full gate. See `RELEASING.md`.
 
 ### Reading Test Results
 
@@ -99,7 +104,9 @@ test case and the failure messages. Failed tests also appear as annotations.
 Each test job uploads two artifacts, kept for 30 days. Find them at the bottom of the workflow run's page:
 
 - `test-results-<variant>-<part>` holds the XML results and the HTML test report (open `index.html` under
-  `build/reports/tests/test/`). It is uploaded whether the job passed or failed.
+  `build/reports/tests/test/`). It is uploaded whether the job passed or failed. The Neo4j jobs also run
+  `standaloneTest`, whose results have no HTML report: they are only in the XML under
+  `build/test-results/standaloneTest/`.
 - `coverage-report-<variant>-<part>` holds the JaCoCo coverage report, and is uploaded only when the job succeeded.
 
 An artifact name can't hold a `/`, so a shard's part is written with `-of-`: the first shard of APOC_SORT_MAPS uploads
@@ -140,7 +147,8 @@ docker run --rm \
 
 1. Check the "Test Results" section in the workflow summary
 2. Click on failed tests to see full stack traces
-3. Download `test-results-<variant>-<part>`, which holds the HTML report
+3. Download `test-results-<variant>-<part>`, which holds the HTML report; a `standaloneTest` failure in a Neo4j job
+   is only in the XML under `build/test-results/standaloneTest/`
 
 ### Build Failures
 
