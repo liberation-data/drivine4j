@@ -72,7 +72,9 @@ The full run adds a `nightly` part to the two Neo4j variants and to Oracle, whic
 - the `full-ci` label on a pull request (adding the label starts a new run);
 - `full: true` passed by a workflow that calls CI.
 
-A pull request without the label runs only the pull request set.
+CI on a pull request without the label runs only the pull request set, but a pull request that changes the release
+files (`.github/workflows/release.yml`, `RELEASING.md`, the Gradle build files) also gets the release workflow's dry
+run, which runs CI with `full: true`.
 
 ### The nightly run
 
@@ -81,16 +83,17 @@ on `main`, using the images `gradle/test-images.txt` pins. When it fails it open
 comments on the one already open, naming the failed jobs, their failing tests and the commits since the last nightly
 that passed. When it passes again it closes that issue. A run started by hand on a branch other than `main` tests
 that branch and writes its report to the run summary only; it does not open, update or close the `nightly` issue.
-`.github/workflows/nightly-latest.yml` runs the tests on the latest images instead, except its TCK job, which keeps
-the pinned Neo4j, FalkorDB and Memgraph images, while Oracle and Postgres run the same moving tags in both nightlies.
+`.github/workflows/nightly-latest.yml` runs the tests on the latest images instead, except its TCK job (Neo4j, Postgres,
+Oracle and SQLite), which keeps the pinned Neo4j image; Oracle and Postgres run the same moving tags in both nightlies.
 
 ### How a release reuses CI
 
 Merging a version bump runs the release workflow. It skips running CI again when a full CI run has already passed on
-the same git tree, either a push run or a pull request run that included the nightly parts, which is why
-"Prepare release" labels its pull request `full-ci`. Otherwise it runs CI with `full: true` as its gate. If a CI run
-on the same tree is still going, the release waits for it. Only a run that fails or is cancelled while the release
-waits stops it, and then nothing is released; if the wait runs out, the release runs the full gate. See `RELEASING.md`.
+the same git tree, either a push run or a pull request run that included the nightly parts and whose head commit and
+the merge ref it tested both have that tree, which is why "Prepare release" labels its pull request `full-ci`.
+Otherwise it runs CI with `full: true` as its gate. If a CI run on the same tree is still going, the release waits for
+it. Only a run that fails or is cancelled while the release waits stops it, and then nothing is released; if the wait
+runs out, the release runs the full gate. See `RELEASING.md`.
 
 ### Reading Test Results
 
@@ -98,17 +101,18 @@ waits stops it, and then nothing is released; if the wait runs out, the release 
 
 Each test job publishes a check named `Test Results (<name>, <part>)`, for example
 `Test Results (Oracle, spring)`. Open it from the pull request's checks or the workflow run to see the counts, every
-test case and the failure messages. Failed tests also appear as annotations.
+test case and the failure messages. Failed tests also appear as annotations. A cancelled or timed-out job publishes
+no such check; use its artifact if one was uploaded, or its log.
 
 #### Downloadable Reports
 
 Each test job uploads two artifacts, kept for 30 days. Find them at the bottom of the workflow run's page:
 
 - `test-results-<variant>-<part>` holds the XML results and the HTML test report (open `index.html` under
-  `build/reports/tests/test/`). It is uploaded once the job reaches its test step, whether the tests passed or failed;
-  a job that fails in an earlier step has no results artifact, and the failure is in that step's log. The Neo4j jobs
-  also run `standaloneTest`, whose results have no HTML report: they are only in the XML under
-  `build/test-results/standaloneTest/`.
+  `build/reports/tests/test/`). It is uploaded whether the tests passed or failed, but only if report files were
+  written; a job that fails before that, in an earlier step or early in the test step, has no results artifact, and
+  the failure is in that step's log. The Neo4j jobs also run `standaloneTest`, whose results have no HTML report: they
+  are only in the XML under `build/test-results/standaloneTest/`.
 - `coverage-report-<variant>-<part>` holds the JaCoCo coverage report, and is uploaded only when the job succeeded.
 
 An artifact name can't hold a `/`, so a shard's part is written with `-of-`: the first shard of APOC_SORT_MAPS uploads
