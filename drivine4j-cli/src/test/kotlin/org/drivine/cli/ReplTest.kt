@@ -1,5 +1,7 @@
 package org.drivine.cli
 
+import org.jline.reader.EndOfFileException
+import org.jline.reader.LineReader
 import org.jline.terminal.Terminal
 import org.jline.terminal.TerminalBuilder
 import org.junit.jupiter.api.AfterEach
@@ -9,6 +11,7 @@ import java.io.File
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
 import java.io.StringWriter
+import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.createTempDirectory
@@ -173,6 +176,25 @@ class ReplTest {
         } finally {
             locked.setWritable(true)
         }
+    }
+
+    @Test
+    fun `an end of input JLine reads at a Ctrl-C, its INT handler having interrupted the thread, is Ctrl-C's, not Ctrl-D's`() {
+        // On a real terminal, JLine at times reads the wake a Ctrl-C gives as the input's end: what this reader does.
+        val answers = ArrayDeque<() -> String>(
+            listOf({ "RETURN 1" }, { Thread.currentThread().interrupt(); throw EndOfFileException() }, { "RETURN 2;" }),
+        )
+        val reader = Proxy.newProxyInstance(LineReader::class.java.classLoader, arrayOf(LineReader::class.java)) { _, method, _ ->
+            check(method.name == "readLine") { method.name }
+            if (answers.isEmpty()) throw EndOfFileException() else answers.removeFirst()()
+        } as LineReader
+        lateinit var statements: Statements
+        statements = Statements(TerminalLines(reader, prompt = { "> " }, pending = { statements.pending }))
+        val said = mutableListOf<String>()
+        val inputs = Inputs(statements, { said += it }) {}
+        assertEquals(listOf<Input>(Input.Statement("RETURN 2")), inputs.asSequence().toList())
+        assertEquals(listOf(Repl.INTERRUPTED), said)
+        assertFalse(Thread.interrupted())
     }
 
     private fun posix() = File("/").toPath().fileSystem.supportedFileAttributeViews().contains("posix")

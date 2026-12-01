@@ -206,6 +206,13 @@ internal class TerminalLines(
                 at = 0
                 throw Dropped()
             } catch (e: EndOfFileException) {
+                // JLine reads the terminal's wake at a Ctrl-C as the input's end at times (AbstractPty's 50 ms rule):
+                // the interrupt its INT handler set says it was Ctrl-C's, and left set it would fail terminal.close().
+                if (Thread.interrupted()) {
+                    line = ""
+                    at = 0
+                    throw Dropped()
+                }
                 if (pending()) throw Leave()
                 return -1
             }
