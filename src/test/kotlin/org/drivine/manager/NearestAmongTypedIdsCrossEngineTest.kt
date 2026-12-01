@@ -28,6 +28,7 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -57,6 +58,10 @@ abstract class NearestAmongTypedIdsContract {
     @NodeFragment(labels = ["AmongUuid"]) data class UuidDoc(@NodeId val id: UUID, @VectorIndex val embedding: List<Float>?)
     @NodeFragment(labels = ["AmongEnum"]) data class EnumDoc(@NodeId val id: Colour, @VectorIndex val embedding: List<Float>?)
     @NodeFragment(labels = ["AmongFlag"]) data class FlagDoc(@NodeId val id: Boolean, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongMoment"]) data class MomentDoc(@NodeId val id: java.util.Date, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongSpan"]) data class SpanDoc(@NodeId val id: Duration, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongNano"]) data class NanoDoc(@NodeId val id: Instant, @VectorIndex val embedding: List<Float>?)
+    @NodeFragment(labels = ["AmongFloat"]) data class FloatDoc(@NodeId val id: Float, @VectorIndex val embedding: List<Float>?)
 
     @NodeFragment(labels = ["AmongBoth", "AmongSecond"]) data class BothDoc(@NodeId val id: Long, @VectorIndex val embedding: List<Float>?)
     @NodeFragment(labels = ["AmongBoth"]) data class FirstDoc(@NodeId val id: Long, @VectorIndex val embedding: List<Float>?)
@@ -106,6 +111,10 @@ abstract class NearestAmongTypedIdsContract {
     @Test fun `a UUID id`() { val ids = (1..3).map { UUID(0, it.toLong()) }; three(UuidDoc::class.java, ids.map { it.toString() }) { e, i -> UuidDoc(ids[i], e) } }
     @Test fun `an enum id`() = three(EnumDoc::class.java, listOf("RED", "GREEN", "BLUE")) { e, i -> EnumDoc(Colour.entries[i], e) }
     @Test fun `a Boolean id`() = three(FlagDoc::class.java, listOf("true", "false")) { e, i -> FlagDoc(i == 0, e) }
+    @Test fun `a Date id`() { val ids = listOf("2030-01-01T10:00:00Z", "2030-01-01T10:00:01Z", "2030-01-01T10:00:02.500Z"); three(MomentDoc::class.java, ids) { e, i -> MomentDoc(java.util.Date.from(Instant.parse(ids[i])), e) } }
+    @Test fun `a Duration id`() { val ids = listOf("PT1H", "PT26H", "PT48H0.5S"); three(SpanDoc::class.java, ids) { e, i -> SpanDoc(Duration.parse(ids[i]), e) } }
+    @Test fun `a Float id`() { val ids = listOf("0.1", "0.25", "3.5"); three(FloatDoc::class.java, ids) { e, i -> FloatDoc(ids[i].toFloat(), e) } }
+    @Test fun `an Instant id of nanoseconds, which Memgraph holds in microseconds`() { val ids = listOf("2031-01-01T10:00:00.123456789Z", "2031-01-01T10:00:01.123456789Z", "2031-01-01T10:00:02.123456789Z"); three(NanoDoc::class.java, ids) { e, i -> NanoDoc(Instant.parse(ids[i]), e) } }
 
     @Test
     fun `text that is no value of the id's type names no root, and two texts of one id are one`() {
