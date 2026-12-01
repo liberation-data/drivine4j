@@ -1,5 +1,9 @@
 package org.drivine.cli
 
+import org.jline.reader.EndOfFileException
+import org.jline.reader.LineReaderBuilder
+import org.jline.reader.UserInterruptException
+import org.jline.reader.impl.LineReaderImpl
 import org.jline.terminal.Terminal
 import org.jline.terminal.TerminalBuilder
 import org.jline.terminal.spi.SystemStream
@@ -43,8 +47,9 @@ fun main(args: Array<String>) {
         Cli(
             System.getenv(), out, err, stdin = { InputStreamReader(System.`in`, Charsets.UTF_8) },
             stdinTerminal = terminal || (replWanted(args.toList()) && stdinTerminal()), stdoutTerminal = terminal,
-            // Asked only where stdout is a terminal too, as before the REPL: the console's prompt is written to stdout.
-            askPassword = { user -> if (terminal) askPassword(user) else null },
+            // The console's prompt is written to stdout, so where stdin alone is a terminal, as for the REPL with stdout
+            // piped, it's asked on JLine's terminal, whose prompt is on stderr.
+            askPassword = { user -> if (terminal) askPassword(user) else askPasswordOnStderr(user) },
         ).run(args.toList()),
     )
 }
@@ -73,6 +78,25 @@ private fun stdinTerminal(): Boolean = try {
 private fun askPassword(user: String?): String? {
     val console = System.console() ?: return null
     return console.readPassword(if (user.isNullOrEmpty()) "Password: " else "Password for %s: ", user)?.let(::String)
+}
+
+/**
+ * Asks for the password of [user] as [askPassword] does, on JLine's terminal, where stdin alone is a terminal: its prompt
+ * on stderr, as stdout may be a file. Null where the terminal's input ends (Ctrl-D); Ctrl-C ends the CLI with 130, as it
+ * does at the console's prompt.
+ */
+private fun askPasswordOnStderr(user: String?): String? = try {
+    TerminalBuilder.builder().system(true).build().use { terminal ->
+        val prompt = if (user.isNullOrEmpty()) "Password: " else "Password for $user: "
+        // A mask of NULL_MASK echoes nothing.
+        LineReaderBuilder.builder().terminal(terminal).build().readLine(prompt, LineReaderImpl.NULL_MASK)
+    }
+} catch (e: EndOfFileException) {
+    null
+} catch (e: UserInterruptException) {
+    exitProcess(ExitCode.INTERRUPTED)
+} catch (e: IOException) {
+    null
 }
 
 /**
@@ -197,6 +221,15 @@ class Cli(
             // The -P parameters, before the REPL starts: one that fails ends the run with 1, as the contract's Parameters says.
             val assigned = session.run(plan.parameters, emptyList<Input>().iterator())
             if (assigned != ExitCode.OK) return@use assigned
+            // Connected before the banner says so, as cypher-shell is: a store that can't be reached ends the run with 3
+            // here. Any other failure of the statement, as Neo4j's system database refusing plain Cypher, is no reason not to start.
+            try {
+                store.run("RETURN 1")
+            } catch (e: Unreachable) {
+                return@use unreachable(plan, e)
+            } catch (e: Exception) {
+                trace(e)
+            }
             say(Repl.banner(plan.address.store, plan.address, plan.user))
             // A relative --history is the working directory's, as a relative -f is.
             val history = when (val given = plan.history) {

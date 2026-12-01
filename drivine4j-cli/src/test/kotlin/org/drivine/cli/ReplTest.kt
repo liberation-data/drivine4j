@@ -154,6 +154,14 @@ class ReplTest {
     }
 
     @Test
+    fun `a store that can't be reached ends the run with 3 before the banner, which says only what it's connected to`() {
+        val session = repl(":exit\r", address = "bolt://localhost:1")
+        assertEquals(3, session.exit)
+        assertFalse("Connected to" in session.stderr, session.stderr)
+        assertTrue("can't connect" in session.stderr, session.stderr)
+    }
+
+    @Test
     fun `Ctrl-D leaves, dropping a statement half typed`() {
         val session = repl("RETURN 1 AS n;\rRETURN 2 AS m\r")
         assertEquals("n\n1\n", session.stdout)
