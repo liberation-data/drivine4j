@@ -51,7 +51,11 @@ def typed(binary, keys, stdout=None, address="sqlite::memory:"):
 
     drain(5)
     for key in keys:
-        os.write(fd, key)
+        try:
+            os.write(fd, key)
+        except OSError:
+            # The run has ended, as at exit 3 once the password is given: the terminal takes no more keys.
+            break
         drain(2)
     drain(3)
     _, status = os.waitpid(pid, 0)

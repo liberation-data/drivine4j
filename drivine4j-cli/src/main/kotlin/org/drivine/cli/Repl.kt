@@ -7,7 +7,9 @@ import org.jline.reader.LineReaderBuilder
 import org.jline.reader.UserInterruptException
 import org.jline.terminal.Terminal
 import java.io.File
+import java.io.IOError
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.io.Reader
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -41,7 +43,13 @@ internal class Repl(
             .apply { configure(this) }
             .build()
         lateinit var statements: Statements
-        val lines = TerminalLines(reader, prompt = { prompt(session) }, pending = { statements.pending })
+        // The terminal's INT handler, the one that ends a running statement with 130: read by setting it back at once.
+        val interrupt = terminal.handle(Terminal.Signal.INT, Terminal.SignalHandler.SIG_IGN)
+        terminal.handle(Terminal.Signal.INT, interrupt)
+        val lines = TerminalLines(
+            reader, prompt = { prompt(session) }, pending = { statements.pending },
+            restoreInterrupt = { terminal.handle(Terminal.Signal.INT, interrupt) },
+        )
         statements = Statements(lines)
         val inputs = Inputs(statements, say) { input -> keep(kept, input) }
         val code = try {
@@ -204,6 +212,8 @@ internal class TerminalLines(
     private val reader: LineReader,
     private val prompt: () -> String,
     private val pending: () -> Boolean,
+    /** Sets the terminal's INT handler back to the REPL's, which a read that fails as below leaves as JLine's. */
+    private val restoreInterrupt: () -> Unit = {},
 ) : Reader() {
     private var line = ""
     private var at = 0
@@ -227,6 +237,15 @@ internal class TerminalLines(
                 }
                 if (pending()) throw Leave()
                 return -1
+            } catch (e: IOError) {
+                // A Ctrl-C whose interrupt comes again as JLine puts the terminal back, with stty, fails that: Ctrl-C's
+                // too. JLine sets the interrupt again, which would fail the next stty, and leaves its INT handler set.
+                if (e.cause !is InterruptedIOException) throw e
+                Thread.interrupted()
+                restoreInterrupt()
+                line = ""
+                at = 0
+                throw Dropped()
             }
             line = next + "\n"
             at = 0

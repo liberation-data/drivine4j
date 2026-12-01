@@ -268,6 +268,31 @@ class ReplTest {
         assertFalse(Thread.interrupted())
     }
 
+    @Test
+    fun `a Ctrl-C whose interrupt fails JLine's stty as it puts the terminal back is Ctrl-C's, its INT handler set back`() {
+        // On a real terminal, JLine's readLine at times throws this out of its finally, the thread interrupted again.
+        val answers = ArrayDeque<() -> String>(
+            listOf(
+                { "RETURN 1" },
+                { Thread.currentThread().interrupt(); throw java.io.IOError(java.io.InterruptedIOException("Command interrupted")) },
+                { "RETURN 2;" },
+            ),
+        )
+        val reader = Proxy.newProxyInstance(LineReader::class.java.classLoader, arrayOf(LineReader::class.java)) { _, method, _ ->
+            check(method.name == "readLine") { method.name }
+            if (answers.isEmpty()) throw EndOfFileException() else answers.removeFirst()()
+        } as LineReader
+        var restored = 0
+        lateinit var statements: Statements
+        statements = Statements(TerminalLines(reader, prompt = { "> " }, pending = { statements.pending }, restoreInterrupt = { restored++ }))
+        val said = mutableListOf<String>()
+        val inputs = Inputs(statements, { said += it }) {}
+        assertEquals(listOf<Input>(Input.Statement("RETURN 2")), inputs.asSequence().toList())
+        assertEquals(listOf(Repl.INTERRUPTED), said)
+        assertEquals(1, restored)
+        assertFalse(Thread.interrupted())
+    }
+
     private fun posix() = File("/").toPath().fileSystem.supportedFileAttributeViews().contains("posix")
 
     @Test
