@@ -7,6 +7,8 @@ import org.drivine.cypher.store.ValueLayout
 import org.drivine.query.GraphNode
 import org.drivine.query.GraphRelationship
 import org.drivine.query.QueryResult
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 /**
  * The rows of a Cypher statement compiled typed for a SQL store, as [QueryResult] gives them. The compiler gives a row as
@@ -87,21 +89,19 @@ internal object JdbcTypedValues {
     /**
      * A duration's canonical text, as `P1Y2M3DT4H5M6.7S`, as the driver's `IsoDuration` of its months, days, seconds and
      * nanoseconds. A store can hold a duration given as text with its seconds past nanoseconds (`PT0.0000000001S`), which
-     * the driver's can't: they are cut to nanoseconds, toward zero, as the compiler's own arithmetic cuts them.
+     * the driver's can't: they are cut to nanoseconds, toward zero, as the compiler's own arithmetic cuts them. Its months
+     * and days are a `long` each, as the driver's are, not a `java.time.Period`'s `int`: `P3000000000D` is a duration too.
      */
     private fun duration(text: String): Any {
-        val negative = text.startsWith('-')
-        val body = (if (negative) text.substring(1) else text).replace(PAST_NANOS, "$1S")
-        val t = body.indexOf('T')
-        val period = if (t < 0) java.time.Period.parse(body) else if (t == 1) java.time.Period.ZERO else java.time.Period.parse(body.substring(0, t))
-        val time = if (t < 0) java.time.Duration.ZERO else java.time.Duration.parse("PT" + body.substring(t + 1))
-        val sign = if (negative) -1 else 1
+        val groups = Temporal.DURATION.regex.matchEntire(text)?.groupValues ?: throw IllegalStateException("'$text' is no duration.")
+        fun part(group: Int) = groups[group].takeIf { it.isNotEmpty() }?.let(::BigDecimal) ?: BigDecimal.ZERO
+        val sign = if (groups[1] == "-") BigDecimal.ONE.negate() else BigDecimal.ONE
+        val months = sign * (part(3) * BigDecimal(12) + part(5))
+        val days = sign * (part(7) * BigDecimal(7) + part(9))
+        val seconds = (sign * (part(12) * BigDecimal(3600) + part(14) * BigDecimal(60) + part(16))).setScale(9, RoundingMode.DOWN)
+        val whole = seconds.setScale(0, RoundingMode.FLOOR)
         return org.neo4j.driver.Values.isoDuration(
-            sign * period.toTotalMonths(), sign * period.days.toLong(), sign * time.seconds - (if (negative && time.nano > 0) 1 else 0),
-            if (negative && time.nano > 0) 1_000_000_000 - time.nano else time.nano,
+            months.longValueExact(), days.longValueExact(), whole.longValueExact(), (seconds - whole).movePointRight(9).intValueExact(),
         ).asIsoDuration()
     }
-
-    /** A duration's seconds with a fraction past nine digits, the nanoseconds in its group. */
-    private val PAST_NANOS = Regex("""(\.[0-9]{9})[0-9]+S$""")
 }
