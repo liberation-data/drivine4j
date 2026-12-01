@@ -1,5 +1,8 @@
 package org.drivine.cli
 
+import org.jline.terminal.Terminal
+import org.jline.terminal.TerminalBuilder
+
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileDescriptor
@@ -87,6 +90,8 @@ class Cli(
      * answer can't be had. In process, as in the tests, nothing is asked.
      */
     private val askPassword: (String?) -> String? = { null },
+    /** Makes the REPL's terminal: null for the process's own. A test gives one of its own making. */
+    private val terminal: (() -> Terminal)? = null,
 ) {
 
     /**
@@ -134,6 +139,7 @@ class Cli(
         } catch (e: Unreachable) {
             return unreachable(plan, e)
         }
+        if (plan.source == Source.Repl) return store.use { repl(plan, store) }
         return store.use {
             try {
                 reader(plan.source).use { reader ->
@@ -145,6 +151,26 @@ class Cli(
                 trace(e)
                 fail(ExitCode.STATEMENT_FAILED, "drivine: can't read the statements: ${e.message ?: e.javaClass.name}")
             }
+        }
+    }
+
+    /**
+     * The REPL on [store], on the terminal [terminal] makes, or the process's: see [Repl]. It goes on past a failure, as
+     * `--continue` does, and says its banner, Ctrl-C's line and `Bye!` on stderr.
+     */
+    private fun repl(plan: Plan, store: Store): Int {
+        val terminal = terminal?.invoke() ?: TerminalBuilder.builder().system(true)
+            // Ctrl-C while a statement runs ends the run, as outside the REPL: JLine's own reading of it is at the prompt.
+            .signalHandler(Terminal.SignalHandler.SIG_DFL)
+            .build()
+        return terminal.use {
+            val say = { line: String -> fail(ExitCode.OK, line); Unit }
+            say(Repl.banner(plan.address.store, plan.address, plan.user))
+            val session = Session(store, Renderer.of(plan.format, stdoutTerminal), output, dir, continueOnFailure = true, plan.explain) {
+                withoutMark(it.bufferedReader(Charsets.UTF_8))
+            }
+            Repl(terminal, plan.history ?: Repl.defaultHistory(home), plan.profile ?: plan.address.store.flag, say)
+                .run(session, plan.parameters)
         }
     }
 
@@ -175,6 +201,8 @@ class Cli(
         is Source.Text -> StringReader(source.cypher)
         is Source.File -> withoutMark(source.file.bufferedReader(Charsets.UTF_8))
         Source.Stdin -> withoutMark(BufferedReader(stdin()))
+        // The REPL reads its terminal: see repl.
+        Source.Repl -> throw IllegalStateException("the REPL reads no stream")
     }
 
     /**

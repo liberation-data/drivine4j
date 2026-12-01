@@ -83,6 +83,8 @@ data class Invocation(
     val continueOnFailure: Boolean = false,
     /** `--non-interactive`: read stdin, even where it's a terminal. */
     val nonInteractive: Boolean = false,
+    /** `--history`: null for the default, `~/.drivine/history`. */
+    val history: History? = null,
     /** Each `-P`, in the order given: a later one of the same name replaces an earlier. */
     val parameters: List<Assignment> = emptyList(),
     /** `--explain`: print what each statement would run, and run none. */
@@ -100,7 +102,7 @@ data class Invocation(
      * the profile, as the contract's "Connecting" says. Throws [BadInvocation] for the first that is wrong. A `-f` file is
      * looked for in [dir], and must be one the CLI can read, as nothing runs where it can't. With no input given, the
      * statements are stdin's, unless stdin is a terminal ([stdinTerminal]) and `--non-interactive` isn't given: that is
-     * the REPL's, which comes later. The profiles are `.drivine.yml` in [home], then in [dir].
+     * the REPL's. The profiles are `.drivine.yml` in [home], then in [dir].
      */
     fun check(env: Map<String, String>, dir: File = File("."), stdinTerminal: Boolean = false, home: File? = null): Plan {
         if (inputs.size + files.size > 1) {
@@ -109,8 +111,7 @@ data class Invocation(
         val source = when {
             inputs.isNotEmpty() -> Source.Text(inputs.single())
             files.isNotEmpty() -> Source.File(readable(dir, files.single()))
-            stdinTerminal && !nonInteractive ->
-                throw BadInvocation("drivine: give a statement, -f FILE, or statements on stdin; the REPL comes later. See --help")
+            stdinTerminal && !nonInteractive -> Source.Repl
             else -> Source.Stdin
         }
         val chosen = Profiles.pick(profile, home, dir)
@@ -156,6 +157,7 @@ data class Invocation(
             database = database,
             graph = givenGraph,
             profile = chosen?.name,
+            history = history,
         )
     }
 
@@ -190,6 +192,30 @@ sealed interface Source {
     data class Text(val cypher: String) : Source
     data class File(val file: java.io.File) : Source
     data object Stdin : Source
+
+    /** The REPL's: stdin is a terminal, no input was given, and `--non-interactive` wasn't. */
+    data object Repl : Source
+}
+
+/** `--history`: where the REPL keeps the statements and commands typed into it. */
+sealed interface History {
+    /** In a file, made readable by its owner alone. */
+    data class File(val path: String) : History
+
+    /** For the session alone. */
+    data object InMemory : History
+
+    /** None. */
+    data object Disabled : History
+
+    companion object {
+        /** `--history`'s value: `in-memory`, `disable`, or a file. */
+        fun of(value: String): History = when (value) {
+            "in-memory" -> InMemory
+            "disable" -> Disabled
+            else -> File(value)
+        }
+    }
 }
 
 /** A checked invocation: its statements, the store they run on, and how to print what they give. */
@@ -210,6 +236,8 @@ data class Plan(
     val graph: String? = null,
     /** The profile's name, where one was used. */
     val profile: String? = null,
+    /** `--history`, for the REPL: null for the default. */
+    val history: History? = null,
 ) {
     override fun toString(): String =
         "Plan(address=$address, source=$source, format=$format, user=$user, password=${password?.let { "***" }}, " +
@@ -247,7 +275,7 @@ object Args {
     /** The contract's flags that this build doesn't take yet: still a bad invocation, but said so, not called unknown. */
     internal val LATER = setOf(
         "--sample-rows", "--wrap",
-        "--history", "--idle-timeout", "--transaction-timeout", "--log",
+        "--idle-timeout", "--transaction-timeout", "--log",
         "--driver-version",
     )
 
@@ -286,6 +314,11 @@ object Args {
                 "-f", "--file" -> invocation = invocation.copy(files = invocation.files + value())
                 "--continue" -> { noValue(); invocation = invocation.copy(continueOnFailure = true) }
                 "--non-interactive" -> { noValue(); invocation = invocation.copy(nonInteractive = true) }
+                "--history" -> {
+                    val given = value()
+                    if (given.isEmpty()) throw BadInvocation("drivine: --history needs a file, in-memory or disable; see --help")
+                    invocation = invocation.copy(history = History.of(given))
+                }
                 "--explain" -> {
                     // Its value only after `=`: `--explain plan` would read `plan` as the statement.
                     val mode = if (inline == null) Explain.SQL else Explain.entries.find { it.flag == inline }
@@ -332,6 +365,8 @@ object Args {
         |  cypher, -c CYPHER            The statements to run.
         |  -f, --file FILE              The file's statements. With no cypher, -c or -f, stdin's.
         |  --non-interactive            Read stdin even where it's a terminal.
+        |  --history FILE               The REPL's history: a file (~/.drivine/history by default), in-memory or
+        |                               disable.
         |  --continue                   Run every statement, reporting each failure, rather than stop at the first.
         |  --explain[=sql|plan]         Print what each statement would run, and run none. -P and :param still run.
         |                               On Postgres, Oracle or SQLite, the SQL it compiles to, and with =plan the

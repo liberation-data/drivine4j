@@ -122,6 +122,10 @@ jobs:
           echo "exit $?"
           docker rm -f cli-smoke-neo4j > /dev/null
 
+      - name: Use the REPL on a terminal with the binary
+        # The REPL's terminal is JLine's, which a gap in the image's metadata would break only where a terminal is there.
+        run: python3 drivine4j-cli/scripts/repl-smoke.py drivine4j-cli/build/native/nativeCompile/drivine
+
       - uses: actions/upload-artifact@v4
         with:
           name: drivine-linux-x64
