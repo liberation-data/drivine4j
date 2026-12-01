@@ -6,6 +6,34 @@ cases:
     stdout: "n, s, z, l, m, f, b, w\n1, \"a\", NULL, [1, \"b\"], {k: 2}, 1.5, TRUE, 2.0\n"
     exit: 0
 
+  - name: "plain prints a duration as cypher-shell does"
+    cypherShell: true
+    only: [neo4j, sql]
+    args: ["--format", "plain", "RETURN duration('P1Y2M3DT4H5M6.7S') AS a, duration('PT0S') AS b, duration('P14M') AS c, duration('PT36H') AS d, duration('PT-1.5S') AS e, duration('P1DT-1S') AS f, duration('PT0.000000001S') AS g, duration('P2W') AS h, duration('-P1Y') AS i, duration({days: 1.5}) AS j"]
+    stdout: "a, b, c, d, e, f, g, h, i, j\nP1Y2M3DT4H5M6.7S, PT0S, P1Y2M, PT36H, PT-1.5S, P1DT-1S, PT0.000000001S, P14D, P-1Y, P1DT12H\n"
+    exit: 0
+    note: "Memgraph and FalkorDB hold durations of their own form, and aren't recorded."
+
+  - name: "plain prints the other temporal values as cypher-shell does, unquoted"
+    cypherShell: true
+    only: [neo4j, sql]
+    args: ["--format", "plain", "RETURN date('2024-02-29') AS d, localtime('01:02:03') AS lt, localtime('01:02') AS lt2, time('12:34:56+01:00') AS t, time('12:00Z') AS tz, localdatetime('2024-02-29T12:00') AS ldt, localdatetime('2024-02-29T12:34:56.123456789') AS ldt2, datetime('2024-02-29T12:34:56.789+05:30') AS dt, datetime('2024-02-29T12:00Z') AS dtz"]
+    stdout: "d, lt, lt2, t, tz, ldt, ldt2, dt, dtz\n2024-02-29, 01:02:03, 01:02, 12:34:56+01:00, 12:00Z, 2024-02-29T12:00, 2024-02-29T12:34:56.123456789, 2024-02-29T12:34:56.789+05:30, 2024-02-29T12:00Z\n"
+    exit: 0
+    note: "Not recorded on Memgraph or FalkorDB."
+
+  - name: "json writes a duration as plain prints it, as a JSON string"
+    only: [neo4j, sql]
+    args: ["--format", "json", "RETURN duration('P14M') AS c, duration('P2W') AS h"]
+    stdout: "{\"columns\":[\"c\",\"h\"],\"rows\":[[\"P1Y2M\",\"P14D\"]]}\n"
+    exit: 0
+
+  - name: "csv writes a duration as plain prints it"
+    only: [neo4j, sql]
+    args: ["--format", "csv", "RETURN duration('P14M') AS c, duration('P2W') AS h"]
+    stdout: "c,h\nP1Y2M,P14D\n"
+    exit: 0
+
   - name: "auto is plain when stdout is not a terminal"
     cypherShell: true
     args: ["RETURN 1 AS n, 'a' AS s"]
