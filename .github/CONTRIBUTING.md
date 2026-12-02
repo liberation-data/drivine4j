@@ -107,11 +107,11 @@ and then nothing is released; if the wait runs out, the release runs the full ga
 
 Each test job publishes a check named `Test Results (<name>, <part>)`, for example `Test Results (Oracle, spring)`. It
 is really three checks under that one name, one for each set of results the job reads: the modules' `test` runs, the
-Neo4j jobs' `standaloneTest` and the Oracle `spring` and Postgres jobs' second run of the root module. The pull
-request shows only the last of them, so the check you open may count only part of the shard, or read
-`No test results found!` even when the shard's tests ran. Failed tests also appear as annotations. The job's artifact
-holds every result. A cancelled or timed-out job publishes no such check, and a pull request from a fork may get none
-either; use the job's artifact if one was uploaded, or its log.
+Neo4j jobs' `standaloneTest` and the results the Oracle `spring` and Postgres jobs keep from their first run of the
+root module. The pull request shows only the last of them, so the check you open may count only part of the shard, or
+read `No test results found!` even when the shard's tests ran. Failed tests also appear as annotations. The job's
+artifact holds every result. A cancelled or timed-out job publishes no such check, and a pull request from a fork may
+get none either; use the job's artifact if one was uploaded, or its log.
 
 #### Downloadable Reports
 
