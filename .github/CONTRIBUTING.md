@@ -60,10 +60,11 @@ single test, see `org.drivine.test.Nightly`). Tests gated on an environment vari
 a `spring` part for the coroutines, sample and Spring tests. FalkorDB, Memgraph and Postgres run one part, `all`.
 `scripts/ci-test-part.sh` says what each part runs, and the shard counts are in `.github/workflows/ci.yml`.
 
-Every test job runs through the shared action `.github/actions/test-part/action.yml`. It sets up the JDK, publishes the
-pinned Cypher compiler with `scripts/compiler-local.sh`, pre-pulls the Oracle and Postgres images for the variants
-that use them, and runs `scripts/ci-test-part.sh <variant> <part>`. The Neo4j, FalkorDB and Memgraph images are pulled
-by Testcontainers when the tests start.
+Every test job runs through the shared action `.github/actions/test-part/action.yml`. It sets up the JDK, puts the
+pinned Cypher compiler into `.compiler-repo` with `scripts/compiler-local.sh` (a release is downloaded from Maven
+Central, a commit between releases is built), pre-pulls the Oracle and Postgres images for the variants that use them,
+and runs `scripts/ci-test-part.sh <variant> <part>`. The Neo4j, FalkorDB and Memgraph images are pulled by
+Testcontainers when the tests start.
 
 ### The full run
 
@@ -98,8 +99,9 @@ the same git tree, either a push run or a pull request run that included the nig
 the merge ref it tested both have that tree, which is why "Prepare release" labels its pull request `full-ci`.
 Otherwise it runs CI with `full: true` as its gate. If a CI run on the same tree that would count is still going, a
 push run or a pull request run with the nightly parts, the release waits for it; a pull request run that only ran the
-pull request set is ignored, running or not. Only a run that fails or is cancelled while the release waits stops it,
-and then nothing is released; if the wait runs out, the release runs the full gate. See `RELEASING.md`.
+pull request set is ignored, running or not, once its `tree` job (`record the tree`) has recorded that, and until then
+the release waits for it too. Only a run that fails or is cancelled while the release waits stops it, and then nothing
+is released; if the wait runs out, the release runs the full gate. See `RELEASING.md`.
 
 ### Reading Test Results
 
@@ -110,8 +112,9 @@ is really three checks under that one name, one for each set of results the job 
 Neo4j jobs' `standaloneTest` and the results the Oracle `spring` and Postgres jobs keep from their first run of the
 root module. The pull request shows only the last of them, so the check you open may count only part of the shard, or
 read `No test results found!` even when the shard's tests ran. Failed tests also appear as annotations. The job's
-artifact holds every result. A cancelled or timed-out job publishes no such check, and a pull request from a fork may
-get none either; use the job's artifact if one was uploaded, or its log.
+artifact holds every result. A job that fails before its tests write any results, or is cancelled or timed out, may
+publish no such check, and a pull request from a fork may get none either; use the job's artifact if one was uploaded,
+or its log.
 
 #### Downloadable Reports
 
