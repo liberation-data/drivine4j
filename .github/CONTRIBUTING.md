@@ -103,13 +103,13 @@ runs out, the release runs the full gate. See `RELEASING.md`.
 
 #### In the GitHub UI
 
-Each test job publishes a check named `Test Results (<name>, <part>)`, for example `Test Results (Oracle, spring)`.
-Open it from the pull request's checks or the workflow run to see the counts and the failure messages. Failed tests
-also appear as annotations. The check may count only part of the shard: it can read `No test results found!` even when
-the shard's tests ran, and on the Oracle `spring` and Postgres jobs it counts only the root module's `spring` run,
-leaving out the rest of the shard. The job's artifact holds every result. A cancelled or timed-out job publishes no
-such check, and a pull request from a fork may get none either; use the job's artifact if one was uploaded, or its
-log.
+Each test job publishes a check named `Test Results (<name>, <part>)`, for example `Test Results (Oracle, spring)`. It
+is really three checks under that one name, one for each set of results the job reads: the modules' `test` runs, the
+Neo4j jobs' `standaloneTest` and the Oracle `spring` and Postgres jobs' second run of the root module. The pull
+request shows only the last of them, so the check you open may count only part of the shard, or read
+`No test results found!` even when the shard's tests ran. Failed tests also appear as annotations. The job's artifact
+holds every result. A cancelled or timed-out job publishes no such check, and a pull request from a fork may get none
+either; use the job's artifact if one was uploaded, or its log.
 
 #### Downloadable Reports
 
