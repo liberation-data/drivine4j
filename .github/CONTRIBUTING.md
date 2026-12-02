@@ -54,10 +54,10 @@ Each job shows up as a check with the name in parentheses, or under its own name
 No job has a condition that skips it, because a release trusts a CI run only when every one of its jobs passed.
 
 The two Neo4j variants and Oracle are split into shards that run side by side, each on containers of its own. The
-shards cover the pull request set: every test that is enabled for the variant and not marked `@Nightly` (a class or
-a single test, see `org.drivine.test.Nightly`). Tests that run only when an environment variable is set, such as
-`INTEROP_PHASE` or `CLI_STORE_TESTS`, don't run in these shards. Oracle also has a `spring` part for the coroutines,
-sample and Spring tests. FalkorDB, Memgraph and Postgres run one part, `all`.
+shards cover the pull request set: every test that is enabled for the variant and not marked `@Nightly` (a class or a
+single test, see `org.drivine.test.Nightly`). Tests gated on an environment variable the shards don't set, such as
+`INTEROP_PHASE` or `CLI_STORE_TESTS`, don't run in these shards; the Oracle shards set `ORACLE_TESTS`. Oracle also has
+a `spring` part for the coroutines, sample and Spring tests. FalkorDB, Memgraph and Postgres run one part, `all`.
 `scripts/ci-test-part.sh` says what each part runs, and the shard counts are in `.github/workflows/ci.yml`.
 
 Every test job runs through the shared action `.github/actions/test-part/action.yml`. It sets up the JDK, publishes the
@@ -81,23 +81,25 @@ apply to it.
 
 ### The nightly run
 
-`.github/workflows/nightly.yml` runs every day on a schedule, and can be run by hand. It calls CI with `full: true`
-on `main`, using the images `gradle/test-images.txt` pins. When it fails it opens an issue labelled `nightly`, or
+`.github/workflows/nightly.yml` runs every day on a schedule, and can be run by hand. It calls CI with `full: true` on
+`main`, using the images `gradle/test-images.txt` pins. When it fails it opens an issue labelled `nightly`, or
 comments on the one already open, naming the failed jobs, their failing tests and the commits since the last nightly
-that passed. When it passes again it closes that issue. A run started by hand on a branch other than `main` tests
-that branch and writes its report to the run summary only; it does not open, update or close the `nightly` issue.
-`.github/workflows/nightly-latest.yml` runs the tests on unpinned tags instead (the latest of each engine, plus
-Neo4j's 5.26 for its compatibility test), except its TCK job (Neo4j, Postgres, Oracle and SQLite), which keeps the
-pinned Neo4j image; Oracle and Postgres run the same moving tags in both nightlies.
+that passed. When it passes again it closes that issue. A run started by hand on a branch other than `main` tests that
+branch and writes its report to the run summary only; it does not open, update or close the `nightly` issue.
+`.github/workflows/nightly-latest.yml` runs the tests on unpinned tags instead (`latest` for Neo4j, Memgraph and
+FalkorDB, plus Neo4j's 5.26 for its compatibility test), except its TCK job (Neo4j, Postgres, Oracle and SQLite),
+which keeps the pinned Neo4j image; Oracle and Postgres run the same moving tags in both nightlies, which follow
+releases within one major version, not to the next.
 
 ### How a release reuses CI
 
 Merging a version bump runs the release workflow. It skips running CI again when a full CI run has already passed on
 the same git tree, either a push run or a pull request run that included the nightly parts and whose head commit and
 the merge ref it tested both have that tree, which is why "Prepare release" labels its pull request `full-ci`.
-Otherwise it runs CI with `full: true` as its gate. If a CI run on the same tree is still going, the release waits for
-it. Only a run that fails or is cancelled while the release waits stops it, and then nothing is released; if the wait
-runs out, the release runs the full gate. See `RELEASING.md`.
+Otherwise it runs CI with `full: true` as its gate. If a CI run on the same tree that would count is still going, a
+push run or a pull request run with the nightly parts, the release waits for it; a pull request run that only ran the
+pull request set is ignored, running or not. Only a run that fails or is cancelled while the release waits stops it,
+and then nothing is released; if the wait runs out, the release runs the full gate. See `RELEASING.md`.
 
 ### Reading Test Results
 
