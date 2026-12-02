@@ -39,7 +39,8 @@ Each job shows up as a check with the name in parentheses, or under its own name
   it can trust this run.
 - `cypher-spec` runs `scripts/check-cypher-spec.sh`, which checks the copied Cypher spec against its tag.
 - `release-version` runs the tests of three scripts: the release version script, the CI trust script and the script
-  that splits the suite into test sets.
+  that checks the suite's split into test sets. The split itself is made by `gradle/ci-test-sets.gradle`, which these
+  tests don't cover.
 - `test-apoc` (`test (APOC_SORT_MAPS, <part>)`) runs the suite on Neo4j with APOC map sorting. It also runs the
   Postgres tests. Both Neo4j variants also run the suite's cross-engine tests on FalkorDB, Memgraph and SQLite, so a
   failure there shows in a Neo4j job, not in `test (FalkorDB)` or `test (Memgraph)`.
@@ -102,24 +103,27 @@ runs out, the release runs the full gate. See `RELEASING.md`.
 
 #### In the GitHub UI
 
-Each test job publishes a check named `Test Results (<name>, <part>)`, for example
-`Test Results (Oracle, spring)`. Open it from the pull request's checks or the workflow run to see the counts, every
-test case and the failure messages. Failed tests also appear as annotations. The check can read
-`No test results found!` even when the shard's tests ran; the workflow run's summary and the job's artifact still
-have the results. A cancelled or timed-out job publishes no such check, and a pull request from a fork may get none
-either; use the job's artifact if one was uploaded, or its log.
+Each test job publishes a check named `Test Results (<name>, <part>)`, for example `Test Results (Oracle, spring)`.
+Open it from the pull request's checks or the workflow run to see the counts and the failure messages. Failed tests
+also appear as annotations. The check may count only part of the shard: it can read `No test results found!` even when
+the shard's tests ran, and on the Oracle `spring` and Postgres jobs it counts only the root module's `spring` run,
+leaving out the rest of the shard. The job's artifact holds every result. A cancelled or timed-out job publishes no
+such check, and a pull request from a fork may get none either; use the job's artifact if one was uploaded, or its
+log.
 
 #### Downloadable Reports
 
 Each test job uploads two artifacts, kept for 30 days. Find them at the bottom of the workflow run's page:
 
-- `test-results-<variant>-<part>` holds the XML results and the HTML test report (open `index.html` under
-  `build/reports/tests/test/`). It is uploaded whether the tests passed or failed, but only if report files were
-  written; a job that fails before that, in an earlier step or early in the test step, has no results artifact, and
-  the failure is in that step's log. The Neo4j jobs also run `standaloneTest`, whose results have no HTML report: they
-  are only in the XML under `build/test-results/standaloneTest/`. The Oracle `spring` and Postgres jobs run the root
-  module's tests twice: once the first run passes, its results are only in the XML under `build/test-results-spring/`;
-  if it fails, they stay under `build/test-results/test/`.
+- `test-results-<variant>-<part>` holds the XML results and the HTML test reports: each module that ran tests has its
+  own `index.html` under its `build/reports/tests/test/`, the root module's at the top and the others under the module's
+  folder, such as `drivine4j-sample/`. Open the report of the module whose Gradle task failed: a job stops at its first
+  failing task, so a later module, the root module included, may have no report. It is uploaded whether the tests passed
+  or failed, but only if report files were written; a job that fails before that, in an earlier step or early in the
+  test step, has no results artifact, and the failure is in that step's log. The Neo4j jobs also run `standaloneTest`,
+  whose results have no HTML report: they are only in the XML under `build/test-results/standaloneTest/`. The Oracle
+  `spring` and Postgres jobs run the root module's tests twice: once the first run passes, its results are only in the
+  XML under `build/test-results-spring/`; if it fails, they stay under `build/test-results/test/`.
 - `coverage-report-<variant>-<part>` holds the JaCoCo coverage report, and is uploaded only when the job succeeded.
 
 An artifact name can't hold a `/`, so a shard's part is written with `-of-`: the first shard of APOC_SORT_MAPS uploads
