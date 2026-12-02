@@ -75,8 +75,8 @@ The full run adds a `nightly` part to the two Neo4j variants and to Oracle, whic
 `@Nightly`, whether a class or a single test. These are the slow or demanding tests a pull request leaves out. Three things turn it on:
 
 - a push to `main` or `develop`;
-- the `full-ci` label on a pull request (adding the label starts a new run, unless a workflow adds it with the default
-  `GITHUB_TOKEN`, whose events start no workflow);
+- the `full-ci` label on a pull request (adding the label starts a new run, but not when a workflow adds it with the
+  default `GITHUB_TOKEN`);
 - `full: true` passed by a workflow that calls CI.
 
 CI on a pull request without the label runs only the pull request set. A pull request that changes a file listed in
@@ -101,13 +101,10 @@ releases within one major version, not to the next.
 Merging a version bump runs the release workflow. It skips running CI again when a full CI run has already passed on
 the same git tree, either a push run or a pull request run that included the nightly parts and whose head commit and
 the merge ref it tested both have that tree, which is why "Prepare release" labels its pull request `full-ci`.
-Otherwise it runs CI with `full: true` as its gate. If a CI run on the same tree that would count is still going, a
-push run or a pull request run with the nightly parts, the release waits for it; a pull request run that only ran the
-pull request set is ignored, running or not, once its `tree` job (`record the tree`) has recorded that, and until then
-the release waits for it too. A run that the release saw going with that tree already recorded, and then sees fail or
-be cancelled, stops it, and nothing is released, unless a run that counts has passed on the tree by then; a run that
-fails before the release has seen it going with its tree recorded doesn't stop it, and the release runs the full gate
-instead; if the wait runs out, the release runs the full gate. See `RELEASING.md`.
+Otherwise it runs CI with `full: true` as its gate. If a CI run on the same tree that may count is still going, the
+release waits for it, up to an hour, and a failure there can stop the release with nothing released; if the wait runs
+out, the release runs the full gate. `scripts/ci_trust.py` holds the exact rules: which runs count, when one is
+ignored, and which failures stop a release. See `RELEASING.md`.
 
 ### Reading Test Results
 
