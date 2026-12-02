@@ -53,9 +53,10 @@ Each job shows up as a check with the name in parentheses:
 No job has a condition that skips it, because a release trusts a CI run only when every one of its jobs passed.
 
 The two Neo4j variants and Oracle are split into shards that run side by side, each on containers of its own. The
-shards cover the pull request set: every test not marked `@Nightly` (a class or a single test, see
-`org.drivine.test.Nightly`). Oracle also
-has a `spring` part for the coroutines, sample and Spring tests. FalkorDB, Memgraph and Postgres run one part, `all`.
+shards cover the pull request set: every test that is enabled for the variant and not marked `@Nightly` (a class or
+a single test, see `org.drivine.test.Nightly`). Tests that run only when an environment variable is set, such as
+`INTEROP_PHASE` or `CLI_STORE_TESTS`, don't run in these shards. Oracle also has a `spring` part for the coroutines,
+sample and Spring tests. FalkorDB, Memgraph and Postgres run one part, `all`.
 `scripts/ci-test-part.sh` says what each part runs, and the shard counts are in `.github/workflows/ci.yml`.
 
 Every test job runs through the shared action `.github/actions/test-part/action.yml`. It sets up the JDK, publishes the
@@ -103,9 +104,10 @@ runs out, the release runs the full gate. See `RELEASING.md`.
 
 Each test job publishes a check named `Test Results (<name>, <part>)`, for example
 `Test Results (Oracle, spring)`. Open it from the pull request's checks or the workflow run to see the counts, every
-test case and the failure messages. Failed tests also appear as annotations. A cancelled or timed-out job publishes
-no such check, and a pull request from a fork may get none either; use the job's artifact if one was uploaded, or its
-log.
+test case and the failure messages. Failed tests also appear as annotations. The check can read
+`No test results found!` even when the shard's tests ran; the workflow run's summary and the job's artifact still
+have the results. A cancelled or timed-out job publishes no such check, and a pull request from a fork may get none
+either; use the job's artifact if one was uploaded, or its log.
 
 #### Downloadable Reports
 
