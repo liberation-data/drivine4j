@@ -38,9 +38,10 @@ Each job shows up as a check with the name in parentheses, or under its own name
 - `tree` (`record the tree`) records the git tree the run tested, as an artifact. A release uses it to decide whether
   it can trust this run.
 - `cypher-spec` runs `scripts/check-cypher-spec.sh`, which checks the copied Cypher spec against its tag.
-- `release-version` runs the tests of three scripts: the release version script, the CI trust script and the script
-  that checks the suite's split into test sets. The split itself is made by `gradle/ci-test-sets.gradle`, which these
-  tests don't cover.
+- `release-version` runs three test files, `scripts/test_release_version.py`, `scripts/test_ci_trust.py` and
+  `scripts/test_ci_test_sets.py`, which cover the release version script, the CI trust script, the script that checks
+  the suite's split into test sets and `scripts/ci_test_times.py`, which reads the recorded test times. The split itself
+  is made by `gradle/ci-test-sets.gradle`, which these tests don't cover.
 - `test-apoc` (`test (APOC_SORT_MAPS, <part>)`) runs the suite on Neo4j with APOC map sorting. It also runs the
   Postgres tests. Both Neo4j variants also run the suite's cross-engine tests on FalkorDB, Memgraph and SQLite, so a
   failure there shows in a Neo4j job, not in `test (FalkorDB)` or `test (Memgraph)`.
@@ -100,8 +101,10 @@ the merge ref it tested both have that tree, which is why "Prepare release" labe
 Otherwise it runs CI with `full: true` as its gate. If a CI run on the same tree that would count is still going, a
 push run or a pull request run with the nightly parts, the release waits for it; a pull request run that only ran the
 pull request set is ignored, running or not, once its `tree` job (`record the tree`) has recorded that, and until then
-the release waits for it too. Only a run that fails or is cancelled while the release waits stops it, and then nothing
-is released; if the wait runs out, the release runs the full gate. See `RELEASING.md`.
+the release waits for it too. A run that the release saw going and then sees fail or be cancelled stops it, and
+nothing is released, unless a run that counts has passed on the tree by then; a run that fails before the release sees
+it going doesn't stop it, and the release runs the full gate instead; if the wait runs out, the release runs the full
+gate. See `RELEASING.md`.
 
 ### Reading Test Results
 
@@ -109,12 +112,13 @@ is released; if the wait runs out, the release runs the full gate. See `RELEASIN
 
 Each test job publishes a check named `Test Results (<name>, <part>)`, for example `Test Results (Oracle, spring)`. It
 is really three checks under that one name, one for each set of results the job reads: the modules' `test` runs, the
-Neo4j jobs' `standaloneTest` and the results the Oracle `spring` and Postgres jobs keep from their first run of the
-root module. The pull request shows only the last of them, so the check you open may count only part of the shard, or
-read `No test results found!` even when the shard's tests ran. Failed tests also appear as annotations. The job's
-artifact holds every result. A job that fails before its tests write any results, or is cancelled or timed out, may
-publish no such check, and a pull request from a fork may get none either; use the job's artifact if one was uploaded,
-or its log.
+Neo4j jobs' `standaloneTest` and `build/test-results-*/`, the results a job set aside: the Oracle `spring` and
+Postgres jobs' first run of the root module, and a passing Oracle shard's whole run. The pull request shows only the
+last of them, so the check you open may count only part of the shard, or read `No test results found!` even when the
+shard's tests ran. Failed tests also appear as annotations. The job's artifact holds every result of those runs. The
+Postgres job's TCK harness tests (`tckTest`) run in its `Build with Gradle` step and are only in that step's log. A
+job that fails before its tests write any results, or is cancelled or timed out, may publish no such check, and a pull
+request from a fork may get none either; use the job's artifact if one was uploaded, or its log.
 
 #### Downloadable Reports
 
