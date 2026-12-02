@@ -33,13 +33,13 @@ section is the map.
 
 ### What a pull request runs
 
-Each job shows up as a check with the name in parentheses:
+Each job shows up as a check with the name in parentheses, or under its own name where none is given:
 
 - `tree` (`record the tree`) records the git tree the run tested, as an artifact. A release uses it to decide whether
   it can trust this run.
 - `cypher-spec` runs `scripts/check-cypher-spec.sh`, which checks the copied Cypher spec against its tag.
-- `release-version` runs the tests of the release scripts: the version script, the CI trust script and the test sets
-  script.
+- `release-version` runs the tests of three scripts: the release version script, the CI trust script and the script
+  that splits the suite into test sets.
 - `test-apoc` (`test (APOC_SORT_MAPS, <part>)`) runs the suite on Neo4j with APOC map sorting. It also runs the
   Postgres tests. Both Neo4j variants also run the suite's cross-engine tests on FalkorDB, Memgraph and SQLite, so a
   failure there shows in a Neo4j job, not in `test (FalkorDB)` or `test (Memgraph)`.
@@ -172,6 +172,7 @@ docker run --rm \
 ### Neo4j Connection Issues
 
 If tests fail with connection errors:
-- The workflow includes health checks for the Neo4j container
-- Check the "Run tests" step logs for Neo4j startup issues
+- Neo4j is started by Testcontainers when the tests start, not by the workflow, so a startup problem shows in the
+  test output
+- Check the "Run the tests" step logs for Neo4j startup issues
 - Verify connection settings in test configuration
