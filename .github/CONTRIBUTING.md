@@ -48,7 +48,9 @@ Each job shows up as a check with the name in parentheses, or under its own name
 - `test-call-subquery` (`test (CALL_SUBQUERY, <part>)`) runs the suite on Neo4j with CALL subqueries.
 - `test-falkordb` (`test (FalkorDB)`) and `test-memgraph` (`test (Memgraph)`) run what only those engines run, on a
   datasource of their own.
-- `test-oracle` (`test (Oracle, <part>)`) runs the Oracle tests, which a plain `./gradlew test` leaves out.
+- `test-oracle` (`test (Oracle, <part>)`) runs the tests whose names include `Oracle` with `ORACLE_TESTS=true`, so it
+  runs the Oracle integration tests, which a plain `./gradlew test` leaves out; Oracle tests that need no database, such
+  as `OracleNamesTest`, run in a plain run too.
 - `test-postgres` (`test (Postgres)`) builds every module, checks that each committed `.drivine/model.json` is the one
   the build writes, and runs the sample and Spring tests on Postgres.
 
@@ -73,7 +75,8 @@ The full run adds a `nightly` part to the two Neo4j variants and to Oracle, whic
 `@Nightly`, whether a class or a single test. These are the slow or demanding tests a pull request leaves out. Three things turn it on:
 
 - a push to `main` or `develop`;
-- the `full-ci` label on a pull request (adding the label starts a new run);
+- the `full-ci` label on a pull request (adding the label starts a new run, unless a workflow adds it with the default
+  `GITHUB_TOKEN`, whose events start no workflow);
 - `full: true` passed by a workflow that calls CI.
 
 CI on a pull request without the label runs only the pull request set. A pull request that changes a file listed in
@@ -101,10 +104,10 @@ the merge ref it tested both have that tree, which is why "Prepare release" labe
 Otherwise it runs CI with `full: true` as its gate. If a CI run on the same tree that would count is still going, a
 push run or a pull request run with the nightly parts, the release waits for it; a pull request run that only ran the
 pull request set is ignored, running or not, once its `tree` job (`record the tree`) has recorded that, and until then
-the release waits for it too. A run that the release saw going and then sees fail or be cancelled stops it, and
-nothing is released, unless a run that counts has passed on the tree by then; a run that fails before the release sees
-it going doesn't stop it, and the release runs the full gate instead; if the wait runs out, the release runs the full
-gate. See `RELEASING.md`.
+the release waits for it too. A run that the release saw going with that tree already recorded, and then sees fail or
+be cancelled, stops it, and nothing is released, unless a run that counts has passed on the tree by then; a run that
+fails before the release has seen it going with its tree recorded doesn't stop it, and the release runs the full gate
+instead; if the wait runs out, the release runs the full gate. See `RELEASING.md`.
 
 ### Reading Test Results
 
