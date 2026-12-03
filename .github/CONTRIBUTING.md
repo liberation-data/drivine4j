@@ -152,18 +152,21 @@ An artifact name can't hold a `/`, so a shard's part is written with `-of-`: the
 
 ## Local Neo4j Setup
 
-Tests use Testcontainers by default (no local Neo4j needed). They name `neo4j:latest`, and the suite runs it as the
-release `gradle/test-images.txt` pins, in CI and locally alike.
+Tests use Testcontainers by default (no local Neo4j needed). The tests name `neo4j:latest`; the suite runs that tag as
+the release pinned in `gradle/test-images.txt`, in CI and locally alike.
 
-If you want to run against a local Neo4j instance, start the image the suite runs (the pinned release, or
-`neo4j:latest`) and turn on local mode:
+If you want to run against a local Neo4j instance, start that pinned release with APOC, as the test container does,
+and turn on local mode. `neo4j:latest` works too, but may be a newer release than the suite has been run on:
 
 ```bash
-# Start Neo4j with Docker; brahmsian is the password local mode uses unless NEO4J_LOCAL_PASSWORD says otherwise
+# Start Neo4j with Docker. Put the image gradle/test-images.txt pins for neo4j:latest in NEO4J_IMAGE.
+# brahmsian is the password local mode uses unless NEO4J_LOCAL_PASSWORD says otherwise.
 docker run --rm \
   -p 7474:7474 -p 7687:7687 \
   -e NEO4J_AUTH=neo4j/brahmsian \
-  neo4j:latest
+  -e NEO4J_PLUGINS='["apoc"]' \
+  -e NEO4J_dbms_security_procedures_unrestricted='apoc.*,gds.*' \
+  "$NEO4J_IMAGE"
 
 # Run tests against it
 USE_LOCAL_NEO4J=true ./gradlew test

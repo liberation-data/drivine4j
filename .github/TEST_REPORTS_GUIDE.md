@@ -6,17 +6,17 @@ This project uses enhanced test reporting to make CI test results easy to read a
 
 ### 1. Pull Request Checks Tab
 
-Each test job publishes a check named `Test Results (<name>, <part>)`, for example
-`Test Results (APOC_SORT_MAPS, 1/3)` or `Test Results (Oracle, spring)`. It is really three checks under one name,
-one per set of results the job reads, and the pull request shows only the last, so it may count only part of the job.
-`.github/CONTRIBUTING.md`'s "Reading Test Results" says which results each one reads.
-
 When you open a PR, go to the "Checks" tab to see:
 
 - ✅ Overall pass/fail status
 - 📊 Test summary (X passed, Y failed, Z skipped)
 - 📝 List of all test cases with their status
 - 🔍 Click any failed test to see the full error message and stack trace
+
+Each test job publishes a check named `Test Results (<name>, <part>)`, for example
+`Test Results (APOC_SORT_MAPS, 1/3)` or `Test Results (Oracle, spring)`. It is really three checks under one name,
+one per set of results the job reads, and the pull request shows only the last, so it may count only part of the job.
+`.github/CONTRIBUTING.md`'s "Reading Test Results" says which results each one reads.
 
 ### 2. Workflow Summary Page
 
