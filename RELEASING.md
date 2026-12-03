@@ -72,14 +72,15 @@ git push origin vX.Y.Z
   a `-suffix`. On a push to the default branch it also creates the tag `vX.Y.Z`, on the commit that was released. A
   tag made this way starts no workflow, so it doesn't release again.
 - **`cli-native`** calls `cli-native.yml`, beside `trust`, `gate` and `build`, and is skipped, as `trust` is, on a push
-  that releases nothing: it builds the `drivine` CLI as a native binary on linux and runs the CLI's tests against it
-  on every store. Nothing published to Maven Central waits on it; `linux-cli` and `macos-cli` do.
-- **`linux-cli`** attaches that linux binary to the release as `drivine-linux-x64.tar.gz`, once `cli-native` passed.
+  that releases nothing: it builds the `drivine` CLI as a native binary on linux, x64 and arm64, and runs the CLI's
+  tests against each on every store. Nothing published to Maven Central waits on it; `linux-cli` and `macos-cli` do.
+- **`linux-cli`** attaches those linux binaries to the release as `drivine-linux-x64.tar.gz` and
+  `drivine-linux-arm64.tar.gz`, each with its `.sha256`, once `cli-native` passed.
 - **`macos-cli`** then calls `cli-macos-signed.yml`, which builds the `drivine` CLI for macOS (Apple silicon), signs it
   with the Developer ID certificate, notarizes it, runs the CLI's tests on SQLite against the signed binary on macOS,
   and attaches `drivine-macos-arm64.zip` to the release only when they pass. It runs only when `cli-native` passed.
   If either fails, the release stays published without the binaries: re-run the failed jobs to attach them. A real
-  failure of the binary's tests, the linux one's or the signed macOS one's, needs a new release to fix.
+  failure of a binary's tests, a linux one's or the signed macOS one's, needs a new release to fix.
 
 Each binary is attached with its SHA-256 beside it, `<asset>.sha256` as `sha256sum` writes it, which
 drivine.org's `install.sh` checks a download against.
