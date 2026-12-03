@@ -152,20 +152,25 @@ An artifact name can't hold a `/`, so a shard's part is written with `-of-`: the
 
 ## Local Neo4j Setup
 
-Tests use Testcontainers by default (no local Neo4j needed).
+Tests use Testcontainers by default (no local Neo4j needed). They name `neo4j:latest`, and the suite runs it as the
+release `gradle/test-images.txt` pins, in CI and locally alike.
 
-If you want to run against a local Neo4j instance:
+If you want to run against a local Neo4j instance, start the image the suite runs (the pinned release, or
+`neo4j:latest`) and turn on local mode:
 
 ```bash
-# Start Neo4j with Docker
+# Start Neo4j with Docker; brahmsian is the password local mode uses unless NEO4J_LOCAL_PASSWORD says otherwise
 docker run --rm \
   -p 7474:7474 -p 7687:7687 \
-  -e NEO4J_AUTH=neo4j/testpassword \
-  neo4j:5.28
+  -e NEO4J_AUTH=neo4j/brahmsian \
+  neo4j:latest
 
-# Run tests
-./gradlew test
+# Run tests against it
+USE_LOCAL_NEO4J=true ./gradlew test
 ```
+
+Only the tests that go through `DrivineTestContainer` or `@EnableDrivineTestConfig` read `USE_LOCAL_NEO4J`; the
+cross-engine tests still start containers of their own. `TEST_CONTAINERS.md` has the other settings and backends.
 
 ## Troubleshooting CI Failures
 
@@ -180,7 +185,8 @@ docker run --rm \
 
 1. Check the build logs in the workflow
 2. Run the same Gradle command locally: `./gradlew build --no-daemon`
-3. Ensure you have Java 21 installed
+3. Ensure you have a JDK 21 installed: the build's Gradle toolchain asks for Java 21 (`build.gradle`) and doesn't
+   download one, and CI's test jobs run on Temurin 21
 
 ### Neo4j Connection Issues
 
