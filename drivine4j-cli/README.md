@@ -46,15 +46,15 @@ Jackson and the Postgres driver, when it builds the image. Its build args are in
 `Unsafe` in a native image, and Netty 4.2's default allocator then fails on Neo4j and Memgraph. `-Dio.netty.allocator.type`
 on the JVM's command line, or `JAVA_OPTS`, sets another.
 
-`.github/workflows/cli-native.yml` builds it on linux x64, records its size and the time `drivine --version` takes to
-start in the run's summary, uploads it as the artifact `drivine-linux-x64`, and runs the tests below against it, on each
-of the six stores. It runs on a pull request that changes this module, the core's `src/main`, or the build, each night,
+`.github/workflows/cli-native.yml` builds it on linux x64 and on linux arm64, each on a runner of its arch, records each
+binary's size and the time `drivine --version` takes to start in the run's summary, uploads them as the artifacts
+`drivine-linux-x64` and `drivine-linux-arm64`, and runs the tests below against each, on each of the six stores. It runs on a pull request that changes this module, the core's `src/main`, or the build, each night,
 by hand, and in each release and release dry run (`release.yml`, whose linux and macOS CLIs wait on it), apart from
 `ci.yml`, so a GraalVM problem doesn't block a pull request's CI. `.github/workflows/cli-macos-signed.yml` builds it on macOS
 (Apple silicon), signs and notarizes it, and runs the tests below on SQLite against the signed binary, which a release
 attaches only when they pass; it runs by hand and from a release, as signing needs secrets only main and tags reach.
-A release attaches both, `drivine-linux-x64.tar.gz` and `drivine-macos-arm64.zip`, each with its `.sha256` (see
-RELEASING.md). Both are built with `-march=compatibility`, so they run on any machine of their arch, and the linux
+A release attaches all three, `drivine-linux-x64.tar.gz`, `drivine-linux-arm64.tar.gz` and `drivine-macos-arm64.zip`,
+each with its `.sha256` (see RELEASING.md). Each is built with `-march=compatibility`, so they run on any machine of their arch, and each linux
 build's summary says the oldest glibc its binary runs on.
 
 ### Refreshing the reachability metadata

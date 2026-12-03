@@ -3,9 +3,8 @@
 # drivine4j-cli/README.md). Apart from ci.yml, so a GraalVM problem can't block a pull request's CI. On a pull request
 # that changes the CLI, the core it runs, the Cypher spec it runs, or the build; each night; by hand; and from
 # release.yml, whose linux and macOS CLIs wait on it, so a release attaches no CLI from a commit whose binary fails
-# these (#707): the linux binary is the one tested here, on every store; cli-macos-signed.yml tests the macOS one on
-# SQLite. The
-# trace job, which records the binary's reachability metadata, runs by hand, on a pull request labelled cli-trace,
+# these (#707): the linux binaries, x64 and arm64, are the ones tested here, each on every store; cli-macos-signed.yml
+# tests the macOS one on SQLite. The trace job, which records the binary's reachability metadata, runs by hand, on a pull request labelled cli-trace,
 # and on one whose title holds [cli-trace], and never from a release.
 name: CLI native
 
@@ -51,16 +50,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # On linux x64 and on linux arm64, each on a runner of its arch: native-image builds for the machine it runs on.
   build:
-    name: build (linux x64)
+    name: build (linux ${{ matrix.arch }})
     # Not for a label: adding cli-trace runs the trace job alone, and the store tests, which need this, are skipped too.
     if: github.event.action != 'labeled'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+            # setup-java's name for the JDK 21 it installs, which is the runner's arch's.
+            jdk: JAVA_HOME_21_X64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            jdk: JAVA_HOME_21_ARM64
     steps:
       - uses: actions/checkout@v4
 
-      # The JDK 21 that compiles the module, as the toolchain asks: setup-java names it in JAVA_HOME_21_X64, which the
+      # The JDK 21 that compiles the module, as the toolchain asks: setup-java names it in JAVA_HOME_21_X64 (or _ARM64), which the
       # build is pointed at below. GraalVM then takes JAVA_HOME, and builds the image from the JDK 21 bytecode.
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -87,7 +98,7 @@ jobs:
         run: scripts/compiler-local.sh
 
       - name: Build the native binary
-        run: ./gradlew --no-daemon -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 :drivine4j-cli:nativeCompile
+        run: ./gradlew --no-daemon -Porg.gradle.java.installations.fromEnv=${{ matrix.jdk }} :drivine4j-cli:nativeCompile
 
       - name: Record the binary's size and start
         run: |
@@ -96,7 +107,7 @@ jobs:
           "$binary" --version
           /usr/bin/time -f '%e s, %M KB at most' -o time.txt "$binary" --version > /dev/null
           {
-            echo "### drivine, native, linux x64"
+            echo "### drivine, native, linux ${{ matrix.arch }}"
             echo
             echo "- Size: $bytes bytes ($(du -h "$binary" | cut -f1))"
             echo "- \`drivine --version\` took $(cat time.txt)"
@@ -124,17 +135,18 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: drivine-linux-x64
+          name: drivine-linux-${{ matrix.arch }}
           path: drivine4j-cli/build/native/nativeCompile/drivine
           if-no-files-found: error
           retention-days: 7
 
-  # The CLI's tests on each store, against the binary: drivine4j-cli's CliStoreTest classes, which start the store in
-  # a container as the root module's tests do, and CliSqliteTest, which needs none.
+  # The CLI's tests on each store, against each arch's binary on a runner of that arch: drivine4j-cli's CliStoreTest
+  # classes, which start the store in a container as the root module's tests do, and CliSqliteTest, which needs none.
+  # Every store's image is built for arm64 too. The x64 jobs keep the names they had before arm64 was built.
   store-tests:
-    name: store tests (${{ matrix.store }})
+    name: store tests (${{ matrix.store }}${{ matrix.arch == 'arm64' && ', linux arm64' || '' }})
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: ${{ matrix.store == 'oracle' && 45 || 30 }}
     permissions:
       contents: read
@@ -143,6 +155,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        arch: [x64, arm64]
+        store: [neo4j, memgraph, falkordb, postgres, oracle, sqlite]
         include:
           - store: neo4j
             tests: org.drivine.cli.CliNeo4jTest
@@ -196,7 +210,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name drivine-linux-x64 --dir "$RUNNER_TEMP/drivine"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "drivine-linux-${{ matrix.arch }}" --dir "$RUNNER_TEMP/drivine"
           chmod +x "$RUNNER_TEMP/drivine/drivine"
           "$RUNNER_TEMP/drivine/drivine" --version
 
@@ -212,7 +226,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cli-native-test-results-${{ matrix.store }}
+          name: cli-native-test-results-${{ matrix.store }}-linux-${{ matrix.arch }}
           path: |
             drivine4j-cli/build/test-results/test/
             drivine4j-cli/build/reports/tests/test/
