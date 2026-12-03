@@ -159,8 +159,10 @@ If you want to run against a local Neo4j instance, start that pinned release wit
 and turn on local mode. `neo4j:latest` works too, but may be a newer release than the suite has been run on:
 
 ```bash
-# Start Neo4j with Docker. Put the image gradle/test-images.txt pins for neo4j:latest in NEO4J_IMAGE.
-# brahmsian is the password local mode uses unless NEO4J_LOCAL_PASSWORD says otherwise.
+# From the repository's root: the release gradle/test-images.txt pins for neo4j:latest
+NEO4J_IMAGE=$(awk '$1 == "neo4j:latest" { print $2 }' gradle/test-images.txt)
+
+# Start Neo4j with Docker; brahmsian is the password local mode uses unless NEO4J_LOCAL_PASSWORD says otherwise
 docker run --rm \
   -p 7474:7474 -p 7687:7687 \
   -e NEO4J_AUTH=neo4j/brahmsian \
@@ -173,7 +175,9 @@ USE_LOCAL_NEO4J=true ./gradlew test
 ```
 
 Only the tests that go through `DrivineTestContainer` or `@EnableDrivineTestConfig` read `USE_LOCAL_NEO4J`; the
-cross-engine tests still start containers of their own. `TEST_CONTAINERS.md` has the other settings and backends.
+cross-engine tests still start containers of their own. This instance has APOC Core but not the APOC Extended the
+test container mounts, so a test that needs APOC Extended fails against it. `TEST_CONTAINERS.md` has the other settings
+and backends.
 
 ## Troubleshooting CI Failures
 
