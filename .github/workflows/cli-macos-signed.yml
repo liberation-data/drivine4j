@@ -3,7 +3,7 @@
 # signed, notarized binary as an artifact. This is how a macOS user's download is trusted by Gatekeeper. The signed
 # binary, as a user downloads it, then runs the CLI's tests on SQLite, the Cypher spec's cases among them, and a release
 # is given the zip only when they pass (#707): signing turns on the hardened runtime, which a binary can fail under where
-# the unsigned one, or the linux one cli-native.yml tests, does not.
+# the unsigned one, or the linux ones cli-native.yml tests, do not.
 #
 # arm64 (Apple silicon) only: GraalVM Community 25 ships macOS on aarch64 alone (it dropped the Intel image with 25),
 # and Intel Macs are effectively end-of-life, so the CLI is built and shipped for Apple silicon only. If an Intel
