@@ -130,8 +130,9 @@ class OracleReservedNodesTest {
     @Test
     fun `every stamp is read as a map of its id, when it was assigned and its layout, the oldest first and the id breaking a tie`() {
         val read = stamp.readStamps
+        // The layout as the stamp holds it, of whatever kind, which the shared module's verdict reads (drivine-cypher-spec#479).
 
-        assertTrue(read.startsWith("SELECT JSON_OBJECT('id' VALUE JSON_VALUE(n.props, '$.storeId'), 'assignedAt' VALUE JSON_VALUE(n.props, '$.assignedAt'), 'layout' VALUE JSON_VALUE(n.props, '$.layout' RETURNING NUMBER) RETURNING JSON)"), read)
+        assertTrue(read.startsWith("SELECT JSON_OBJECT('id' VALUE JSON_VALUE(n.props, '$.storeId'), 'assignedAt' VALUE JSON_VALUE(n.props, '$.assignedAt'), 'layout' VALUE JSON_QUERY(n.props, '$.layout' RETURNING JSON) RETURNING JSON)"), read)
         assertTrue(read.endsWith("ORDER BY JSON_VALUE(n.props, '$.assignedAt'), JSON_VALUE(n.props, '$.storeId')"), read)
         // Every stamp of the label, whatever its key: a duplicate is to be seen, not hidden.
         assertFalse("\$" in read.replace("'$", "'"), read)
