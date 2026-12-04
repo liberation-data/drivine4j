@@ -88,9 +88,10 @@ internal object JdbcTypedValues {
 
     /**
      * A duration's canonical text, as `P1Y2M3DT4H5M6.7S`, as the driver's `IsoDuration` of its months, days, seconds and
-     * nanoseconds. A store can hold a duration given as text with its seconds past nanoseconds (`PT0.0000000001S`), which
-     * the driver's can't: they are cut to nanoseconds, toward zero, as the compiler's own arithmetic cuts them. Its months
-     * and days are a `long` each, as the driver's are, not a `java.time.Period`'s `int`: `P3000000000D` is a duration too.
+     * nanoseconds. A store can hold a duration's text with its seconds past nanoseconds (`PT0.0000000001S`), written before
+     * the compiler refused one (drivine-cypher-spec#491), which the driver's can't: they are cut to nanoseconds, toward
+     * zero, as the compiler's own arithmetic cuts them. Its months and days are a `long` each, as the driver's are, not a
+     * `java.time.Period`'s `int`: `P3000000000D` is a duration too.
      */
     private fun duration(text: String): Any {
         val groups = Temporal.DURATION.regex.matchEntire(text)?.groupValues ?: throw IllegalStateException("'$text' is no duration.")

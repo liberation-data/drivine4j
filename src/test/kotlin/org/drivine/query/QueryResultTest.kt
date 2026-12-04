@@ -127,9 +127,10 @@ class QueryResultTest {
         // The driver's months and days are a long each, past an int's range too.
         assertEquals(iso(36_000_000_000, 3_000_000_000, 0, 0), JdbcTypedValues.temporal(Temporal.DURATION, "P3000000000Y3000000000D"))
         val pm = SqliteTestDatabase.graphManager("result_nanos")
+        // The compiler refuses a duration's text past nanoseconds (drivine-cypher-spec#491), so the store gives one to the nanosecond.
         assertEquals(
-            listOf(listOf(iso(0, 0, 0, 0))),
-            pm.queryResult(QuerySpecification.withStatement(CypherStatement("RETURN duration('PT0.0000000001S') AS d"))).rows,
+            listOf(listOf(iso(0, 0, 0, 1))),
+            pm.queryResult(QuerySpecification.withStatement(CypherStatement("RETURN duration('PT0.000000001S') AS d"))).rows,
         )
         assertEquals(
             listOf(listOf(iso(0, 3_000_000_000, 0, 0))),
