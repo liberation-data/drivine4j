@@ -1,13 +1,17 @@
 package org.drivine.cli
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.nio.file.Files
 import java.util.Properties
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -46,6 +50,26 @@ class SqliteLibraryTest {
         assertNull(SqliteLibrary.cacheDir("Mac OS X", emptyMap(), null, "9.1.0"))
         assertNull(SqliteLibrary.cacheDir("Linux", emptyMap(), null, "9.1.0"))
         assertNull(SqliteLibrary.cacheDir("Windows 11", emptyMap(), null, "9.1.0"))
+    }
+
+    @Test
+    fun `the library is kept under sqlite-jdbc's version, so another sqlite-jdbc's isn't loaded`() {
+        val cache = File("/home/someone/.cache/drivine/9.1.0")
+        assertEquals(File(cache, "sqlite-jdbc-3.53.2.1"), SqliteLibrary.libraryDir(cache, "3.53.2.1"))
+        assertNotEquals(SqliteLibrary.libraryDir(cache, "3.53.2.1"), SqliteLibrary.libraryDir(cache, "3.53.2.2"))
+        // The version sqlite-jdbc gives is its own, read from its jar, or from the image, where it's read as it's built.
+        assertNotEquals("unknown", org.sqlite.SQLiteJDBCLoader.getVersion())
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    fun `a home whose cache is a symlink to a directory is cached through it`(@TempDir tmp: File) {
+        val real = File(tmp, "real").also { it.mkdirs() }
+        val home = File(tmp, "home").also { it.mkdirs() }
+        Files.createSymbolicLink(File(home, ".cache").toPath(), real.toPath())
+        val dir = SqliteLibrary.cacheDir("Linux", emptyMap(), home, "9.1.0")!!
+        assertTrue(SqliteLibrary.prepare(dir, resource(LIBRARY), Properties()))
+        assertContentEquals(LIBRARY, File(real, "drivine/9.1.0/$NAME").readBytes())
     }
 
     @Test

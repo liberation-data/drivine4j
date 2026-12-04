@@ -214,10 +214,11 @@ messages are.
 that each connection opens. It's deleted when the run ends, by Ctrl-C or `kill` too; only `kill -9` leaves it there.
 
 **SQLite's library is cached.** On a SQLite store the CLI loads SQLite's native library from a cache of its version, which
-its first run there writes: `~/Library/Caches/drivine/<version>/` on macOS, `$XDG_CACHE_HOME/drivine/<version>/` (or
-`~/.cache/drivine/<version>/`) on Linux, and `%LOCALAPPDATA%\drivine\<version>\` on Windows. sqlite-jdbc would otherwise
-write it to a file of a new name in the temp dir on each run, and macOS checks a library it hasn't seen before it loads
-it, which took about 200 ms of each run (#946). A library there of the wrong size is written again. To clear the cache,
+its first run there writes, in a directory of sqlite-jdbc's version, `sqlite-jdbc-<its version>`, under
+`~/Library/Caches/drivine/<version>/` on macOS, `$XDG_CACHE_HOME/drivine/<version>/` (or `~/.cache/drivine/<version>/`)
+on Linux, and `%LOCALAPPDATA%\drivine\<version>\` on Windows. sqlite-jdbc would otherwise write it to a file of a new
+name in the temp dir on each run, and macOS checks a library it hasn't seen before it loads it, which took about 200 ms
+of each run (#946). A library there of the wrong size is written again. To clear the cache,
 delete the directory: the next run writes it again. To load the library from somewhere else, set sqlite-jdbc's own
 property, which the CLI then leaves alone: `-Dorg.sqlite.lib.path=<dir>` to the binary, or in `JAVA_OPTS` to the JVM's
 script (with `-Dorg.sqlite.lib.name=<file>` where its name isn't sqlite-jdbc's). Where the cache can't be written, as

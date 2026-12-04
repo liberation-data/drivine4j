@@ -8,8 +8,8 @@ import java.nio.file.StandardCopyOption
 import java.util.Properties
 
 /**
- * SQLite's native library, kept in a cache directory of the CLI's version, so that a run loads the same file each time
- * (#946).
+ * SQLite's native library, kept in a cache directory of the CLI's version and sqlite-jdbc's, so that a run loads the same
+ * file each time (#946).
  *
  * sqlite-jdbc otherwise writes its library out of its jar, or out of the native image, which holds it as a resource,
  * into a file of a new name in the temp directory on each run, and loads that. On macOS a library file the system hasn't
@@ -35,7 +35,8 @@ internal object SqliteLibrary {
     fun use(env: Map<String, String>, home: File?) {
         if (System.getProperty(PATH) != null) return
         try {
-            prepare(cacheDir(System.getProperty("os.name").orEmpty(), env, home, Cli.VERSION), resource(), System.getProperties())
+            val cache = cacheDir(System.getProperty("os.name").orEmpty(), env, home, Cli.VERSION)
+            prepare(cache?.let { libraryDir(it, org.sqlite.SQLiteJDBCLoader.getVersion()) }, resource(), System.getProperties())
         } catch (e: Exception) {
             // sqlite-jdbc writes its library out itself, as without the cache.
         } catch (e: LinkageError) {
@@ -58,6 +59,13 @@ internal object SqliteLibrary {
         }
         return base?.let { File(File(it, "drivine"), version) }
     }
+
+    /**
+     * The directory in [cache] that holds the library of sqlite-jdbc's [version], so a build of the CLI's version on another
+     * sqlite-jdbc, whose library may be of the same size but not the same, as a build from source between releases, loads
+     * its own: a library of another sqlite-jdbc fails at its first call, not as it loads, where sqlite-jdbc would pass it over.
+     */
+    fun libraryDir(cache: File, version: String): File = File(cache, "sqlite-jdbc-$version")
 
     /**
      * Writes [resource] into [dir] where it isn't there or its size differs, and sets [properties]' library path and name
