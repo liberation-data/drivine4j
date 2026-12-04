@@ -4,14 +4,17 @@ import org.drivine.Drivine
 import org.drivine.connection.ConnectionProperties
 import org.drivine.connection.DataSourceMap
 import org.drivine.connection.DatabaseType
+import org.drivine.connection.NativeDriverSource
 import org.drivine.manager.PersistenceManager
 import org.drivine.query.CypherStatement
 import org.drivine.query.QuerySpecification
 import org.drivine.schema.ddl.SchemaDdl
 import org.drivine.schema.ddl.SchemaDdlResult
 import org.drivine.transaction.Propagation
+import org.neo4j.driver.Driver
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CompletionStage
 
 /**
  * What a statement gave: its columns, by name, and a row of values for each, in the columns' order; what it wrote, as the
@@ -129,14 +132,34 @@ class Store private constructor(private val drivine: Drivine, private val scratc
     internal var closed = false
         private set
 
+    /**
+     * The Neo4j driver's close, on Neo4j and Memgraph, once [close] has begun it: it ends as the driver's threads stop, after
+     * [close] has returned. Null on the other stores, and before [close].
+     */
+    internal var closing: CompletionStage<Void>? = null
+        private set
+
+    /**
+     * Closes the store's connections. On Neo4j and Memgraph the driver is closed without waiting for it to end: its close
+     * closes its connections, and then waits 200 ms for its Netty threads to be quiet before it stops them, which was most
+     * of a run's time where a statement was quick (#946). Nothing is in flight by then, as each statement and transaction
+     * has ended, committed or rolled back, before the store is closed; the connections are closed as the close begins, and
+     * the threads, which hold no connection, stop on their own, or with the process where it ends first. The core's
+     * [org.drivine.connection.Neo4jConnectionProvider.end], which waits, is left as it is for applications.
+     */
     override fun close() {
         closed = true
         try {
-            drivine.close()
+            val driver = neo4jDriver()
+            if (driver != null) closing = driver.closeAsync() else drivine.close()
         } finally {
             scratch?.delete()
         }
     }
+
+    /** The Neo4j driver Drivine reaches Neo4j and Memgraph with: null on the other stores. */
+    private fun neo4jDriver(): Driver? =
+        (drivine.databaseRegistry.connectionProvider(NAME) as? NativeDriverSource<*>)?.nativeDriver as? Driver
 
     /**
      * The directory that holds `sqlite::memory:`'s file, deleted when the run ends. A run that ends by a signal, as

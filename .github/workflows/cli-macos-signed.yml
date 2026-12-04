@@ -138,6 +138,11 @@ jobs:
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
 
+      - name: Time the signed binary's runs
+        # One statement on SQLite, cold and with its library cached, and a refused Bolt address, for #706's startup
+        # target, on the binary as it's released, signed: in the log, which the API reads, and the summary.
+        run: python3 drivine4j-cli/scripts/time-runs.py drivine4j-cli/build/native/nativeCompile/drivine "native, macOS arm64, signed"
+
       # Zip the signed binary for the artifact (an artifact keeps no file mode, and the binary is a lone executable),
       # so the download is the signed, notarized arm64 drivine, at the zip's top as drivine.org's install hint says:
       # --keepParent would put it under nativeCompile/, the build's folder.

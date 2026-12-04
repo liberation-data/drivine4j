@@ -49,7 +49,10 @@ dependencies {
     // The JDBC drivers, which the core leaves to the application: the versions the root build's tests run
     runtimeOnly 'org.postgresql:postgresql:42.7.8'
     runtimeOnly 'com.oracle.database.jdbc:ojdbc11:23.7.0.25.01'
-    runtimeOnly 'org.xerial:sqlite-jdbc:3.53.2.1'
+    // SQLite's driver is compiled against too: the CLI asks it where its native library is, to cache it (SqliteLibrary).
+    implementation 'org.xerial:sqlite-jdbc:3.53.2.1'
+    // The Neo4j driver, which the core brings at run time, at the core's version: Store.close closes it without waiting.
+    compileOnly "org.neo4j.driver:neo4j-java-driver:${rootProject.configurations.implementation.dependencies.find { it.group == 'org.neo4j.driver' && it.name == 'neo4j-java-driver' }.version}"
 
     testImplementation platform('org.junit:junit-bom:5.12.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
