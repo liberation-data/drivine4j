@@ -562,8 +562,10 @@ of the label. Graph Bench's hand-written 1-hop walk, at 100,000 people, went fro
 - Oracle reads an empty string as null, so a stamp of `''` is no stamp. A comparison with `""` in the
   query DSL is written to find a property stored empty all the same; SQL of yours that compares
   `JSON_VALUE(…)` with `''` finds nothing.
-- `matches` takes a regular expression in Oracle's POSIX dialect, matched against the whole value. A
-  leading `(?i)` ignores case; what Java adds, such as `(?:…)`, a look-around or `\b`, is not read. A
+- `matches` takes a regular expression in Java's dialect, matched against the whole value, as on the
+  graph engines: the shared compiler writes its escapes, classes and `(?:…)` as Oracle reads them alike, and
+  refuses by name what Oracle has nothing for, such as `\b`, a look-around, a Unicode property (`\p{L}`) or a
+  possessive quantifier, rather than read it as something else. A leading `(?i)` ignores case. A
   backreference names the group the expression numbers it by, `\1` to `\8`; `\9` is refused, as the
   group that anchors the expression would make it the tenth, which POSIX does not have.
 - A vector index (`indexes.ensure(VectorIndexSpec(...))`, or `@VectorIndex` through schema management)
@@ -850,8 +852,10 @@ relationships with it.
   a property, and a map, still order the texts in them by the database's collation (`ORDER BY n.tags`).
 - Index the id of each node type you save, `constraints.ensure(UniquenessConstraintSpec("Person", "id"))`,
   or with a range index: without one a save reads the label's nodes to find the one it writes.
-- `matches` takes a regular expression in Postgres's dialect, matched against the whole value. A
-  leading `(?i)` ignores case.
+- `matches` takes a regular expression in Java's dialect, matched against the whole value, as on the
+  graph engines: the shared compiler writes its escapes and classes as Postgres reads them alike, and refuses
+  by name what Postgres has nothing for, such as a Unicode property (`\p{L}`) or an intersection of classes,
+  rather than read it as something else. A leading `(?i)` ignores case.
 - A vector index is a partial HNSW index of pgvector over the embeddings of the label's nodes that
   are of its size; a node written with another size is left out, not refused. `loadNearest` goes
   through it and is approximate; with no index made, it measures every node of the label whose

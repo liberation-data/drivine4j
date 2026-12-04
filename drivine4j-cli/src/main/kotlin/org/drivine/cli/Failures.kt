@@ -41,12 +41,28 @@ internal object Failures {
     private fun oracleUnreachable(code: Int) = code in 12500..12599 || code == 17002
 
     fun unreachable(failure: Throwable): Boolean =
-        generateSequence(failure) { it.cause.takeIf { cause -> cause !== it } }.take(MAX_DEPTH).any { cause ->
-            (named(cause.javaClass) && !forbidden(cause)) || (cause is SQLException && sqlUnreachable(cause))
+        causes(failure).any { cause ->
+            (named(cause.javaClass) && !forbiddenMessage(cause)) || (cause is SQLException && sqlUnreachable(cause))
         }
 
+    /**
+     * Whether [failure] is the store refusing the signed-in user a statement: the Neo4j driver's `SecurityException`
+     * (Neo4j's `Forbidden`, and Memgraph's where it sends a `Security` code, which hasn't been seen) or Jedis's `NOPERM`, wherever it is in the causes. A schema command that
+     * Memgraph or FalkorDB refuses so isn't skipped, as one they can't run is: the run fails, as the contract's exit
+     * codes say for a permission refusal.
+     */
+    fun forbidden(failure: Throwable): Boolean =
+        causes(failure).any { cause -> forbidden(cause.javaClass.name, cause) }
+
+    private fun forbidden(type: String, cause: Throwable) =
+        (type == "org.neo4j.driver.exceptions.SecurityException" && cause.cause !is javax.net.ssl.SSLException) || forbiddenMessage(cause)
+
+    /** [failure] and its causes, as deep as Drivine's wrapping goes. */
+    fun causes(failure: Throwable): Sequence<Throwable> =
+        generateSequence(failure) { it.cause.takeIf { cause -> cause !== it } }.take(MAX_DEPTH)
+
     /** Jedis's `NOPERM`, a command the user, signed in, may not run: the statement's failure, as Neo4j's `Forbidden` is. */
-    private fun forbidden(cause: Throwable) = cause.message.orEmpty().startsWith("NOPERM")
+    private fun forbiddenMessage(cause: Throwable) = cause.message.orEmpty().startsWith("NOPERM")
 
     private fun named(type: Class<*>): Boolean =
         generateSequence(type) { it.superclass }.any { it.name in UNREACHABLE }

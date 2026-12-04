@@ -364,18 +364,21 @@ class GraphObjectManager internal constructor(
         // that a class, a property or a store the search refuses is refused alike.
         val statement = backend.nearestAmong(graphClass, property, ordered, topK, threshold, searchK, neighbours)
         if (set.isEmpty()) return emptyMap()
-        // The store gives each id as the text it holds, which can be other text of the id than the caller's
-        // (`2030-01-01T10:00:00` for `2030-01-01T10:00`), so each is given back as the caller's text of it.
+        // Each id is given back as the caller's text of it. A graph engine's row says which by its place among the ids bound
+        // (GraphStatement.places). A SQL store gives each id as the text it holds, which can be other text of the id than the
+        // caller's (`2030-01-01T10:00:00` for `2030-01-01T10:00`).
+        val placed = statement.places
         val idOf = backend.nearestAmongIds(graphClass)
-        val given = set.reversed().associateBy(idOf)
-        fun asGiven(id: Any?): String = id.toString().let { given[idOf(it)] ?: it }
+        val keyOf: (String) -> Any? = if (placed != null) placed::get else idOf
+        fun keyOf(row: Map<*, *>, id: String): Any? = if (placed != null) (row["pos"] as Number).toInt() else idOf(row[id].toString())
+        val given = set.reversed().associateBy(keyOf)
         val found = persistenceManager.query(statement.spec().transform(Map::class.java)).associate { row ->
             @Suppress("UNCHECKED_CAST")
-            val near = (row["near"] as List<Map<String, Any?>>).map { Scored(asGiven(it["id"]), (it["score"] as Number).toDouble()) }
-            idOf(row["seed"].toString()) to near
+            val near = (row["near"] as List<Map<String, Any?>>).map { Scored(given[keyOf(it, "id")] ?: it["id"].toString(), (it["score"] as Number).toDouble()) }
+            keyOf(row, "seed") to near
         }
         // In the caller's order, which the store does not keep.
-        return set.filter { idOf(it) in found }.associateWith { found.getValue(idOf(it)) }
+        return set.filter { keyOf(it) in found }.associateWith { found.getValue(keyOf(it)) }
     }
 
     /**

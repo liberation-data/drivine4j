@@ -4,6 +4,9 @@ import org.drivine.connection.DatabaseType
 import org.drivine.connection.FalkorDbConnectionProvider
 import org.drivine.connection.Neo4jConnectionProvider
 import org.drivine.cypher.spec.CypherSpec
+import org.drivine.cypher.sql.Temporal
+import org.drivine.cypher.sql.Temporals
+import org.drivine.cypher.store.ValueLayout
 import org.drivine.manager.NonTransactionalPersistenceManager
 import org.drivine.manager.PersistenceManager
 import org.drivine.mapper.SubtypeRegistry
@@ -81,13 +84,28 @@ abstract class CypherResultsContract {
 
     companion object {
         /**
-         * [value] as `results.yaml` writes it: a node, a relationship and a path as a map tagged `$t`, and a map with a `$t` key of
-         * its own as `{$map: …}`. A path's directions are not in the spec yet (liberation-data/drivine-cypher-spec#163).
+         * A temporal value as `results.yaml` writes it: its kind and its canonical text, as layout 2 holds it, from [text] as Java
+         * writes it, which drops a time's zero seconds (`12:00`) (drivine-cypher-spec#483).
+         */
+        private fun temporal(kind: Temporal, text: String) =
+            mapOf("\$t" to ValueLayout.word(kind), "v" to (Temporals.canonical(text, kind) ?: text))
+
+        /**
+         * [value] as `results.yaml` writes it: a node, a relationship, a path and a temporal value as a map tagged `$t`, and a
+         * map with a `$t` key of its own as `{$map: …}`. A path's directions are not in the spec yet (liberation-data/drivine-cypher-spec#163).
          */
         fun asWritten(value: Any?): Any? = when (value) {
             is GraphNode -> mapOf("\$t" to "node", "labels" to value.labels, "properties" to asWritten(value.properties))
             is GraphRelationship -> mapOf("\$t" to "relationship", "type" to value.type, "properties" to asWritten(value.properties))
             is GraphPath -> mapOf("\$t" to "path", "nodes" to value.nodes.map(::asWritten), "relationships" to value.relationships.map(::asWritten))
+            is java.time.LocalDate -> temporal(Temporal.DATE, value.toString())
+            is java.time.LocalTime -> temporal(Temporal.LOCAL_TIME, value.toString())
+            is java.time.OffsetTime -> temporal(Temporal.TIME, value.toString())
+            is java.time.LocalDateTime -> temporal(Temporal.LOCAL_DATE_TIME, value.toString())
+            is java.time.ZonedDateTime -> temporal(Temporal.DATE_TIME, value.toOffsetDateTime().toString())
+            is java.time.OffsetDateTime -> temporal(Temporal.DATE_TIME, value.toString())
+            // The driver writes a duration as its months, days and seconds (P14M3DT14706.7S); the spec as layout 2 holds it.
+            is org.neo4j.driver.types.IsoDuration -> temporal(Temporal.DURATION, value.toString())
             is Map<*, *> -> value.mapValues { asWritten(it.value) }.let { if ("\$t" in value) mapOf("\$map" to it) else it }
             is List<*> -> value.map(::asWritten)
             else -> value

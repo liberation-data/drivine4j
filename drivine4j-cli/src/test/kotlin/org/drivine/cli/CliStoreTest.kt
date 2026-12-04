@@ -53,6 +53,10 @@ abstract class CliStoreTest {
         assertEquals(3, run("RETURN 1", env = credentials() + (Invocation.ENV_PASSWORD to "not-the-password")).exit)
     }
 
+    @Test
+    fun `an apoc export in cypher-shell format replays, and gives the graph back`() =
+        ApocReplay(address, credentials(), schema = store !in setOf("memgraph", "falkordb")).check()
+
     @TestFactory
     fun `the contract's cases`(): List<DynamicTest> = CliCases(store, address, user, password).tests()
 

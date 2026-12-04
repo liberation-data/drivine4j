@@ -80,10 +80,10 @@ class JdbcResultMapper(subtypeRegistry: SubtypeRegistry? = null) : GraphResultMa
         /**
          * The JSON [text] as [readJson] reads it, of a statement given NaN or an infinity ([nonFinite]), with each value that stands
          * for one the double it is: see [nonFiniteRead], which reads [NAN_TAG] as NaN where [tagged], in SQLite's rows. Else as
-         * [readJson] reads it.
+         * [readJson] reads it. With [raw], as the store holds it, each tag kept, not [layout]'s read: for [JdbcTypedValues].
          */
-        private fun readJson(text: String, nonFinite: Boolean, tagged: Boolean = false): Any? =
-            layout(if (nonFinite) nonFiniteRead(exactJson.readValue(text, Any::class.java), tagged) else readJson(text))
+        private fun readJson(text: String, nonFinite: Boolean, tagged: Boolean = false, raw: Boolean = false): Any? =
+            (if (nonFinite) nonFiniteRead(exactJson.readValue(text, Any::class.java), tagged) else readJson(text)).let { if (raw) it else layout(it) }
 
         /**
          * [value], read from a SQL store's JSON, as the store layout 2 holds it read back as the caller's
@@ -135,7 +135,7 @@ class JdbcResultMapper(subtypeRegistry: SubtypeRegistry? = null) : GraphResultMa
          * compiled Cypher statement given NaN or an infinity with [nonFinite], and any that holds NaN as SQLite writes it, are
          * read for NaN and the infinities (see [nonFiniteRead]).
          */
-        fun sqliteRows(results: ResultSet, json: Boolean, nonFinite: Boolean = false): List<JdbcRow> {
+        fun sqliteRows(results: ResultSet, json: Boolean, nonFinite: Boolean = false, raw: Boolean = false): List<JdbcRow> {
             val meta = results.metaData
             val columns = 1..meta.columnCount
             val keys = columns.map { meta.getColumnLabel(it) }
@@ -145,7 +145,7 @@ class JdbcResultMapper(subtypeRegistry: SubtypeRegistry? = null) : GraphResultMa
                     when (val value = results.getObject(column)) {
                         is Int, is Short, is Byte -> (value as Number).toLong()
                         is Float -> value.toDouble()
-                        is String -> if (json) readJson(value, nonFinite || SQLITE_NAN_TEXT in value, tagged = true) else value
+                        is String -> if (json) readJson(value, nonFinite || SQLITE_NAN_TEXT in value, tagged = true, raw = raw) else value
                         else -> value
                     }
                 })
@@ -157,7 +157,7 @@ class JdbcResultMapper(subtypeRegistry: SubtypeRegistry? = null) : GraphResultMa
          * Reads every row of [results] out of the driver, so the statement can be closed: the rows of a compiled Cypher
          * statement given NaN or an infinity with [nonFinite], whose JSON may hold values that stand for them (see [nonFiniteRead]).
          */
-        fun rows(results: ResultSet, nonFinite: Boolean = false): List<JdbcRow> {
+        fun rows(results: ResultSet, nonFinite: Boolean = false, raw: Boolean = false): List<JdbcRow> {
             val meta = results.metaData
             val columns = 1..meta.columnCount
             val keys = columns.map { meta.getColumnLabel(it) }
@@ -176,7 +176,7 @@ class JdbcResultMapper(subtypeRegistry: SubtypeRegistry? = null) : GraphResultMa
             }
             val rows = mutableListOf<JdbcRow>()
             while (results.next()) {
-                rows += JdbcRow(keys, columns.map { column -> value(results, column, types[column - 1], nonFinite) })
+                rows += JdbcRow(keys, columns.map { column -> value(results, column, types[column - 1], nonFinite, raw) })
             }
             return rows
         }
@@ -186,8 +186,8 @@ class JdbcResultMapper(subtypeRegistry: SubtypeRegistry? = null) : GraphResultMa
          * drivers give such a value, and never as a locator or a driver's own class that would not
          * outlive the statement.
          */
-        private fun value(results: ResultSet, column: Int, type: Int, nonFinite: Boolean): Any? = when (type) {
-            ORACLE_JSON -> json(results, column, nonFinite)
+        private fun value(results: ResultSet, column: Int, type: Int, nonFinite: Boolean, raw: Boolean): Any? = when (type) {
+            ORACLE_JSON -> json(results, column, nonFinite, raw)
             Types.CLOB, Types.NCLOB, Types.LONGVARCHAR, Types.LONGNVARCHAR -> results.getString(column)
             Types.NUMERIC, Types.DECIMAL -> results.getBigDecimal(column)?.let(::number)
             Types.FLOAT, Types.DOUBLE, Types.REAL, ORACLE_BINARY_FLOAT, ORACLE_BINARY_DOUBLE ->
@@ -212,11 +212,11 @@ class JdbcResultMapper(subtypeRegistry: SubtypeRegistry? = null) : GraphResultMa
          * The JSON of [column], read as [readJson] reads it. Oracle's driver writes no text of a JSON value that holds a
          * `BINARY_DOUBLE` NaN or infinity, and fails: such a value is read through the driver's own JSON value, by [oracleJson].
          */
-        private fun json(results: ResultSet, column: Int, nonFinite: Boolean): Any? = try {
-            results.getString(column)?.let { readJson(it, nonFinite) }
+        private fun json(results: ResultSet, column: Int, nonFinite: Boolean, raw: Boolean): Any? = try {
+            results.getString(column)?.let { readJson(it, nonFinite, raw = raw) }
         } catch (e: NumberFormatException) {
             val type = Class.forName(ORACLE_JSON_VALUE, true, results.javaClass.classLoader)
-            layout(oracleJson(results.getObject(column, type)))
+            oracleJson(results.getObject(column, type)).let { if (raw) it else layout(it) }
         }
 
         /**

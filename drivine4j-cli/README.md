@@ -4,8 +4,8 @@ The `drivine` command line: Cypher statements, from the argument, a file or stdi
 Neo4j, Memgraph, FalkorDB, Postgres, Oracle or SQLite, printed as `table`, `plain`, `json` or `csv`. On Postgres, Oracle and SQLite,
 Drivine compiles the Cypher to SQL, as it does in an application. Its contract is drivine-cypher-spec's
 [`cli/README.md`](https://github.com/liberation-data/drivine-cypher-spec/tree/main/cli) (liberation-data/drivine-cypher-spec#99).
-This build has part of it, for liberation-data/drivine4j#706 and #709: the REPL, `:use`,
-and `table`'s `--sample-rows` and `--wrap` come later.
+This build has part of it, for liberation-data/drivine4j#706 and #709: `--idle-timeout`, `--transaction-timeout`, `--log`
+and `--driver-version` come later.
 
 ## Build
 
@@ -90,7 +90,7 @@ drivine -a sqlite:graph.db --continue < statements.cypher
 ```
 
 The statements are the argument's, `-c`'s, a `-f` file's, or, with none of those, stdin's. Stdin is read only where it
-isn't a terminal or `--non-interactive` is given: on a terminal, that's the REPL, which comes later. Each is split into
+isn't a terminal or `--non-interactive` is given: on a terminal, that's the REPL (below). Each is split into
 statements on `;`, but not on one inside a string, a backticked name or a comment, as the contract's "Files" says, and
 each statement runs in a transaction of its own as it's read, its result printed as it comes. So a file larger than
 memory, as an export may be, runs as it's read. The first statement that fails stops the run, with the results before
@@ -109,9 +109,25 @@ ends the run with 1 before any statement runs. `:params` prints them, a text in 
 `:source FILE` runs a file's statements and commands in place, as though its text stood there, so a `:begin` or a
 `:commit` in it opens or ends the run's transaction; a file that is being read already, as one that sources itself,
 fails. One byte-order mark at the very start of a `-f` file, stdin or a `:source` file isn't part of its text. `:help`
-lists the commands. `:use` comes later. A command the contract doesn't have, as `:nope`, fails as a
+lists the commands. `:use NAME` moves the run to another database, or Oracle's service, on the same store, once a
+statement that reads nothing has run there, so one that isn't there fails as a statement does and the run stays where it
+was; `:use` alone moves to the store's default. It fails as a command does inside a transaction, with cypher-shell's
+line, on FalkorDB and SQLite, which name no database, and, alone, on Oracle, which has no default service. A command the contract doesn't have, as `:nope`, fails as a
 statement does too, with cypher-shell's line, `Could not find command :nope, use :help to see available commands`. A command is a line that starts with `:`, so a `:` after a
 statement's `;` on the same line is no command.
+
+**Schema commands and `apoc.export.cypher` files.** An `apoc.export.cypher` file in cypher-shell format replays with
+`-f` on every store, the schema commands in its `:begin` among them (`ApocReplay.kt` replays a real one). Postgres,
+Oracle, SQLite and Memgraph can't run a schema command, as `CREATE INDEX`, `CREATE CONSTRAINT`, `DROP CONSTRAINT` or
+`CALL db.awaitIndexes(…)`, inside a transaction. There one inside `:begin`, before any statement of the transaction that
+isn't a schema command (a `:param` and an `EXPLAIN` statement are statements of it), runs and commits on its own, so
+`:rollback` doesn't undo it, and the run's first warns on stderr, `Postgres can't run a schema command in a transaction;
+it runs and commits on its own`, with the store's name; one after another statement of the transaction fails as a
+statement does. Memgraph and FalkorDB take few of Neo4j's schema commands, and the CLI doesn't translate them (#928): one
+in Neo4j's form that the store refuses is skipped, with a warning on stderr that gives the store's message, and the exit
+code isn't changed by it, so an export's data replays without them. A refusal of the user's permission, as Neo4j's
+`Forbidden` or FalkorDB's `NOPERM`, isn't skipped: it fails as a statement does (`Failures.forbidden`). Memgraph doesn't take an export's `DROP CONSTRAINT`
+by name, so APOC's `UNIQUE IMPORT` constraint is still there after a replay.
 
 **`--explain`** prints for each statement what the store would run, and runs none. On Postgres, Oracle and SQLite
 that's the SQL it compiles to (`PersistenceManager.explain`); `--explain=plan` adds the database's plan of it
@@ -126,17 +142,38 @@ typed reads, so its SQL differs a little. A `:source` file's statements are expl
 run, as the store evaluates their expressions, and `:begin`, `:commit` and `:rollback` open and close nothing.
 
 **cypher-shell's flags that `drivine` takes:** `-a`/`--address`, `-u`/`--username`, `-d`/`--database`, `-f`/`--file`, `--format` (`auto`,
-`table`, `plain`, `json` and `csv`), `-P`/`--param`, `--non-interactive`, `-v`/`--version` and `-h`/`--help`. `-c`, `--continue` (cypher-shell's
+`table`, `plain`, `json` and `csv`), `--sample-rows`, `--wrap`, `-P`/`--param`, `--non-interactive`, `--history`, `-v`/`--version` and `-h`/`--help`. `-c`, `--continue` (cypher-shell's
 `--fail-at-end`), `-g`/`--graph`, `--profile`, `--type` and `--explain` are drivine's own. cypher-shell's `-p`/`--password`
 is refused: the password is `DRIVINE_PASSWORD`'s, a profile's or the prompt's.
-The rest of the contract's flags, `table`'s `--sample-rows` and `--wrap` among them, come later, and are refused, said
-so, as are cypher-shell's that the contract doesn't take, as unknown flags.
+The rest of the contract's flags come later, and are refused, said so, as are cypher-shell's that the contract doesn't
+take, as unknown flags.
+
+**The REPL.** On a terminal, with no statement, `-f` or `--non-interactive`, `drivine` reads statements as they're typed,
+with JLine for its line editing, as the contract's "The REPL" says. It prints the banner, `Connected to SQLite at
+sqlite::memory:.` and two lines more, to stderr, and prompts `drivine@NAME> `, NAME being the profile or the store's type,
+`drivine@NAME# ` inside a transaction (never on FalkorDB), and `  > ` on a statement's lines after its first. A statement
+runs once its `;` ends it; a failure prints its message and the REPL goes on, as `--continue` does. With stdout piped or
+a file, it's still the REPL, as stdin is the terminal: its prompts go to stderr and, with no `--format`, its results print `plain`. Up and down step
+through the history, which is `~/.drivine/history` (mode 0600) unless `--history` gives a file (a relative one in the
+working directory), `in-memory` or `disable`, and keeps each statement and command whole, as `MILLIS:TEXT`, as
+cypher-shell does. A file that can't be made, or read as UTF-8 lines of `MILLIS:TEXT`, keeps the history for the session
+alone, and says so, its text left as it was. Ctrl-C drops the
+statement being typed, and while a statement runs ends the CLI with 130, `sqlite::memory:`'s file deleted; `:exit`,
+`:quit` or Ctrl-D leaves with `Bye!` and exit code 0, whatever failed, but 3 where the store can't be reached. The terminal is JLine's exec provider, which runs `stty`, so the native image needs no JNI for it; cli-native.yml
+drives the binary's REPL on a pseudo-terminal (`scripts/repl-smoke.py`). Tests drive it on a terminal of their own
+(`ReplTest`), as `cli.yaml`'s runner gives no terminal.
 
 **Formats.** `table` prints each result as cypher-shell's `verbose` does: the table, its count of rows, the timing line,
 and the store's counts of what the statement wrote, as `Created 1 node, added 1 label`, on Neo4j and Memgraph; FalkorDB
 and the SQL stores give no counts, so none print there. `csv` is RFC 4180, with one empty line between results. `auto`,
 the default, is `table` where stdout is a terminal and `plain` where it isn't; Java can't ask that of stdout alone, so a
 run whose stdin isn't a terminal, as `cat x.cypher | drivine` at a terminal, prints `plain` too.
+
+**`table`'s columns** are sized from the first `--sample-rows` rows, 1000 by default, counting code points, as
+cypher-shell sizes them: where more rows come than were sampled, a column of numbers is at least 19 wide. A value wider
+than its column, or one with a line break, is cut into pieces as wide as the column, each after the first on a line of
+its own whose cell starts `\`, with `--wrap true`, the default, or is cut to its first line and ends in `…` with
+`--wrap false`.
 
 The address is `-a`'s, else `DRIVINE_ADDRESS`'s, else the profile's; the type of a `bolt://` one `--type`'s, else
 the profile's; the user `-u`'s, else the address's, else

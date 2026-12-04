@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DynamicNode
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
+import kotlin.io.path.createTempDirectory
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -11,6 +12,16 @@ import kotlin.test.assertTrue
 class CliSqliteTest {
 
     private val memory = listOf("-a", "sqlite::memory:")
+
+    @Test
+    fun `an apoc export in cypher-shell format replays, and gives the graph back`() {
+        val dir = createTempDirectory("drivine-apoc-").toFile()
+        try {
+            ApocReplay("sqlite:${dir.resolve("apoc.db").absolutePath}", emptyMap()).check()
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 
     @Test
     fun `a statement's rows print as one json line, and the run exits with 0`() {
@@ -111,10 +122,9 @@ class CliSqliteTest {
             dir.deleteRecursively()
         }
         assertEquals(CliRun(0, "n\n1\nm\n2\n", ""), runCli(memory + listOf("--format", "plain"), stdin = "RETURN 1 AS n;\nRETURN 2 AS m"))
-        // A command this build doesn't run yet fails as a statement does.
-        val later = runCli(memory + listOf("--format", "json"), stdin = ":use other\nRETURN 1 AS n;")
-        assertEquals(1, later.exit)
-        assertTrue(":use comes later" in later.stderr, later.stderr)
+        // :use on SQLite, which names no database, fails as a command does, and the run stops there.
+        val use = runCli(memory + listOf("--format", "json"), stdin = ":use other\nRETURN 1 AS n;")
+        assertEquals(CliRun(1, "", "drivine: sqlite names no database, so there's none to :use: --graph names the graph\n"), use)
     }
 
     @Test
@@ -138,10 +148,9 @@ class CliSqliteTest {
     }
 
     @Test
-    fun `an unknown command fails as cypher-shell says, and one of the contract's that comes later says so`() {
+    fun `an unknown command fails as cypher-shell says`() {
         val nope = runCli(memory + listOf("--format", "plain"), stdin = ":nope\nRETURN 1 AS a;\n")
         assertEquals(CliRun(1, "", "Could not find command :nope, use :help to see available commands\n"), nope)
-        assertTrue(":use comes later" in runCli(memory, stdin = ":use x\n").stderr)
     }
 
     @Test
@@ -576,6 +585,81 @@ class CliSqliteTest {
         } finally {
             process.destroyForcibly()
         }
+    }
+
+    /** The lines of [stderr] that are the warning of a schema command run on its own inside `:begin`. */
+    private fun schemaAloneWarnings(stderr: String) = stderr.lines().filter { it == "SQLite ${Session.SCHEMA_ALONE}" }
+
+    @Test
+    fun `schema commands run on their own in two transactions warn once in the run, the first each begin opens is first again`() {
+        val run = runCli(
+            memory + listOf("--format", "plain"),
+            stdin = ":begin\nCREATE CONSTRAINT cli_a FOR (n:S) REQUIRE n.a IS UNIQUE;\nCREATE (:S {a: 1});\n:commit\n" +
+                ":begin\nCREATE CONSTRAINT cli_b FOR (n:S) REQUIRE n.b IS UNIQUE;\n:commit\n" +
+                "CREATE (:S {b: 2});\nCREATE (:S {b: 2});\n",
+        )
+        // The second constraint ran, though the first transaction ran a statement after its own: so the last CREATE fails on it.
+        assertEquals(1, run.exit, run.stderr)
+        assertEquals(1, schemaAloneWarnings(run.stderr).size, run.stderr)
+        assertTrue("after another statement" !in run.stderr, run.stderr)
+    }
+
+    @Test
+    fun `under --continue, a transaction a failure rolled back leaves the next begin's schema command first`() {
+        val run = runCli(
+            memory + listOf("--format", "plain", "--continue"),
+            stdin = ":begin\nCREATE (:S {a: 1});\nRETURN 1/0;\n:begin\nCREATE CONSTRAINT cli_a FOR (n:S) REQUIRE n.a IS UNIQUE;\n:commit\n" +
+                "CREATE (:S {a: 1});\nCREATE (:S {a: 1});\n",
+        )
+        assertEquals(1, run.exit, run.stderr)
+        assertEquals(1, schemaAloneWarnings(run.stderr).size, run.stderr)
+        assertTrue("after another statement" !in run.stderr, run.stderr)
+        // The 1/0 and the CREATE that the constraint refuses.
+        assertEquals(2, run.stderr.lines().count { it.isNotBlank() && it != "SQLite ${Session.SCHEMA_ALONE}" }, run.stderr)
+    }
+
+    @Test
+    fun `a param the store evaluates is a statement of the transaction, and one of no form, which reaches no store, isn't`() {
+        val after = runCli(memory + listOf("--format", "plain"), stdin = ":begin\n:param k => 1\nCREATE CONSTRAINT cli_a FOR (n:S) REQUIRE n.a IS UNIQUE;\n:commit\n")
+        assertEquals(1, after.exit, after.stderr)
+        assertTrue("SQLite can't run a schema command after another statement of a transaction" in after.stderr, after.stderr)
+
+        val unparsed = runCli(
+            memory + listOf("--format", "plain", "--continue"),
+            stdin = ":begin\n:param nonsense\nCREATE CONSTRAINT cli_a FOR (n:S) REQUIRE n.a IS UNIQUE;\n:commit\n",
+        )
+        assertEquals(1, unparsed.exit, unparsed.stderr)
+        assertEquals(1, schemaAloneWarnings(unparsed.stderr).size, unparsed.stderr)
+        assertTrue("after another statement" !in unparsed.stderr, unparsed.stderr)
+    }
+
+    @Test
+    fun `CALL db awaitIndexes is a schema command, so one after it inside begin still runs on its own`() {
+        val run = runCli(
+            memory + listOf("--format", "plain"),
+            stdin = ":begin\nCALL db.awaitIndexes(300);\nCREATE CONSTRAINT cli_a FOR (n:S) REQUIRE n.a IS UNIQUE;\n:commit\n" +
+                "CREATE (:S {a: 1});\nCREATE (:S {a: 1});\n",
+        )
+        assertTrue("after another statement" !in run.stderr, run.stderr)
+        assertEquals(1, schemaAloneWarnings(run.stderr).size, run.stderr)
+        // The constraint ran: so the last CREATE fails on it.
+        assertEquals(1, run.exit, run.stderr)
+    }
+
+    @Test
+    fun `an EXPLAIN statement is a statement of the transaction, so a schema command after it fails`() {
+        val run = runCli(memory + listOf("--format", "plain"), stdin = ":begin\nEXPLAIN MATCH (n) RETURN n;\nCREATE CONSTRAINT cli_a FOR (n:S) REQUIRE n.a IS UNIQUE;\n:commit\n")
+        assertEquals(1, run.exit, run.stderr)
+        assertTrue("SQLite can't run a schema command after another statement of a transaction" in run.stderr, run.stderr)
+    }
+
+    @Test
+    fun `under --explain, a schema command inside begin isn't run on its own, and makes nothing`(@org.junit.jupiter.api.io.TempDir tmp: java.nio.file.Path) {
+        val address = listOf("-a", "sqlite:${tmp.resolve("explain.db")}")
+        val explained = runCli(address + listOf("--format", "plain", "--explain"), stdin = ":begin\nCREATE CONSTRAINT cli_a FOR (n:S) REQUIRE n.a IS UNIQUE;\n:commit\n")
+        assertEquals(emptyList(), schemaAloneWarnings(explained.stderr), explained.stderr)
+        val twice = runCli(address + listOf("--format", "plain"), stdin = "CREATE (:S {a: 1});\nCREATE (:S {a: 1});\n")
+        assertEquals(0, twice.exit, "no constraint was made: ${twice.stderr}")
     }
 
     @TestFactory

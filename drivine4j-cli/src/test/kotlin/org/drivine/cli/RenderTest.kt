@@ -153,7 +153,62 @@ class RenderTest {
         assertEquals("{\"1\":2}", json(sortedMapOf(1L to 2L)))
     }
 
-    private fun table(result: Result) = StringBuilder().also { TableRenderer.render(result, it) }.toString()
+    private fun table(result: Result, table: Table = Table()) = StringBuilder().also { TableRenderer(table).render(result, it) }.toString()
+
+    /** [result]'s table without its count of rows and timing line. */
+    private fun grid(result: Result, table: Table) = table(result, table).substringBefore("\n\n") + "\n"
+
+    @Test
+    fun `table counts a character outside the BMP as one wide, and never cuts it in two`() {
+        val wrapped = grid(Result(listOf("s"), listOf(listOf("ab"), listOf("😀😀😀😀"))), Table(sampleRows = 1))
+        assertEquals("+------+\n| s    |\n+------+\n| \"ab\" |\n| \"😀😀😀 |\n\\ 😀\"   |\n+------+\n", wrapped)
+        val cut = grid(Result(listOf("s"), listOf(listOf("ab"), listOf("😀😀😀😀"))), Table(sampleRows = 1, wrap = false))
+        assertEquals("+------+\n| s    |\n+------+\n| \"ab\" |\n| \"😀😀… |\n+------+\n", cut)
+    }
+
+    @Test
+    fun `table widens a column of numbers only where rows came after the sample, and not one with a null or a text in it`() {
+        val numbers = Result(listOf("i", "f", "z"), listOf(listOf(1L, 1.5, null), listOf(2L, 2.5, 1L)))
+        assertEquals(
+            "+--------------------------------------------------+\n| i                   | f                   | z    |\n+--------------------------------------------------+\n",
+            grid(numbers, Table(sampleRows = 1)).lines().take(3).joinToString("\n", postfix = "\n"),
+        )
+        assertEquals("+----------------+\n| i | f   | z    |\n", grid(numbers, Table(sampleRows = 2)).lines().take(2).joinToString("\n", postfix = "\n"))
+    }
+
+    @Test
+    fun `table cuts a width-1 column's value to just the ellipsis, and wraps it a code point a line`() {
+        // `"\n"` prints as `"`, a line break, `"`: one wide.
+        val newline = Result(listOf("s"), listOf(listOf("\n")))
+        assertEquals("+---+\n| s |\n+---+\n| … |\n+---+\n", grid(newline, Table(wrap = false)))
+        assertEquals("+---+\n| s |\n+---+\n| \" |\n\\ \" |\n+---+\n", grid(newline, Table()))
+    }
+
+    @Test
+    fun `table gives a column no narrower than one, where its name and sampled values print as nothing`() {
+        val nothing = object { override fun toString() = "" }
+        val result = Result(listOf(""), listOf(listOf(nothing), listOf("ab")))
+        assertEquals("+---+\n|   |\n+---+\n|   |\n| \" |\n\\ a |\n\\ b |\n\\ \" |\n+---+\n", grid(result, Table(sampleRows = 1)))
+        assertEquals("+---+\n|   |\n+---+\n|   |\n| … |\n+---+\n", grid(result, Table(sampleRows = 1, wrap = false)))
+    }
+
+    @Test
+    fun `table sizes a column by its name where that is wider, an empty text as its quotes, and every row where the sample is larger`() {
+        val result = Result(listOf("name"), listOf(listOf(""), listOf("abcdefgh")))
+        val whole = "+------------+\n| name       |\n+------------+\n| \"\"         |\n| \"abcdefgh\" |\n+------------+\n"
+        assertEquals(whole, grid(result, Table(sampleRows = Int.MAX_VALUE)))
+        assertEquals(whole, grid(result, Table(sampleRows = 2)))
+        assertEquals("+------+\n| name |\n+------+\n| \"\"   |\n| \"ab… |\n+------+\n", grid(result, Table(sampleRows = 1, wrap = false)))
+    }
+
+    @Test
+    fun `auto on a terminal and table both size and wrap as the table options say`() {
+        val result = Result(listOf("s"), listOf(listOf("ab"), listOf("abcd")))
+        val cut = "+------+\n| s    |\n+------+\n| \"ab\" |\n| \"ab… |\n+------+\n"
+        for (renderer in listOf(Renderer.of(Format.AUTO, terminal = true, Table(1, false)), Renderer.of(Format.TABLE, table = Table(1, false)))) {
+            assertEquals(cut, StringBuilder().also { renderer.render(result, it) }.toString().substringBefore("\n\n") + "\n")
+        }
+    }
 
     @Test
     fun `table prints a border as wide as its header, each column as wide as its widest value, and the count of rows`() {
@@ -199,5 +254,55 @@ class RenderTest {
         assertEquals("t,d,l,z,q,r\n\"a\nb\",2024-01-02,\"[1,\"\"x\"\"]\",,it's,\"a\rb\"\n\nn\n2.0\n", out.toString())
         // A run's own: another run starts with no separator.
         assertEquals("n\n1\n", StringBuilder().also { CsvRenderer().render(Result(listOf("n"), listOf(listOf(1L))), it) }.toString())
+    }
+
+    @Test
+    fun `a duration prints as cypher-shell 2026_10_1 was recorded printing it, from the driver's months, days, seconds and nanoseconds`() {
+        // (months, days, seconds, nanoseconds) as the Neo4j driver normalises each, its seconds floored and its nanoseconds from 0 up.
+        val recorded = listOf(
+            listOf(14L, 3L, 14706L, 700_000_000L) to "P1Y2M3DT4H5M6.7S",
+            listOf(0L, 0L, 0L, 0L) to "PT0S",
+            listOf(14L, 0L, 0L, 0L) to "P1Y2M",
+            listOf(0L, 0L, 129600L, 0L) to "PT36H",
+            listOf(0L, 0L, -2L, 500_000_000L) to "PT-1.5S",
+            listOf(0L, 1L, -1L, 0L) to "P1DT-1S",
+            listOf(0L, 0L, 0L, 1L) to "PT0.000000001S",
+            listOf(0L, 14L, 0L, 0L) to "P14D",
+            listOf(-12L, 0L, 0L, 0L) to "P-1Y",
+            listOf(0L, 1L, 43200L, 0L) to "P1DT12H",
+        )
+        for ((parts, text) in recorded) assertEquals(text, Durations.text(parts[0], parts[1], parts[2], parts[3].toInt()), "$parts")
+        // A fraction of a second below zero keeps its sign where no whole second is left; minutes and hours keep theirs.
+        assertEquals("PT-0.5S", Durations.text(0, 0, -1, 500_000_000))
+        assertEquals("PT-1H-1M-1.25S", Durations.text(0, 0, -3662, 750_000_000))
+        assertEquals("P-1Y-1M", Durations.text(-13, 0, 0, 0))
+        // Read through TemporalAmount, as the CLI is given the driver's IsoDuration: java.time's Duration has the same units.
+        assertEquals("PT36H", Durations.text(java.time.Duration.ofHours(36)))
+        assertEquals("P1Y2M3D", Durations.text(java.time.Period.of(1, 2, 3)))
+        // Each part keeps its own sign; minutes below zero with a fraction; the widest seconds.
+        assertEquals("P-1MT1S", Durations.text(-1, 0, 1, 0))
+        assertEquals("PT-1M-0.5S", Durations.text(0, 0, -61, 500_000_000))
+        assertEquals("PT-2562047788015215H-30M-8S", Durations.text(0, 0, Long.MIN_VALUE, 0))
+        assertEquals("PT-2562047788015215H-30M-7.999999999S", Durations.text(0, 0, Long.MIN_VALUE, 1))
+        // An amount in units a driver's duration doesn't have prints as its own toString, not as PT0S.
+        val hours = object : java.time.temporal.TemporalAmount {
+            override fun get(unit: java.time.temporal.TemporalUnit) = if (unit == java.time.temporal.ChronoUnit.HOURS) 2L else throw java.time.temporal.UnsupportedTemporalTypeException("$unit")
+            override fun getUnits() = listOf<java.time.temporal.TemporalUnit>(java.time.temporal.ChronoUnit.HOURS)
+            override fun addTo(temporal: java.time.temporal.Temporal) = temporal.plus(2, java.time.temporal.ChronoUnit.HOURS)
+            override fun subtractFrom(temporal: java.time.temporal.Temporal) = temporal.minus(2, java.time.temporal.ChronoUnit.HOURS)
+            override fun toString() = "PT2H"
+        }
+        assertEquals("PT2H", Durations.text(hours))
+    }
+
+    @Test
+    fun `plain, table, json and csv each print a duration as Neo4j writes one`() {
+        val duration = java.time.Period.ofMonths(14)
+        assertEquals("P1Y2M", plain(duration))
+        assertEquals("[P1Y2M]", plain(listOf(duration)))
+        assertEquals("\"P1Y2M\"", json(duration))
+        assertEquals("{\"d\":\"P1Y2M\"}", json(mapOf("d" to duration)))
+        assertEquals("d,l\nP1Y2M,\"[\"\"P1Y2M\"\"]\"\n", StringBuilder().also { CsvRenderer().render(Result(listOf("d", "l"), listOf(listOf(duration, listOf(duration)))), it) }.toString())
+        assertEquals(true, "| P1Y2M |" in table(Result(listOf("d"), listOf(listOf(duration)))))
     }
 }

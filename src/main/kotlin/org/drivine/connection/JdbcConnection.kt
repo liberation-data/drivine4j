@@ -277,11 +277,13 @@ class JdbcConnection(
                     statement.resultSet.use { results ->
                         // Named before the rows are read, so a result with no rows has them too.
                         columns = (1..results.metaData.columnCount).map { results.metaData.getColumnLabel(it) }
+                        // A statement compiled typed is read raw, its values' tags kept, for JdbcTypedValues to read typed.
+                        val raw = typed && cypher != null
                         if (type == DatabaseType.SQLITE) {
                             val json = positional.statement.trimStart().startsWith(SqliteSql.JSON_ROWS)
-                            JdbcResultMapper.sqliteRows(results, json, cypher?.nonFinite == true)
+                            JdbcResultMapper.sqliteRows(results, json, cypher?.nonFinite == true, raw)
                         } else {
-                            JdbcResultMapper.rows(results, cypher?.nonFinite == true)
+                            JdbcResultMapper.rows(results, cypher?.nonFinite == true, raw)
                         }
                     }
                 } else {

@@ -8,6 +8,7 @@ import org.drivine.connection.DatabaseType
 import org.drivine.connection.JdbcConnectionProvider
 import org.drivine.cypher.sql.ColumnKind
 import org.drivine.cypher.sql.ResultColumn
+import org.drivine.cypher.sql.Temporal
 import org.drivine.manager.PersistenceManagerFactory
 import org.drivine.manager.PersistenceManagerType
 import org.drivine.mapper.JdbcTypedValues
@@ -88,6 +89,76 @@ class QueryResultTest {
         assertEquals(QueryResult(emptyList(), emptyList()), JdbcTypedValues.result(emptyList(), listOf(1L)))
         assertThrows<IllegalStateException> { JdbcTypedValues.result(listOf(ResultColumn("n", ColumnKind.NODE)), listOf(mapOf("\$t" to "map"))) }
         assertThrows<IllegalStateException> { JdbcTypedValues.result(listOf(ResultColumn("n", ColumnKind.NODE)), listOf("a node")) }
+    }
+
+    @Test
+    fun `a temporal tag is read as the value the Neo4j driver gives, a Z offset and a time's too`() {
+        assertEquals(java.time.LocalDate.parse("2024-02-29"), JdbcTypedValues.temporal(Temporal.DATE, "2024-02-29"))
+        assertEquals(java.time.LocalDate.of(10000, 1, 1), JdbcTypedValues.temporal(Temporal.DATE, "+10000-01-01"))
+        assertEquals(java.time.LocalDate.of(1, 1, 1).minusYears(2), JdbcTypedValues.temporal(Temporal.DATE, "-0001-01-01"))
+        assertEquals(java.time.LocalTime.of(1, 2, 3), JdbcTypedValues.temporal(Temporal.LOCAL_TIME, "01:02:03"))
+        assertEquals(java.time.OffsetTime.of(12, 0, 0, 0, java.time.ZoneOffset.UTC), JdbcTypedValues.temporal(Temporal.TIME, "12:00Z"))
+        assertEquals(java.time.OffsetTime.of(12, 34, 56, 0, java.time.ZoneOffset.ofHours(1)), JdbcTypedValues.temporal(Temporal.TIME, "12:34:56+01:00"))
+        assertEquals(java.time.LocalDateTime.of(2024, 2, 29, 12, 34, 56, 123456789), JdbcTypedValues.temporal(Temporal.LOCAL_DATE_TIME, "2024-02-29T12:34:56.123456789"))
+        // As the driver gives a datetime of an offset: a ZonedDateTime whose zone is the offset, Z as UTC's.
+        assertEquals(java.time.ZonedDateTime.of(2024, 2, 29, 12, 0, 0, 0, java.time.ZoneOffset.UTC), JdbcTypedValues.temporal(Temporal.DATE_TIME, "2024-02-29T12:00Z"))
+        assertEquals(java.time.ZonedDateTime.of(2024, 2, 29, 12, 34, 56, 789_000_000, java.time.ZoneOffset.ofHoursMinutes(5, 30)), JdbcTypedValues.temporal(Temporal.DATE_TIME, "2024-02-29T12:34:56.789+05:30"))
+        assertEquals(java.time.ZonedDateTime.of(2024, 1, 1, 0, 0, 0, 0, java.time.ZoneId.of("Europe/Stockholm")), JdbcTypedValues.temporal(Temporal.DATE_TIME, "2024-01-01T00:00+01:00[Europe/Stockholm]"))
+    }
+
+    @Test
+    fun `a duration's text is read as the driver's IsoDuration of the same parts, negative and fractional too`() {
+        // The driver's IsoDuration, as Neo4j gives one: its nanoseconds 0 to 999999999, the seconds below a negative fraction.
+        fun iso(months: Long, days: Long, seconds: Long, nanos: Int) = org.neo4j.driver.Values.isoDuration(months, days, seconds, nanos).asIsoDuration()
+        assertEquals(iso(14, 3, 14706, 700_000_000), JdbcTypedValues.temporal(Temporal.DURATION, "P1Y2M3DT4H5M6.7S"))
+        assertEquals(iso(0, 0, 0, 0), JdbcTypedValues.temporal(Temporal.DURATION, "PT0S"))
+        assertEquals(iso(0, 0, 0, 1), JdbcTypedValues.temporal(Temporal.DURATION, "PT0.000000001S"))
+        assertEquals(iso(-1, 2, 0, 0), JdbcTypedValues.temporal(Temporal.DURATION, "P-1M2D"))
+        assertEquals(iso(-14, -3, 0, 0), JdbcTypedValues.temporal(Temporal.DURATION, "P-1Y-2M-3D"))
+        assertEquals(iso(0, 0, -1, 500_000_000), JdbcTypedValues.temporal(Temporal.DURATION, "PT-0.5S"))
+        assertEquals(iso(0, 0, -5401, 500_000_000), JdbcTypedValues.temporal(Temporal.DURATION, "PT-1H-30M-0.5S"))
+        assertEquals(iso(0, -1, -2, 500_000_000), JdbcTypedValues.temporal(Temporal.DURATION, "-P1DT1.5S"))
+        assertEquals(iso(0, 0, 1, 500_000_000), JdbcTypedValues.temporal(Temporal.DURATION, "-PT-1.5S"))
+        assertEquals("P14M3DT14706.700000000S", JdbcTypedValues.temporal(Temporal.DURATION, "P1Y2M3DT4H5M6.7S").toString())
+        // A store holds a duration's text past nanoseconds as given; the driver's has none, so they are cut toward zero.
+        assertEquals(iso(0, 0, 0, 0), JdbcTypedValues.temporal(Temporal.DURATION, "PT0.0000000001S"))
+        assertEquals(iso(0, 0, -2, 876_543_211), JdbcTypedValues.temporal(Temporal.DURATION, "PT-1.1234567891S"))
+        assertEquals(iso(0, 0, 43201, 123_456_789), JdbcTypedValues.temporal(Temporal.DURATION, "PT12H1.12345678912345S"))
+        // The driver's months and days are a long each, past an int's range too.
+        assertEquals(iso(36_000_000_000, 3_000_000_000, 0, 0), JdbcTypedValues.temporal(Temporal.DURATION, "P3000000000Y3000000000D"))
+        val pm = SqliteTestDatabase.graphManager("result_nanos")
+        // The compiler refuses a duration's text past nanoseconds (drivine-cypher-spec#491), so the store gives one to the nanosecond.
+        assertEquals(
+            listOf(listOf(iso(0, 0, 0, 1))),
+            pm.queryResult(QuerySpecification.withStatement(CypherStatement("RETURN duration('PT0.000000001S') AS d"))).rows,
+        )
+        assertEquals(
+            listOf(listOf(iso(0, 3_000_000_000, 0, 0))),
+            pm.queryResult(QuerySpecification.withStatement(CypherStatement("RETURN duration({days: 3000000000}) AS d"))).rows,
+        )
+    }
+
+    @Test
+    fun `a compiled row's temporal tags are read typed at any depth and in a node's properties, and a map with a $t key of its own is a map`() {
+        val date = mapOf("\$t" to "date", "v" to "2024-02-29", "s" to "x")
+        val day = java.time.LocalDate.parse("2024-02-29")
+        val node = mapOf(
+            "\$t" to "node", "labels" to listOf("A"),
+            "properties" to mapOf("d" to date, "ds" to listOf(date, date), "\$\$k" to mapOf("\$\$t" to "date", "v" to "2024-02-29")),
+        )
+        val held = mapOf("\$\$t" to "map", "v" to mapOf("\$\$t" to "date", "v" to date))
+        val result = JdbcTypedValues.result(
+            listOf(ResultColumn("n", ColumnKind.NODE), ResultColumn("v", ColumnKind.VALUE), ResultColumn("s", ColumnKind.VALUE)),
+            listOf(listOf(node, mapOf("a" to listOf(date, mapOf("b" to held))), "2024-02-29")),
+        )
+        assertEquals(
+            listOf(
+                GraphNode(listOf("A"), mapOf("d" to day, "ds" to listOf(day, day), "\$k" to mapOf("\$t" to "date", "v" to "2024-02-29"))),
+                mapOf("a" to listOf(day, mapOf("b" to mapOf("\$t" to "map", "v" to mapOf("\$t" to "date", "v" to day))))),
+                "2024-02-29",
+            ),
+            result.rows[0],
+        )
     }
 
     @Test

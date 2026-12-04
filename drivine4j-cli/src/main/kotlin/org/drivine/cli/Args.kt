@@ -17,6 +17,9 @@ object ExitCode {
 
     /** The store can't be reached, or it refused the user and password. Nothing ran. */
     const val UNREACHABLE = 3
+
+    /** Ctrl-C (SIGINT) while a statement runs: 128 and the signal's 2, as the contract's "The REPL" says. */
+    const val INTERRUPTED = 130
 }
 
 /** An invocation the CLI refuses, with the one line it prints to stderr: exit code [ExitCode.BAD_INVOCATION]. */
@@ -79,10 +82,14 @@ data class Invocation(
     val user: String? = null,
     val type: StoreType? = null,
     val format: Format = Format.AUTO,
+    /** `--sample-rows` and `--wrap`: how `table` sizes its columns and shows a value wider than its column. */
+    val table: Table = Table(),
     /** `--continue`: run every statement, and report each failure as it comes, rather than stop at the first. */
     val continueOnFailure: Boolean = false,
     /** `--non-interactive`: read stdin, even where it's a terminal. */
     val nonInteractive: Boolean = false,
+    /** `--history`: null for the default, `~/.drivine/history`. */
+    val history: History? = null,
     /** Each `-P`, in the order given: a later one of the same name replaces an earlier. */
     val parameters: List<Assignment> = emptyList(),
     /** `--explain`: print what each statement would run, and run none. */
@@ -100,7 +107,7 @@ data class Invocation(
      * the profile, as the contract's "Connecting" says. Throws [BadInvocation] for the first that is wrong. A `-f` file is
      * looked for in [dir], and must be one the CLI can read, as nothing runs where it can't. With no input given, the
      * statements are stdin's, unless stdin is a terminal ([stdinTerminal]) and `--non-interactive` isn't given: that is
-     * the REPL's, which comes later. The profiles are `.drivine.yml` in [home], then in [dir].
+     * the REPL's. The profiles are `.drivine.yml` in [home], then in [dir].
      */
     fun check(env: Map<String, String>, dir: File = File("."), stdinTerminal: Boolean = false, home: File? = null): Plan {
         if (inputs.size + files.size > 1) {
@@ -109,8 +116,7 @@ data class Invocation(
         val source = when {
             inputs.isNotEmpty() -> Source.Text(inputs.single())
             files.isNotEmpty() -> Source.File(readable(dir, files.single()))
-            stdinTerminal && !nonInteractive ->
-                throw BadInvocation("drivine: give a statement, -f FILE, or statements on stdin; the REPL comes later. See --help")
+            stdinTerminal && !nonInteractive -> Source.Repl
             else -> Source.Stdin
         }
         val chosen = Profiles.pick(profile, home, dir)
@@ -148,6 +154,7 @@ data class Invocation(
             address = parsed,
             source = source,
             format = format,
+            table = table,
             continueOnFailure = continueOnFailure,
             parameters = parameters,
             explain = explain,
@@ -156,6 +163,7 @@ data class Invocation(
             database = database,
             graph = givenGraph,
             profile = chosen?.name,
+            history = history,
         )
     }
 
@@ -190,6 +198,30 @@ sealed interface Source {
     data class Text(val cypher: String) : Source
     data class File(val file: java.io.File) : Source
     data object Stdin : Source
+
+    /** The REPL's: stdin is a terminal, no input was given, and `--non-interactive` wasn't. */
+    data object Repl : Source
+}
+
+/** `--history`: where the REPL keeps the statements and commands typed into it. */
+sealed interface History {
+    /** In a file, made readable by its owner alone. */
+    data class File(val path: String) : History
+
+    /** For the session alone. */
+    data object InMemory : History
+
+    /** None. */
+    data object Disabled : History
+
+    companion object {
+        /** `--history`'s value: `in-memory`, `disable`, or a file. */
+        fun of(value: String): History = when (value) {
+            "in-memory" -> InMemory
+            "disable" -> Disabled
+            else -> File(value)
+        }
+    }
 }
 
 /** A checked invocation: its statements, the store they run on, and how to print what they give. */
@@ -210,9 +242,19 @@ data class Plan(
     val graph: String? = null,
     /** The profile's name, where one was used. */
     val profile: String? = null,
+    /** `--sample-rows` and `--wrap`, for `table`. */
+    val table: Table = Table(),
+    /** `--history`, for the REPL: null for the default. */
+    val history: History? = null,
 ) {
+    /**
+     * This plan on the database or Oracle's service [database], over one the address names, or on the store's default
+     * where null, as `:use` moves a run: see [Store.open].
+     */
+    fun on(database: String?): Plan = copy(address = address.copy(database = null), database = database)
+
     override fun toString(): String =
-        "Plan(address=$address, source=$source, format=$format, user=$user, password=${password?.let { "***" }}, " +
+        "Plan(address=$address, source=$source, format=$format, table=$table, user=$user, password=${password?.let { "***" }}, " +
             "continueOnFailure=$continueOnFailure, parameters=$parameters, explain=$explain, database=$database, graph=$graph, profile=$profile)"
 }
 
@@ -246,8 +288,7 @@ object Args {
 
     /** The contract's flags that this build doesn't take yet: still a bad invocation, but said so, not called unknown. */
     internal val LATER = setOf(
-        "--sample-rows", "--wrap",
-        "--history", "--idle-timeout", "--transaction-timeout", "--log",
+        "--idle-timeout", "--transaction-timeout", "--log",
         "--driver-version",
     )
 
@@ -286,6 +327,11 @@ object Args {
                 "-f", "--file" -> invocation = invocation.copy(files = invocation.files + value())
                 "--continue" -> { noValue(); invocation = invocation.copy(continueOnFailure = true) }
                 "--non-interactive" -> { noValue(); invocation = invocation.copy(nonInteractive = true) }
+                "--history" -> {
+                    val given = value()
+                    if (given.isEmpty()) throw BadInvocation("drivine: --history needs a file, in-memory or disable; see --help")
+                    invocation = invocation.copy(history = History.of(given))
+                }
                 "--explain" -> {
                     // Its value only after `=`: `--explain plan` would read `plan` as the statement.
                     val mode = if (inline == null) Explain.SQL else Explain.entries.find { it.flag == inline }
@@ -314,6 +360,20 @@ object Args {
                         ?: throw BadInvocation("drivine: --format ${shownValue(named)} isn't a format: give auto, table, plain, json or csv")
                     invocation = invocation.copy(format = format)
                 }
+                "--sample-rows" -> {
+                    val given = value()
+                    // A whole number past an Int's range samples every row there can be, as Int.MAX_VALUE does.
+                    val rows = given.takeIf { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }?.toBigInteger()
+                        ?.takeIf { it.signum() > 0 }?.min(Int.MAX_VALUE.toBigInteger())?.toInt()
+                        ?: throw BadInvocation("drivine: --sample-rows ${shownValue(given)} isn't a number of rows: give a whole number, 1 or more")
+                    invocation = invocation.copy(table = invocation.table.copy(sampleRows = rows))
+                }
+                "--wrap" -> {
+                    val given = value()
+                    val wrap = given.toBooleanStrictOrNull()
+                        ?: throw BadInvocation("drivine: --wrap ${shownValue(given)} isn't one: give true or false")
+                    invocation = invocation.copy(table = invocation.table.copy(wrap = wrap))
+                }
                 in LATER -> throw BadInvocation("drivine: $flag comes later, and this build doesn't take it; see --help")
                 else -> throw BadInvocation("drivine: unknown flag ${named(flag)}; see --help")
             }
@@ -325,13 +385,16 @@ object Args {
     val USAGE: String = """
         |Usage: drivine [flags] [cypher]
         |
-        |Runs Cypher statements against a store and exits. On Postgres, Oracle and SQLite, Drivine compiles them to SQL.
+        |Runs Cypher statements against a store and exits, or, on a terminal with none given, reads them as they're typed
+        |(the REPL: :exit leaves). On Postgres, Oracle and SQLite, Drivine compiles them to SQL.
         |Statements are split on ;, each runs in its own transaction, unless it falls between :begin and :commit, and
         |each result is printed as it comes. A line that starts with : is a command: :help lists them.
         |
         |  cypher, -c CYPHER            The statements to run.
         |  -f, --file FILE              The file's statements. With no cypher, -c or -f, stdin's.
         |  --non-interactive            Read stdin even where it's a terminal.
+        |  --history FILE               The REPL's history: a file (~/.drivine/history by default), in-memory or
+        |                               disable.
         |  --continue                   Run every statement, reporting each failure, rather than stop at the first.
         |  --explain[=sql|plan]         Print what each statement would run, and run none. -P and :param still run.
         |                               On Postgres, Oracle or SQLite, the SQL it compiles to, and with =plan the
@@ -360,7 +423,10 @@ object Args {
         |  --profile NAME               The profile of ~/.drivine.yml or ./.drivine.yml to connect with, else its
         |                               default:. Flags and DRIVINE_ variables override its keys.
         |  --format FORMAT              auto (the default: table where stdout is a terminal, plain where it isn't),
-        |                               table, plain, json or csv. table's --sample-rows and --wrap come later.
+        |                               table, plain, json or csv.
+        |  --sample-rows N              For table, the rows sampled to size its columns: 1000 by default.
+        |  --wrap {true,false}          For table, whether a value wider than its column wraps onto lines of its
+        |                               own (true, the default) or is cut, ending in …
         |  -v, --version                Prints drivine's version.
         |  -h, --help                   Prints this.
         |

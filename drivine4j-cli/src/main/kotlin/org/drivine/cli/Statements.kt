@@ -31,6 +31,23 @@ class Statements(private val reader: Reader) : Iterator<Input> {
     // Whether the next input starts a line: not after a statement's `;`, as the rest of that line starts no command.
     private var atLineStart = true
 
+    // The statement being read, while scan reads one: what [pending] asks of.
+    private var current: StringBuilder? = null
+
+    /** Whether a statement is half read: some of it, if only a comment, and not yet its `;`. The REPL's `  > ` prompt. */
+    val pending: Boolean get() = current?.isNotBlank() == true
+
+    /**
+     * Drops the statement being read, after the reader threw out of it, as the REPL's Ctrl-C makes it: the next input
+     * starts afresh, on a line of its own.
+     */
+    fun drop() {
+        current = null
+        pushedBack = -2
+        next = null
+        atLineStart = true
+    }
+
     private fun read(): Int = if (pushedBack != -2) pushedBack.also { pushedBack = -2 } else reader.read()
 
     private fun unread(c: Int) {
@@ -48,8 +65,14 @@ class Statements(private val reader: Reader) : Iterator<Input> {
     }
 
     /** The next input, or null at the end. */
-    private fun scan(): Input? {
-        val text = StringBuilder()
+    private fun scan(): Input? = try {
+        scanOne()
+    } finally {
+        current = null
+    }
+
+    private fun scanOne(): Input? {
+        val text = StringBuilder().also { current = it }
         // Whether anything but spaces and comments is in the statement so far.
         var content = false
         // Whether the statement so far is only spaces and comments, and a line has just started: where a command may.

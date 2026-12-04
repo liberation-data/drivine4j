@@ -20,12 +20,12 @@ internal interface Output {
 }
 
 /**
- * One run's statements and commands against one [store], as the contract's "Files" and "Parameters" say: the parameters
- * set so far, which every statement is given; `:begin` to `:commit` or `:rollback` in one transaction of the store's; a
+ * One run's statements and commands against one [store], or the one a `:use` moves it to, as the contract's "Files" and
+ * "Parameters" say: the parameters set so far, which every statement is given; `:begin` to `:commit` or `:rollback` in one transaction of the store's; a
  * `:source` file's inputs run in place; and the run stopped at the first failure, unless [continueOnFailure].
  */
 internal class Session(
-    private val store: Store,
+    store: Store,
     private val renderer: Renderer,
     private val out: Output,
     private val dir: File,
@@ -34,9 +34,28 @@ internal class Session(
     private val explain: Explain? = null,
     /** Opens a `:source` file's text as the run reads a `-f` file's, its byte-order mark left out. */
     private val open: (File) -> Reader,
+    /**
+     * Opens the store again on the database or service named, or on the store's default where null, for `:use`: null
+     * where the run can't move, as a test's session.
+     */
+    private val reopen: ((String?) -> Store)? = null,
 ) {
+    /** The store the run is on: the one it opened, or the one the last `:use` moved it to. Its caller closes it. */
+    var store: Store = store
+        private set
+
     private val parameters = LinkedHashMap<String, Any?>()
     private var failed = false
+
+    /** Whether a statement, or a `:param`, has run in the transaction open, so a schema command after it can't run on its own. */
+    private var ranInTransaction = false
+
+    /** Whether a schema command has run on its own inside `:begin` in this run, which warns once. */
+    private var warnedSchemaAlone = false
+
+    /** Whether a transaction that `:begin` opened is open: the REPL's prompt shows `#` then. */
+    var inTransaction: Boolean = false
+        private set
 
     /** How [inputs] ended, which says what the run does next. */
     private sealed interface Outcome {
@@ -129,9 +148,12 @@ internal class Session(
                     // A statement that starts with EXPLAIN is explained as --explain=plan explains it, whatever the flags.
                     val explainedAlone = explainedStatement(input.cypher)
                     val code = when {
-                        explainedAlone != null -> explained(explainedAlone, Explain.PLAN)
+                        // Explained in the transaction, which may then hold a lock the schema command after it would wait on.
+                        explainedAlone != null -> explained(explainedAlone, Explain.PLAN).also { if (transaction) ranInTransaction = true }
                         explain != null -> explained(input.cypher, explain)
-                        else -> statement(input.cypher)
+                        transaction && store.schemaCommandAlone(input.cypher) -> schemaCommandAlone(input.cypher)
+                        // A schema command run in the transaction, as `CALL db.awaitIndexes` on a SQL store, isn't a statement of it.
+                        else -> statement(input.cypher).also { if (transaction && !store.neo4jSchemaCommand(input.cypher)) ranInTransaction = true }
                     }
                     handled(code, transaction, statement = true)
                 }
@@ -175,7 +197,11 @@ internal class Session(
             ":param" -> when (val assignment = Assignment.parse(rest)) {
                 null -> handled(out.fail(ExitCode.STATEMENT_FAILED, "drivine: :param takes NAME => EXPRESSION, NAME=EXPRESSION or a map, {NAME: EXPRESSION}"), transaction)
                 // A :param is a statement where the store failed to evaluate it: then its transaction may be unusable.
-                else -> assign(assignment).let { (code, storeFailed) -> handled(code, transaction, statement = storeFailed) }
+                else -> assign(assignment).let { (code, storeFailed) ->
+                    // The store evaluated it in the transaction, so a schema command after it can't run on its own.
+                    if (transaction) ranInTransaction = true
+                    handled(code, transaction, statement = storeFailed)
+                }
             }
             ":params" -> handled(
                 when (rest) {
@@ -186,6 +212,7 @@ internal class Session(
                 transaction,
             )
             ":source" -> source(rest, inputs, transaction)
+            ":use" -> use(rest, transaction)
             ":help" -> handled(out.print { it.append(HELP) }, transaction)
             in LATER -> handled(out.fail(ExitCode.STATEMENT_FAILED, "drivine: ${command.name} comes later, and this build doesn't run it"), transaction)
             else -> handled(out.fail(ExitCode.STATEMENT_FAILED, "Could not find command ${command.name}, use :help to see available commands"), transaction)
@@ -198,8 +225,14 @@ internal class Session(
      * after a failure, with the statements after it run on their own, as no transaction is open then.
      */
     private fun begin(inputs: Sources): Outcome? = try {
+        ranInTransaction = false
         store.transaction {
-            val outcome = inputs(inputs, transaction = true)
+            inTransaction = true
+            val outcome = try {
+                inputs(inputs, transaction = true)
+            } finally {
+                inTransaction = false
+            }
             if (outcome != Outcome.Committed) throw Rollback(outcome)
         }
         null
@@ -219,6 +252,59 @@ internal class Session(
         out.trace(e)
         handled(out.fail(ExitCode.STATEMENT_FAILED, e.message ?: e.javaClass.name), transaction = false)
     }
+
+    /**
+     * `:use NAME`, or `:use` alone, as the contract's "Moving to another database" says: moves the run to the database or
+     * Oracle's service [rest] names, in backticks or not, one trailing `;` left out, or to the store's default where it
+     * names none. The store is opened there and a statement that reads nothing run on it first, so a database that isn't
+     * there fails as a statement does, and the run stays where it was. Inside a transaction, on a store that names no
+     * database, and for Oracle's default, which it hasn't, it fails as a command does.
+     */
+    private fun use(rest: String, transaction: Boolean): Outcome? {
+        if (transaction) return handled(out.fail(ExitCode.STATEMENT_FAILED, USE_IN_TRANSACTION), transaction)
+        // In backticks, as a Cypher name, a doubled backtick inside is one.
+        val name = rest.removeSuffix(";").trim()
+            .let { if (it.length >= 2 && it.startsWith('`') && it.endsWith('`')) it.substring(1, it.length - 1).replace("``", "`") else it }
+            .ifEmpty { null }
+        val refusal = when {
+            store.type == StoreType.FALKORDB || store.type == StoreType.SQLITE ->
+                "drivine: ${store.type.flag} names no database, so there's none to :use: --graph names the graph"
+            name == null && store.type == StoreType.ORACLE -> "drivine: Oracle has no default service: give :use a service, as :use FREEPDB1"
+            reopen == null -> "drivine: this run can't :use another database"
+            else -> null
+        }
+        if (refusal != null) return handled(out.fail(ExitCode.STATEMENT_FAILED, refusal), transaction)
+        val moved = try {
+            reopen!!(name)
+        } catch (e: Exception) {
+            out.trace(e)
+            return handled(out.fail(ExitCode.STATEMENT_FAILED, e.message ?: e.javaClass.name), transaction, statement = true)
+        }
+        try {
+            moved.run("RETURN 1")
+        } catch (e: Exception) {
+            if (systemDatabase(e)) return moved(moved)
+            moved.close()
+            out.trace(e)
+            return handled(out.fail(ExitCode.STATEMENT_FAILED, e.message ?: e.javaClass.name), transaction, statement = true)
+        }
+        return moved(moved)
+    }
+
+    /** Moves the run to [moved], closing the store it was on: nothing printed, and the run goes on. */
+    private fun moved(moved: Store): Outcome? {
+        val left = store
+        store = moved
+        left.close()
+        return null
+    }
+
+    /**
+     * Whether [e] is Neo4j's refusal of a plain statement on its system database, which runs only system commands, as
+     * `SHOW DATABASES`: the database is there, so `:use system` moves, as cypher-shell's does.
+     */
+    private fun systemDatabase(e: Throwable): Boolean =
+        Failures.causes(e).any { "can only be executed in a user database" in it.message.orEmpty() }
 
     /**
      * Reads the inputs of the file at [path], from the working directory where it's relative, before the rest of
@@ -301,16 +387,46 @@ internal class Session(
         }
     }
 
-    /** Runs one statement and prints what it gives: [ExitCode.OK], or the code it failed with, or [Cli.DONE] where stdout was closed. */
-    private fun statement(cypher: String): Int {
+    /**
+     * [cypher], a schema command the store can't run inside a transaction, met inside `:begin`, as the contract's
+     * "Files" says: before any other statement of the transaction, it runs on its own and commits, warning once in the
+     * run; after one, it fails as a statement does, as Neo4j fails a schema command after a write.
+     */
+    private fun schemaCommandAlone(cypher: String): Int {
+        if (ranInTransaction) {
+            return out.fail(
+                ExitCode.STATEMENT_FAILED,
+                "drivine: ${store.displayName} can't run a schema command after another statement of a transaction: " +
+                    "run it before them, or outside the transaction",
+            )
+        }
+        if (!warnedSchemaAlone) {
+            out.warn("${store.displayName} $SCHEMA_ALONE")
+            warnedSchemaAlone = true
+        }
+        return statement(cypher) { store.runAlone(cypher, parameters) }
+    }
+
+    /**
+     * Runs one statement, [cypher], with [run], in the transaction open or its own unless [run] says otherwise, and prints
+     * what it gives: [ExitCode.OK], or the code it failed with, or [Cli.DONE] where stdout was closed. A schema command in
+     * Neo4j's form that Memgraph or FalkorDB refuses is skipped with a warning, and gives [ExitCode.OK].
+     */
+    private fun statement(cypher: String, run: () -> Result = { store.run(cypher, parameters) }): Int {
         val result = try {
-            store.run(cypher, parameters)
+            run()
         } catch (e: Unreachable) {
             return unreachable(e)
         } catch (e: Exception) {
             out.trace(e)
+            val message = e.message ?: e.javaClass.name
+            if (store.skipsRefusedSchemaCommand(cypher) && !Failures.forbidden(e)) {
+                // An export's index or constraint, in Neo4j's form, that Memgraph or FalkorDB refuses: skipped, so its data still replays.
+                out.warn("${store.displayName} $SCHEMA_SKIPPED${message.lineSequence().first().trim()}")
+                return ExitCode.OK
+            }
             // The store's message, or the compiler's refusal: a statement that failed prints nothing to stdout.
-            return out.fail(ExitCode.STATEMENT_FAILED, e.message ?: e.javaClass.name)
+            return out.fail(ExitCode.STATEMENT_FAILED, message)
         }
         return out.print { renderer.render(result, it) }
     }
@@ -342,7 +458,16 @@ internal class Session(
 
     companion object {
         /** The contract's commands that this build doesn't run yet. */
-        internal val LATER = setOf(":use")
+        internal val LATER = emptySet<String>()
+
+        /** cypher-shell's words, where `:use` comes inside a transaction. */
+        const val USE_IN_TRANSACTION = "There is an open transaction. You need to close it before you can switch database."
+
+        /** The contract's warning, after the store's name, where a schema command inside `:begin` runs on its own. */
+        const val SCHEMA_ALONE = "can't run a schema command in a transaction; it runs and commits on its own"
+
+        /** The contract's warning, after the store's name and before its message, where a schema command it refused is skipped. */
+        const val SCHEMA_SKIPPED = "refused a schema command, which is skipped: "
 
         /** The contract's warning, word for word, where `:begin` opens no transaction, on FalkorDB. */
         const val FALKORDB_BEGIN = "FalkorDB has no multi-statement transactions; each statement runs and commits on its own"
@@ -356,6 +481,7 @@ internal class Session(
             |:rollback                    Rolls it back.
             |:param NAME => EXPRESSION    Sets a parameter. Also :param NAME=EXPRESSION and :param {NAME: EXPRESSION, …}.
             |:params                      Prints the parameters. :params clear clears them.
+            |:use DATABASE                Moves to another database, or Oracle's service. :use alone, to the default.
             |:source FILE                 Runs a file's statements in place.
             |:exit, :quit                 Stops reading.
             |:help                        Prints this.

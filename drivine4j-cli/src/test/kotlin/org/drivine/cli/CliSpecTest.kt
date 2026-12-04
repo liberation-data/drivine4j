@@ -79,6 +79,22 @@ class CliSpecTest {
         assertEquals(mapOf("\$t" to "map", "v" to "x"), CliSpec.value(wrapperLike, typed = false))
     }
 
+    @Test
+    fun `withSeconds gives a time of day or a moment with no seconds zero ones, before its zone, and leaves any other text`() {
+        assertEquals("12:00:00", CliSpec.withSeconds("12:00"))
+        assertEquals("12:00:00Z", CliSpec.withSeconds("12:00Z"))
+        assertEquals("12:00:00+01:00", CliSpec.withSeconds("12:00+01:00"))
+        assertEquals("2024-02-29T12:00:00", CliSpec.withSeconds("2024-02-29T12:00"))
+        assertEquals("-0044-03-15T12:00:00-05:30", CliSpec.withSeconds("-0044-03-15T12:00-05:30"))
+        // Seconds already, a fraction, an offset alone, a date, a zone's name: as they are.
+        for (text in listOf("12:00:00", "12:00:00.5", "+02:00", "-05:30", "2024-02-29", "2024-01-01T10:00+01:00[Europe/Paris]", "a 12:00")) {
+            assertEquals(text, CliSpec.withSeconds(text))
+        }
+        // Read so outside results.yaml alone, whose rows keep each value's kind.
+        assertEquals(listOf("12:00:00"), CliSpec.value(listOf("12:00"), typed = false))
+        assertEquals(listOf("12:00"), CliSpec.value(listOf("12:00"), typed = true))
+    }
+
     private val case = Case(
         name = "c",
         steps = listOf(

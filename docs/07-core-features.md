@@ -288,7 +288,9 @@ result.counts                        // what a write wrote, as {nodesCreated=1, 
 
 A node, a relationship and a path, at any depth in a list or a map, are a `GraphNode`, a `GraphRelationship` and a
 `GraphPath` (its nodes, its relationships, and for each relationship whether it is walked along its direction); every
-other value is what `query` gives. None holds the store's id. A statement that returns nothing, a schema command among
+other value is what `query` gives, but a temporal value, which `query` gives as its text on Postgres, Oracle and SQLite: it is the
+`java.time` value Neo4j's driver gives (`LocalDate`, `LocalTime`, `OffsetTime`, `LocalDateTime`, `ZonedDateTime`), and a
+duration the driver's `IsoDuration`. None holds the store's id. A statement that returns nothing, a schema command among
 them, has no columns. On Postgres, Oracle and SQLite a Cypher statement's columns are named as Cypher names them, and a
 SQL statement's as the driver does. A list of nodes or relationships there (`collect(n)`) gives each as one, but a path,
 and a node held in a map the statement builds, aren't given yet: a path is refused, and such a node is its properties. A spec that maps
