@@ -5,9 +5,10 @@
 # is given the zip only when they pass (#707): signing turns on the hardened runtime, which a binary can fail under where
 # the unsigned one, or the linux ones cli-native.yml tests, do not.
 #
-# arm64 (Apple silicon) only: GraalVM Community 25 ships macOS on aarch64 alone (it dropped the Intel image with 25),
-# and Intel Macs are effectively end-of-life, so the CLI is built and shipped for Apple silicon only. If an Intel
-# build is ever needed it would take a separate toolchain (GraalVM 24.0.2 or Liberica NIK) on macos-15-intel.
+# arm64 (Apple silicon) only, as decided on #706: GraalVM Community 25 ships macOS on aarch64 alone (it dropped the
+# Intel image with 25), and Intel Macs are effectively end-of-life, so the CLI is built and shipped for Apple silicon
+# only, as Drivine Studio is. An Intel build would take a second toolchain (GraalVM 24.0.2 or Liberica NIK) on
+# macos-15-intel, which isn't kept. drivine.org/install.sh points an Intel Mac to JBang.
 #
 # This workflow needs eight secrets from the `apple-signing` environment (listed under the signing step's env). A
 # workflow that calls it must pass `secrets: inherit`, or the job sees the environment but every secret reads empty
