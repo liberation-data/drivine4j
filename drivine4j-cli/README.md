@@ -113,6 +113,19 @@ lists the commands. `:use` comes later. A command the contract doesn't have, as 
 statement does too, with cypher-shell's line, `Could not find command :nope, use :help to see available commands`. A command is a line that starts with `:`, so a `:` after a
 statement's `;` on the same line is no command.
 
+**Schema commands and `apoc.export.cypher` files.** An `apoc.export.cypher` file in cypher-shell format replays with
+`-f` on every store, the schema commands in its `:begin` among them (`ApocReplay.kt` replays a real one). Postgres,
+Oracle, SQLite and Memgraph can't run a schema command, as `CREATE INDEX`, `CREATE CONSTRAINT`, `DROP CONSTRAINT` or
+`CALL db.awaitIndexes(…)`, inside a transaction. There one inside `:begin`, before any statement of the transaction that
+isn't a schema command (a `:param` and an `EXPLAIN` statement are statements of it), runs and commits on its own, so
+`:rollback` doesn't undo it, and the run's first warns on stderr, `Postgres can't run a schema command in a transaction;
+it runs and commits on its own`, with the store's name; one after another statement of the transaction fails as a
+statement does. Memgraph and FalkorDB take few of Neo4j's schema commands, and the CLI doesn't translate them (#928): one
+in Neo4j's form that the store refuses is skipped, with a warning on stderr that gives the store's message, and the exit
+code isn't changed by it, so an export's data replays without them. A refusal of the user's permission, as Neo4j's
+`Forbidden` or FalkorDB's `NOPERM`, isn't skipped: it fails as a statement does (`Failures.forbidden`). Memgraph doesn't take an export's `DROP CONSTRAINT`
+by name, so APOC's `UNIQUE IMPORT` constraint is still there after a replay.
+
 **`--explain`** prints for each statement what the store would run, and runs none. On Postgres, Oracle and SQLite
 that's the SQL it compiles to (`PersistenceManager.explain`); `--explain=plan` adds the database's plan of it
 (`PersistenceManager.plan`): Postgres's `EXPLAIN`, Oracle's `EXPLAIN PLAN` as `DBMS_XPLAN.DISPLAY` gives it, and SQLite's

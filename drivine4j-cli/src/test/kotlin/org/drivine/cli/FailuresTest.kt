@@ -47,6 +47,15 @@ class FailuresTest {
     }
 
     @Test
+    fun `a permission refusal is forbidden, wherever it is in the causes, and nothing else is`() {
+        assertTrue(Failures.forbidden(wrapped(made("org.neo4j.driver.exceptions.SecurityException", "Neo.ClientError.Security.Forbidden", "Permission denied"))))
+        assertTrue(Failures.forbidden(wrapped(made("redis.clients.jedis.exceptions.JedisAccessControlException", "NOPERM User u has no permissions to run the 'GRAPH.QUERY' command"))))
+        assertFalse(Failures.forbidden(wrapped(made("org.neo4j.driver.exceptions.SecurityException", "TLS failed", SSLHandshakeException("handshake")))))
+        assertFalse(Failures.forbidden(made("org.neo4j.driver.exceptions.ClientException", "Neo.ClientError.Statement.SyntaxError", "bad")))
+        assertFalse(Failures.forbidden(made("redis.clients.jedis.exceptions.JedisDataException", "Invalid input 'INDEX'")))
+    }
+
+    @Test
     fun `a statement's failure is not unreachable`() {
         assertFalse(Failures.unreachable(wrapped(IllegalStateException("division by zero"))))
         assertFalse(Failures.unreachable(made("org.neo4j.driver.exceptions.ClientException", "Neo.ClientError.Statement.SyntaxError", "bad")))
