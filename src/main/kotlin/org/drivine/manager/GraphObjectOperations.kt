@@ -259,8 +259,8 @@ interface GraphObjectOperations {
      * ```
      *
      * @param graphClass the `@GraphView` or `@NodeFragment` class whose root nodes the ids name
-     * @param ids the set: both the seeds searched from and the only ids that can come back. On Oracle, Postgres and SQLite
-     *   each is read as [load] reads an id's text, as the `@NodeId` field's type, and the roots are found through the index
+     * @param ids the set: both the seeds searched from and the only ids that can come back. Each
+     *   is read as [load] reads an id's text, as the `@NodeId` field's type, and the roots are found through the index
      *   over the id; each comes back as the text it was given, though the store holds other text of it, as
      *   `2030-01-01T10:00:00` for a `LocalDateTime` given as `2030-01-01T10:00`
      * @param topK the most neighbours kept for each id
@@ -271,9 +271,7 @@ interface GraphObjectOperations {
      *   through no index, on every store: exact, its cost growing with the square of the number of [ids]
      *   (liberation-data/drivine4j#868). See `docs/0.0.79-vector-search-k.md`
      * @return for each id with an embedding, its neighbours' ids, scored, most similar first
-     * @throws UnsupportedOperationException if the backend has no native vector index, or, on Neo4j, Memgraph or FalkorDB, if
-     *   the `@NodeId` is not a `String`, `UUID` or enum: those engines are given the ids as text, so a root with a number, a
-     *   temporal or a truth value for its id would never be found (liberation-data/drivine-cypher-spec#422)
+     * @throws UnsupportedOperationException if the backend has no native vector index
      */
     fun <T : Any> loadNearestAmong(
         graphClass: Class<T>,

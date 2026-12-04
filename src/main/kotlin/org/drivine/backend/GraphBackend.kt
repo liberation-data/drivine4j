@@ -43,6 +43,12 @@ internal class GraphStatement(
      * language is Cypher on every store; none for a graph engine's, which runs it as the Cypher it is.
      */
     val language: QueryLanguage = QueryLanguage.PLATFORM_DEFAULT,
+    /**
+     * On a graph engine's search among ids, each given id's text to its place among the ids the statement binds, which is the
+     * `pos` a row and each of its neighbours give; text that is no value of the `@NodeId`'s type has none. So no id the engine
+     * gives back is compared: an engine can give one back as another value than was bound (drivine-cypher-spec#422).
+     */
+    val places: Map<String, Int>? = null,
 ) {
     /** The specification that runs the statement, with [more] bound beside its own values: an id, where the statement names one. */
     fun spec(more: Map<String, Any?> = emptyMap()): QuerySpecification<Any> {
@@ -51,7 +57,7 @@ internal class GraphStatement(
     }
 
     /** This statement, binding the id it is given as [id] says: see the class. */
-    fun bindingId(id: (Any?) -> Any?): GraphStatement = GraphStatement(statement, bindings, id, timeoutMillis, language)
+    fun bindingId(id: (Any?) -> Any?): GraphStatement = GraphStatement(statement, bindings, id, timeoutMillis, language, places)
 
     companion object {
         /** A statement in SQL, as a backend over a SQL store writes one. */
@@ -167,7 +173,8 @@ internal interface GraphBackend {
      * The search, for each root among [ids] that holds the embedding [property] names (null for the only
      * one the fragment declares), for its nearest among the other [ids]: one row for each such root,
      * `{seed, near}`, `near` up to [topK] of `{id, score}`, best first, none of them the seed, none
-     * scoring under [threshold]. A root with no neighbour left still has its row, with `near` empty. The
+     * scoring under [threshold]. A root with no neighbour left still has its row, with `near` empty. A graph engine's
+     * row and each of its neighbours have their `pos` beside ([GraphStatement.places]). The
      * score is the one [nearest] gives for the same pair. The [ids] come in the `@NodeId` type's own order
      * (`AmongOrder`), which breaks a tie of two scores; with [AmongNeighbours.AFTER] a root keeps only the ids after it there.
      *
@@ -181,7 +188,7 @@ internal interface GraphBackend {
     /**
      * How [nearestAmong]'s ids of [graphClass] are told apart: each given or found id's text as the id the store finds a root
      * by, so two texts of one id, `2030-01-01T10:00` and `2030-01-01T10:00:00`, are the same id; null for text that finds no
-     * root. A graph engine compares the text itself.
+     * root. A graph engine's statement tells them apart by their places instead ([GraphStatement.places]).
      */
     fun nearestAmongIds(graphClass: Class<*>): (String) -> Any? = { it }
 

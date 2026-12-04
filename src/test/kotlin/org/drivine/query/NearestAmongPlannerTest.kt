@@ -43,7 +43,7 @@ class NearestAmongPlannerTest {
         @VectorIndex val embedding: List<Float>?,
     )
 
-    /** A fragment of two labels, so a node the index on the first yields is checked for the second. */
+    /** A fragment of two labels, so a node the index on the first yields may be no root. */
     @NodeFragment(labels = ["Doc", "Draft"])
     data class DraftNode(@NodeId val id: String, @VectorIndex val embedding: List<Float>?)
 
@@ -66,7 +66,7 @@ class NearestAmongPlannerTest {
         assertEquals(module.cypher, plan.statement)
         assertEquals(module.parameters, plan.bindings)
         // One statement: each id unwound to its seed, which asks the index for its nearest by its own embedding.
-        assertTrue(plan.statement.contains("MATCH (seed:Doc)\nWHERE seed.id = _seedId AND seed.embedding IS NOT NULL\n"), plan.statement)
+        assertTrue(plan.statement.contains("MATCH (seed:Doc)\nWHERE seed.id = _seedId AND seed.embedding IS NOT NULL"), plan.statement)
         assertTrue(plan.statement.contains("CALL db.index.vector.queryNodes('Doc_embedding_vector', "), plan.statement)
         assertTrue(listOf("A", "B") in plan.bindings.values && 3 in plan.bindings.values && 0.5 in plan.bindings.values, "${plan.bindings}")
     }
@@ -126,17 +126,18 @@ class NearestAmongPlannerTest {
         val plan = VectorSearchPlanner.planAmong(DocView::class.java, null, listOf("A"), 2, null, 3, MemgraphGrammar(CallSubqueryEmitter()))
 
         assertTrue(plan.statement.contains("MATCH (seed:Doc)"), plan.statement)
-        assertFalse(plan.statement.contains("m.score >="), plan.statement)
+        assertFalse(plan.statement.contains("_score >="), plan.statement)
         assertTrue(plan.bindings.values.none { it is Double }, "${plan.bindings}")
     }
 
     @Test
-    fun `a root of two labels is matched by both, and a neighbour the index yields is checked for both`() {
+    fun `a root of two labels is matched by both, and a neighbour the index yields is one of the roots`() {
         val plan = VectorSearchPlanner.planAmong(DraftNode::class.java, null, listOf("A", "B"), 2, null, 3, Neo4j5Grammar(ApocSortMapsEmitter()))
 
         assertTrue(plan.statement.contains("MATCH (seed:Doc:Draft)"), plan.statement)
         assertTrue(plan.statement.contains("CALL db.index.vector.queryNodes('Doc_embedding_vector', "), plan.statement)
-        assertTrue(plan.statement.contains("WHERE n:`Doc`:`Draft`"), plan.statement)
+        // Only a node matched by both as a root has a place, so a hit of the index's label alone is no neighbour.
+        assertTrue(plan.statement.contains("UNWIND _places AS _place"), plan.statement)
     }
 
     @Test
@@ -144,7 +145,7 @@ class NearestAmongPlannerTest {
         val plan = VectorSearchPlanner.planAmong(NamedNode::class.java, null, listOf("A", "B"), 2, null, 3, Neo4j5Grammar(ApocSortMapsEmitter()))
 
         assertTrue(plan.statement.contains("WHERE seed.note_id = _seedId"), plan.statement)
-        assertTrue(plan.statement.contains("collect({id: n.note_id, "), plan.statement)
+        assertTrue(plan.statement.contains("{id: n.note_id, pos: _place, score: _score}"), plan.statement)
         assertTrue(plan.statement.contains("CALL db.index.vector.queryNodes('notes_by_meaning', "), plan.statement)
     }
 

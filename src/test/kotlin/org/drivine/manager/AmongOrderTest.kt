@@ -117,7 +117,7 @@ class AmongOrderTest {
     fun `the store is given the ids in their order, whichever neighbours are kept, and the map comes back in the caller's`() {
         AmongNeighbours.entries.forEach { neighbours ->
             val store = RecordingStore(DatabaseType.NEO4J) { _ ->
-                listOf(mapOf("seed" to "a", "near" to emptyList<Any>()), mapOf("seed" to "c", "near" to emptyList<Any>()))
+                listOf(mapOf("seed" to "a", "pos" to 0L, "near" to emptyList<Any>()), mapOf("seed" to "c", "pos" to 2L, "near" to emptyList<Any>()))
             }
             val manager = StatelessGraphObjectManager(store, Neo4jObjectMapper.instance, SubtypeRegistry())
 
