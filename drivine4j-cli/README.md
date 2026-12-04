@@ -4,8 +4,7 @@ The `drivine` command line: Cypher statements, from the argument, a file or stdi
 Neo4j, Memgraph, FalkorDB, Postgres, Oracle or SQLite, printed as `table`, `plain`, `json` or `csv`. On Postgres, Oracle and SQLite,
 Drivine compiles the Cypher to SQL, as it does in an application. Its contract is drivine-cypher-spec's
 [`cli/README.md`](https://github.com/liberation-data/drivine-cypher-spec/tree/main/cli) (liberation-data/drivine-cypher-spec#99).
-This build has part of it, for liberation-data/drivine4j#706 and #709: the REPL, `:use`,
-and `table`'s `--sample-rows` and `--wrap` come later.
+This build has part of it, for liberation-data/drivine4j#706 and #709: the REPL and `:use` come later.
 
 ## Build
 
@@ -139,17 +138,23 @@ typed reads, so its SQL differs a little. A `:source` file's statements are expl
 run, as the store evaluates their expressions, and `:begin`, `:commit` and `:rollback` open and close nothing.
 
 **cypher-shell's flags that `drivine` takes:** `-a`/`--address`, `-u`/`--username`, `-d`/`--database`, `-f`/`--file`, `--format` (`auto`,
-`table`, `plain`, `json` and `csv`), `-P`/`--param`, `--non-interactive`, `-v`/`--version` and `-h`/`--help`. `-c`, `--continue` (cypher-shell's
+`table`, `plain`, `json` and `csv`), `--sample-rows`, `--wrap`, `-P`/`--param`, `--non-interactive`, `-v`/`--version` and `-h`/`--help`. `-c`, `--continue` (cypher-shell's
 `--fail-at-end`), `-g`/`--graph`, `--profile`, `--type` and `--explain` are drivine's own. cypher-shell's `-p`/`--password`
 is refused: the password is `DRIVINE_PASSWORD`'s, a profile's or the prompt's.
-The rest of the contract's flags, `table`'s `--sample-rows` and `--wrap` among them, come later, and are refused, said
-so, as are cypher-shell's that the contract doesn't take, as unknown flags.
+The rest of the contract's flags come later, and are refused, said so, as are cypher-shell's that the contract doesn't
+take, as unknown flags.
 
 **Formats.** `table` prints each result as cypher-shell's `verbose` does: the table, its count of rows, the timing line,
 and the store's counts of what the statement wrote, as `Created 1 node, added 1 label`, on Neo4j and Memgraph; FalkorDB
 and the SQL stores give no counts, so none print there. `csv` is RFC 4180, with one empty line between results. `auto`,
 the default, is `table` where stdout is a terminal and `plain` where it isn't; Java can't ask that of stdout alone, so a
 run whose stdin isn't a terminal, as `cat x.cypher | drivine` at a terminal, prints `plain` too.
+
+**`table`'s columns** are sized from the first `--sample-rows` rows, 1000 by default, counting code points, as
+cypher-shell sizes them: where more rows come than were sampled, a column of numbers is at least 19 wide. A value wider
+than its column, or one with a line break, is cut into pieces as wide as the column, each after the first on a line of
+its own whose cell starts `\`, with `--wrap true`, the default, or is cut to its first line and ends in `…` with
+`--wrap false`.
 
 The address is `-a`'s, else `DRIVINE_ADDRESS`'s, else the profile's; the type of a `bolt://` one `--type`'s, else
 the profile's; the user `-u`'s, else the address's, else

@@ -15,10 +15,13 @@ fun interface Renderer {
     fun render(result: Result, out: Appendable)
 
     companion object {
-        /** [format]'s renderer for one run: `auto` is `table` where stdout is a [terminal], `plain` where it isn't. */
-        fun of(format: Format, terminal: Boolean = false): Renderer = when (format) {
-            Format.AUTO -> if (terminal) TableRenderer else PlainRenderer
-            Format.TABLE -> TableRenderer
+        /**
+         * [format]'s renderer for one run: `auto` is `table` where stdout is a [terminal], `plain` where it isn't. `table`
+         * sizes and wraps as [table] says.
+         */
+        fun of(format: Format, terminal: Boolean = false, table: Table = Table()): Renderer = when (format) {
+            Format.AUTO -> if (terminal) TableRenderer(table) else PlainRenderer
+            Format.TABLE -> TableRenderer(table)
             Format.PLAIN -> PlainRenderer
             Format.JSON -> JsonRenderer
             // Of its own for each run, as it separates a run's results.
@@ -239,24 +242,41 @@ object PlainRenderer : Renderer {
     }
 }
 
+/** `--sample-rows` and `--wrap`: how `table` sizes its columns, and shows a value wider than its column. */
+data class Table(
+    /** The rows, from the first, whose values size the columns: 1 or more. */
+    val sampleRows: Int = 1000,
+    /** Whether a value wider than its column goes on lines of its own, or is cut and ends in `…`. */
+    val wrap: Boolean = true,
+)
+
 /**
- * `table`: each result as cypher-shell's `verbose` prints it. A border as wide as the header, the columns' names, a border,
- * a line a row, a border; each column as wide as its widest value or its name, a value as `plain` prints it, a space each
- * side. Then an empty line, the count of rows (`1 row`, `3 rows`), the timing line, and the store's counts of what it wrote,
+ * `table`: each result as cypher-shell's `verbose` prints it, as the contract's "`table`'s tables" says. A border as wide
+ * as the header, the columns' names, a border, a row's lines, a border; each column as wide as its name and the values of
+ * the first [Table.sampleRows] rows, and at least 1, a value as `plain` prints it, counted in code points and by its
+ * widest line, a space each side. Where more rows came than were sampled, a column whose sampled values are all
+ * numbers is at least [NUMBER_WIDTH] wide, as cypher-shell makes it. A value wider than its column, or one with a line
+ * break, is shown as [Table.wrap] says: in pieces, each after the first on a line of its own, where its cell starts `\` in place of `|`, or as its first line, cut, then `…`.
+ * Then an empty line, the count of rows (`1 row`, `3 rows`), the timing line, and the store's counts of what it wrote,
  * where it gave any. A result with no columns, as a write with no `RETURN`, prints no table: its count of rows, the timing
  * line and its counts.
  */
-object TableRenderer : Renderer {
+class TableRenderer(private val table: Table = Table()) : Renderer {
 
     override fun render(result: Result, out: Appendable) {
         if (result.columns.isNotEmpty()) {
             val cells = result.rows.map { row -> row.map { value -> StringBuilder().also { PlainRenderer.write(value, it) }.toString() } }
-            val widths = result.columns.indices.map { i -> (listOf(result.columns[i]) + cells.map { it[i] }).maxOf { it.length } }
-            fun line(values: List<String>) = values.indices.joinToString(" | ", "| ", " |") { values[it].padEnd(widths[it]) }
-            val header = line(result.columns)
-            val border = "+" + "-".repeat(header.length - 2) + "+"
-            out.append(border).append('\n').append(header).append('\n').append(border).append('\n')
-            cells.forEach { out.append(line(it)).append('\n') }
+            val sampled = result.rows.size > table.sampleRows
+            val widths = result.columns.indices.map { i ->
+                val sample = result.rows.take(table.sampleRows)
+                val width = maxOf(1, (listOf(result.columns[i]) + cells.take(table.sampleRows).map { it[i] }).maxOf { width(it) })
+                if (sampled && sample.isNotEmpty() && sample.all { it[i] is Number }) maxOf(width, NUMBER_WIDTH) else width
+            }
+            val border = "+" + "-".repeat(widths.sum() + 3 * widths.size - 1) + "+"
+            out.append(border).append('\n')
+            lines(result.columns.map { listOf(it) }, widths, out)
+            out.append(border).append('\n')
+            cells.forEach { row -> lines(row.mapIndexed { i, cell -> pieces(cell, widths[i]) }, widths, out) }
             out.append(border).append('\n').append('\n')
         }
         out.append("${result.rows.size} ${if (result.rows.size == 1) "row" else "rows"}\n")
@@ -265,30 +285,67 @@ object TableRenderer : Renderer {
     }
 
     /**
-     * [counts] as cypher-shell prints them, as `Created 1 node, deleted 1 node, added 1 label`: each that isn't 0, in the
-     * contract's order, the first word capitalised; null where there are none.
+     * What a cell of [width] shows of [text], a line each: [text] itself where it fits on one line. Otherwise, with
+     * [Table.wrap], its lines cut into pieces of [width], an empty line one empty piece; without, its first line cut to
+     * [width] less one, then `…`.
      */
-    internal fun counts(counts: Map<String, Int>): String? {
-        val words = WORDS.mapNotNull { (name, word) ->
-            counts[name]?.takeIf { it != 0 }?.let { n -> "${word.first} $n ${if (n == 1) word.second else word.third}" }
+    private fun pieces(text: String, width: Int): List<String> {
+        val lines = text.split('\n')
+        if (lines.size == 1 && width(text) <= width) return lines
+        if (!table.wrap) return listOf(lines.first().codePoints().limit((width - 1).toLong()).toArray().let { String(it, 0, it.size) } + "…")
+        return lines.flatMap { line ->
+            val points = line.codePoints().toArray()
+            if (points.isEmpty()) listOf("") else points.toList().chunked(width) { String(it.toIntArray(), 0, it.size) }
         }
-        return if (words.isEmpty()) null else words.joinToString(", ").replaceFirstChar { it.uppercase() }
     }
 
-    /** Each count's verb and noun, one and many, as cypher-shell words them, in the order it prints them. */
-    private val WORDS = mapOf(
-        "nodesCreated" to Triple("created", "node", "nodes"),
-        "nodesDeleted" to Triple("deleted", "node", "nodes"),
-        "relationshipsCreated" to Triple("created", "relationship", "relationships"),
-        "relationshipsDeleted" to Triple("deleted", "relationship", "relationships"),
-        "propertiesSet" to Triple("set", "property", "properties"),
-        "labelsAdded" to Triple("added", "label", "labels"),
-        "labelsRemoved" to Triple("removed", "label", "labels"),
-        "indexesAdded" to Triple("added", "index", "indexes"),
-        "indexesRemoved" to Triple("removed", "index", "indexes"),
-        "constraintsAdded" to Triple("added", "constraint", "constraints"),
-        "constraintsRemoved" to Triple("removed", "constraint", "constraints"),
-    )
+    /** One row's lines: a cell's first piece after `|`, each further one after `\`, and a blank after `|` once it has none. */
+    private fun lines(pieces: List<List<String>>, widths: List<Int>, out: Appendable) {
+        val count = pieces.maxOf { it.size }
+        for (line in 0 until count) {
+            pieces.forEachIndexed { i, cell ->
+                val piece = cell.getOrNull(line)
+                out.append(if (line > 0 && piece != null) "\\ " else "| ")
+                val text = piece.orEmpty()
+                out.append(text).append(" ".repeat(widths[i] - width(text))).append(' ')
+            }
+            out.append("|\n")
+        }
+    }
+
+    companion object {
+        /** The least width of a column of numbers when more rows came than were sampled: as cypher-shell gives it. */
+        const val NUMBER_WIDTH = 19
+
+        /** [text]'s width: its widest line's, in code points, so `é` is one wide, as cypher-shell counts it. */
+        internal fun width(text: String): Int = text.split('\n').maxOf { it.codePointCount(0, it.length) }
+
+        /**
+         * [counts] as cypher-shell prints them, as `Created 1 node, deleted 1 node, added 1 label`: each that isn't 0, in the
+         * contract's order, the first word capitalised; null where there are none.
+         */
+        internal fun counts(counts: Map<String, Int>): String? {
+            val words = WORDS.mapNotNull { (name, word) ->
+                counts[name]?.takeIf { it != 0 }?.let { n -> "${word.first} $n ${if (n == 1) word.second else word.third}" }
+            }
+            return if (words.isEmpty()) null else words.joinToString(", ").replaceFirstChar { it.uppercase() }
+        }
+
+        /** Each count's verb and noun, one and many, as cypher-shell words them, in the order it prints them. */
+        private val WORDS = mapOf(
+            "nodesCreated" to Triple("created", "node", "nodes"),
+            "nodesDeleted" to Triple("deleted", "node", "nodes"),
+            "relationshipsCreated" to Triple("created", "relationship", "relationships"),
+            "relationshipsDeleted" to Triple("deleted", "relationship", "relationships"),
+            "propertiesSet" to Triple("set", "property", "properties"),
+            "labelsAdded" to Triple("added", "label", "labels"),
+            "labelsRemoved" to Triple("removed", "label", "labels"),
+            "indexesAdded" to Triple("added", "index", "indexes"),
+            "indexesRemoved" to Triple("removed", "index", "indexes"),
+            "constraintsAdded" to Triple("added", "constraint", "constraints"),
+            "constraintsRemoved" to Triple("removed", "constraint", "constraints"),
+        )
+    }
 }
 
 /**

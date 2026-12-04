@@ -153,7 +153,62 @@ class RenderTest {
         assertEquals("{\"1\":2}", json(sortedMapOf(1L to 2L)))
     }
 
-    private fun table(result: Result) = StringBuilder().also { TableRenderer.render(result, it) }.toString()
+    private fun table(result: Result, table: Table = Table()) = StringBuilder().also { TableRenderer(table).render(result, it) }.toString()
+
+    /** [result]'s table without its count of rows and timing line. */
+    private fun grid(result: Result, table: Table) = table(result, table).substringBefore("\n\n") + "\n"
+
+    @Test
+    fun `table counts a character outside the BMP as one wide, and never cuts it in two`() {
+        val wrapped = grid(Result(listOf("s"), listOf(listOf("ab"), listOf("😀😀😀😀"))), Table(sampleRows = 1))
+        assertEquals("+------+\n| s    |\n+------+\n| \"ab\" |\n| \"😀😀😀 |\n\\ 😀\"   |\n+------+\n", wrapped)
+        val cut = grid(Result(listOf("s"), listOf(listOf("ab"), listOf("😀😀😀😀"))), Table(sampleRows = 1, wrap = false))
+        assertEquals("+------+\n| s    |\n+------+\n| \"ab\" |\n| \"😀😀… |\n+------+\n", cut)
+    }
+
+    @Test
+    fun `table widens a column of numbers only where rows came after the sample, and not one with a null or a text in it`() {
+        val numbers = Result(listOf("i", "f", "z"), listOf(listOf(1L, 1.5, null), listOf(2L, 2.5, 1L)))
+        assertEquals(
+            "+--------------------------------------------------+\n| i                   | f                   | z    |\n+--------------------------------------------------+\n",
+            grid(numbers, Table(sampleRows = 1)).lines().take(3).joinToString("\n", postfix = "\n"),
+        )
+        assertEquals("+----------------+\n| i | f   | z    |\n", grid(numbers, Table(sampleRows = 2)).lines().take(2).joinToString("\n", postfix = "\n"))
+    }
+
+    @Test
+    fun `table cuts a width-1 column's value to just the ellipsis, and wraps it a code point a line`() {
+        // `"\n"` prints as `"`, a line break, `"`: one wide.
+        val newline = Result(listOf("s"), listOf(listOf("\n")))
+        assertEquals("+---+\n| s |\n+---+\n| … |\n+---+\n", grid(newline, Table(wrap = false)))
+        assertEquals("+---+\n| s |\n+---+\n| \" |\n\\ \" |\n+---+\n", grid(newline, Table()))
+    }
+
+    @Test
+    fun `table gives a column no narrower than one, where its name and sampled values print as nothing`() {
+        val nothing = object { override fun toString() = "" }
+        val result = Result(listOf(""), listOf(listOf(nothing), listOf("ab")))
+        assertEquals("+---+\n|   |\n+---+\n|   |\n| \" |\n\\ a |\n\\ b |\n\\ \" |\n+---+\n", grid(result, Table(sampleRows = 1)))
+        assertEquals("+---+\n|   |\n+---+\n|   |\n| … |\n+---+\n", grid(result, Table(sampleRows = 1, wrap = false)))
+    }
+
+    @Test
+    fun `table sizes a column by its name where that is wider, an empty text as its quotes, and every row where the sample is larger`() {
+        val result = Result(listOf("name"), listOf(listOf(""), listOf("abcdefgh")))
+        val whole = "+------------+\n| name       |\n+------------+\n| \"\"         |\n| \"abcdefgh\" |\n+------------+\n"
+        assertEquals(whole, grid(result, Table(sampleRows = Int.MAX_VALUE)))
+        assertEquals(whole, grid(result, Table(sampleRows = 2)))
+        assertEquals("+------+\n| name |\n+------+\n| \"\"   |\n| \"ab… |\n+------+\n", grid(result, Table(sampleRows = 1, wrap = false)))
+    }
+
+    @Test
+    fun `auto on a terminal and table both size and wrap as the table options say`() {
+        val result = Result(listOf("s"), listOf(listOf("ab"), listOf("abcd")))
+        val cut = "+------+\n| s    |\n+------+\n| \"ab\" |\n| \"ab… |\n+------+\n"
+        for (renderer in listOf(Renderer.of(Format.AUTO, terminal = true, Table(1, false)), Renderer.of(Format.TABLE, table = Table(1, false)))) {
+            assertEquals(cut, StringBuilder().also { renderer.render(result, it) }.toString().substringBefore("\n\n") + "\n")
+        }
+    }
 
     @Test
     fun `table prints a border as wide as its header, each column as wide as its widest value, and the count of rows`() {
