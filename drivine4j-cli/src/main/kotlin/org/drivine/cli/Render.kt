@@ -5,7 +5,10 @@ import org.drivine.query.GraphPath
 import org.drivine.query.GraphRelationship
 import java.math.BigDecimal
 import java.math.BigInteger
+import java.time.Duration
 import java.time.temporal.TemporalAccessor
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAmount
 
 /** Prints a statement's [Result] in one of the contract's formats ("Output"). Every line ends in `\n`, on Windows too. */
 fun interface Renderer {
@@ -72,8 +75,9 @@ object JsonRenderer : Renderer {
                 out.append(']')
             }
             is Array<*> -> write(value.asList(), out)
-            // A temporal value is its ISO 8601 text, which is what its toString is.
+            // A temporal value is its ISO 8601 text, which is what its toString is; a duration as Neo4j writes one.
             is TemporalAccessor -> string(value.toString(), out)
+            is TemporalAmount -> string(Durations.text(value), out)
             else -> string(value.toString(), out)
         }
     }
@@ -192,6 +196,8 @@ object PlainRenderer : Renderer {
                 out.append(']')
             }
             is Array<*> -> write(value.asList(), out, quote)
+            // A duration as Neo4j writes one, which its driver's toString doesn't.
+            is TemporalAmount -> out.append(Durations.text(value))
             // Double, Float, the whole numbers and a temporal value print as their toString does.
             else -> out.append(value.toString())
         }
@@ -308,9 +314,45 @@ class CsvRenderer : Renderer {
         null -> ""
         is CharSequence -> value.toString()
         is TemporalAccessor -> value.toString()
+        is TemporalAmount -> Durations.text(value)
         else -> StringBuilder().also { JsonRenderer.write(value, it) }.toString()
     }
 
     private fun field(text: String): String =
         if (text.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + text.replace("\"", "\"\"") + "\"" else text
+}
+
+/**
+ * A duration's text as Neo4j writes it, and so cypher-shell prints it, where its driver's `IsoDuration.toString` writes
+ * months, days and seconds whole (`P14M3DT14706.7S`). Months are years and months, days are days, and seconds are hours,
+ * minutes and seconds with up to nine places of fraction, trailing zeros left out; each part has its own sign, a part that
+ * is zero is left out, and a duration of none is `PT0S`. So `P14M` is `P1Y2M`, `P2W` is `P14D`, `PT36H` stays `PT36H`,
+ * `-P1Y` is `P-1Y` and `PT-1.5S` stays `PT-1.5S`, as cypher-shell 2026.10.1 was recorded printing them.
+ */
+internal object Durations {
+    /**
+     * [duration] as a driver gives one, the Neo4j driver's `IsoDuration`, which the CLI doesn't compile against: its
+     * months, days, seconds and nanoseconds, the units it has, read through [TemporalAmount]. An amount in any other unit
+     * prints as its own `toString`, which drops none of it.
+     */
+    fun text(duration: TemporalAmount): String {
+        if (duration.units.any { it !in UNITS }) return duration.toString()
+        fun unit(unit: ChronoUnit) = if (unit in duration.units) duration.get(unit) else 0L
+        val nanos = unit(ChronoUnit.NANOS)
+        // java.time's Duration keeps its nanoseconds' seconds in SECONDS, as IsoDuration does; a Period has no time.
+        return text(unit(ChronoUnit.MONTHS) + unit(ChronoUnit.YEARS) * 12, unit(ChronoUnit.DAYS), unit(ChronoUnit.SECONDS), nanos.toInt())
+    }
+
+    fun text(months: Long, days: Long, seconds: Long, nanos: Int): String {
+        if (months == 0L && days == 0L && seconds == 0L && nanos == 0) return "PT0S"
+        val text = StringBuilder("P")
+        (months / 12).takeIf { it != 0L }?.let { text.append(it).append('Y') }
+        (months % 12).takeIf { it != 0L }?.let { text.append(it).append('M') }
+        if (days != 0L) text.append(days).append('D')
+        // java.time's Duration writes the time as Neo4j does: hours, minutes and seconds, each with its own sign (PT-1.5S).
+        if (seconds != 0L || nanos != 0) text.append(Duration.ofSeconds(seconds, nanos.toLong()).toString().substring(1))
+        return text.toString()
+    }
+
+    private val UNITS = setOf(ChronoUnit.YEARS, ChronoUnit.MONTHS, ChronoUnit.DAYS, ChronoUnit.SECONDS, ChronoUnit.NANOS)
 }

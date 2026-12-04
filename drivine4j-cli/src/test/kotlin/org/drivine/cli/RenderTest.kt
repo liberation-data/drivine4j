@@ -200,4 +200,54 @@ class RenderTest {
         // A run's own: another run starts with no separator.
         assertEquals("n\n1\n", StringBuilder().also { CsvRenderer().render(Result(listOf("n"), listOf(listOf(1L))), it) }.toString())
     }
+
+    @Test
+    fun `a duration prints as cypher-shell 2026_10_1 was recorded printing it, from the driver's months, days, seconds and nanoseconds`() {
+        // (months, days, seconds, nanoseconds) as the Neo4j driver normalises each, its seconds floored and its nanoseconds from 0 up.
+        val recorded = listOf(
+            listOf(14L, 3L, 14706L, 700_000_000L) to "P1Y2M3DT4H5M6.7S",
+            listOf(0L, 0L, 0L, 0L) to "PT0S",
+            listOf(14L, 0L, 0L, 0L) to "P1Y2M",
+            listOf(0L, 0L, 129600L, 0L) to "PT36H",
+            listOf(0L, 0L, -2L, 500_000_000L) to "PT-1.5S",
+            listOf(0L, 1L, -1L, 0L) to "P1DT-1S",
+            listOf(0L, 0L, 0L, 1L) to "PT0.000000001S",
+            listOf(0L, 14L, 0L, 0L) to "P14D",
+            listOf(-12L, 0L, 0L, 0L) to "P-1Y",
+            listOf(0L, 1L, 43200L, 0L) to "P1DT12H",
+        )
+        for ((parts, text) in recorded) assertEquals(text, Durations.text(parts[0], parts[1], parts[2], parts[3].toInt()), "$parts")
+        // A fraction of a second below zero keeps its sign where no whole second is left; minutes and hours keep theirs.
+        assertEquals("PT-0.5S", Durations.text(0, 0, -1, 500_000_000))
+        assertEquals("PT-1H-1M-1.25S", Durations.text(0, 0, -3662, 750_000_000))
+        assertEquals("P-1Y-1M", Durations.text(-13, 0, 0, 0))
+        // Read through TemporalAmount, as the CLI is given the driver's IsoDuration: java.time's Duration has the same units.
+        assertEquals("PT36H", Durations.text(java.time.Duration.ofHours(36)))
+        assertEquals("P1Y2M3D", Durations.text(java.time.Period.of(1, 2, 3)))
+        // Each part keeps its own sign; minutes below zero with a fraction; the widest seconds.
+        assertEquals("P-1MT1S", Durations.text(-1, 0, 1, 0))
+        assertEquals("PT-1M-0.5S", Durations.text(0, 0, -61, 500_000_000))
+        assertEquals("PT-2562047788015215H-30M-8S", Durations.text(0, 0, Long.MIN_VALUE, 0))
+        assertEquals("PT-2562047788015215H-30M-7.999999999S", Durations.text(0, 0, Long.MIN_VALUE, 1))
+        // An amount in units a driver's duration doesn't have prints as its own toString, not as PT0S.
+        val hours = object : java.time.temporal.TemporalAmount {
+            override fun get(unit: java.time.temporal.TemporalUnit) = if (unit == java.time.temporal.ChronoUnit.HOURS) 2L else throw java.time.temporal.UnsupportedTemporalTypeException("$unit")
+            override fun getUnits() = listOf<java.time.temporal.TemporalUnit>(java.time.temporal.ChronoUnit.HOURS)
+            override fun addTo(temporal: java.time.temporal.Temporal) = temporal.plus(2, java.time.temporal.ChronoUnit.HOURS)
+            override fun subtractFrom(temporal: java.time.temporal.Temporal) = temporal.minus(2, java.time.temporal.ChronoUnit.HOURS)
+            override fun toString() = "PT2H"
+        }
+        assertEquals("PT2H", Durations.text(hours))
+    }
+
+    @Test
+    fun `plain, table, json and csv each print a duration as Neo4j writes one`() {
+        val duration = java.time.Period.ofMonths(14)
+        assertEquals("P1Y2M", plain(duration))
+        assertEquals("[P1Y2M]", plain(listOf(duration)))
+        assertEquals("\"P1Y2M\"", json(duration))
+        assertEquals("{\"d\":\"P1Y2M\"}", json(mapOf("d" to duration)))
+        assertEquals("d,l\nP1Y2M,\"[\"\"P1Y2M\"\"]\"\n", StringBuilder().also { CsvRenderer().render(Result(listOf("d", "l"), listOf(listOf(duration, listOf(duration)))), it) }.toString())
+        assertEquals(true, "| P1Y2M |" in table(Result(listOf("d"), listOf(listOf(duration)))))
+    }
 }
