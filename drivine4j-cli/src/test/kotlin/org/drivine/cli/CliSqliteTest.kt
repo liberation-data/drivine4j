@@ -122,10 +122,9 @@ class CliSqliteTest {
             dir.deleteRecursively()
         }
         assertEquals(CliRun(0, "n\n1\nm\n2\n", ""), runCli(memory + listOf("--format", "plain"), stdin = "RETURN 1 AS n;\nRETURN 2 AS m"))
-        // A command this build doesn't run yet fails as a statement does.
-        val later = runCli(memory + listOf("--format", "json"), stdin = ":use other\nRETURN 1 AS n;")
-        assertEquals(1, later.exit)
-        assertTrue(":use comes later" in later.stderr, later.stderr)
+        // :use on SQLite, which names no database, fails as a command does, and the run stops there.
+        val use = runCli(memory + listOf("--format", "json"), stdin = ":use other\nRETURN 1 AS n;")
+        assertEquals(CliRun(1, "", "drivine: sqlite names no database, so there's none to :use: --graph names the graph\n"), use)
     }
 
     @Test
@@ -149,10 +148,9 @@ class CliSqliteTest {
     }
 
     @Test
-    fun `an unknown command fails as cypher-shell says, and one of the contract's that comes later says so`() {
+    fun `an unknown command fails as cypher-shell says`() {
         val nope = runCli(memory + listOf("--format", "plain"), stdin = ":nope\nRETURN 1 AS a;\n")
         assertEquals(CliRun(1, "", "Could not find command :nope, use :help to see available commands\n"), nope)
-        assertTrue(":use comes later" in runCli(memory, stdin = ":use x\n").stderr)
     }
 
     @Test

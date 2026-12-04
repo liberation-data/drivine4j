@@ -216,6 +216,12 @@ data class Plan(
     /** `--sample-rows` and `--wrap`, for `table`. */
     val table: Table = Table(),
 ) {
+    /**
+     * This plan on the database or Oracle's service [database], over one the address names, or on the store's default
+     * where null, as `:use` moves a run: see [Store.open].
+     */
+    fun on(database: String?): Plan = copy(address = address.copy(database = null), database = database)
+
     override fun toString(): String =
         "Plan(address=$address, source=$source, format=$format, table=$table, user=$user, password=${password?.let { "***" }}, " +
             "continueOnFailure=$continueOnFailure, parameters=$parameters, explain=$explain, database=$database, graph=$graph, profile=$profile)"

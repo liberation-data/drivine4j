@@ -125,7 +125,12 @@ class Store private constructor(private val drivine: Drivine, private val scratc
         throw if (e !is Unreachable && Failures.unreachable(e)) Unreachable(e) else e
     }
 
+    /** Whether [close] has run: for the tests of `:use`, which closes the store it leaves. */
+    internal var closed = false
+        private set
+
     override fun close() {
+        closed = true
         try {
             drivine.close()
         } finally {

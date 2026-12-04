@@ -41,7 +41,7 @@ internal object Failures {
     private fun oracleUnreachable(code: Int) = code in 12500..12599 || code == 17002
 
     fun unreachable(failure: Throwable): Boolean =
-        generateSequence(failure) { it.cause.takeIf { cause -> cause !== it } }.take(MAX_DEPTH).any { cause ->
+        causes(failure).any { cause ->
             (named(cause.javaClass) && !forbiddenMessage(cause)) || (cause is SQLException && sqlUnreachable(cause))
         }
 
@@ -52,12 +52,14 @@ internal object Failures {
      * codes say for a permission refusal.
      */
     fun forbidden(failure: Throwable): Boolean =
-        generateSequence(failure) { it.cause.takeIf { cause -> cause !== it } }.take(MAX_DEPTH).any { cause ->
-            forbidden(cause.javaClass.name, cause)
-        }
+        causes(failure).any { cause -> forbidden(cause.javaClass.name, cause) }
 
     private fun forbidden(type: String, cause: Throwable) =
         (type == "org.neo4j.driver.exceptions.SecurityException" && cause.cause !is javax.net.ssl.SSLException) || forbiddenMessage(cause)
+
+    /** [failure] and its causes, as deep as Drivine's wrapping goes. */
+    fun causes(failure: Throwable): Sequence<Throwable> =
+        generateSequence(failure) { it.cause.takeIf { cause -> cause !== it } }.take(MAX_DEPTH)
 
     /** Jedis's `NOPERM`, a command the user, signed in, may not run: the statement's failure, as Neo4j's `Forbidden` is. */
     private fun forbiddenMessage(cause: Throwable) = cause.message.orEmpty().startsWith("NOPERM")
