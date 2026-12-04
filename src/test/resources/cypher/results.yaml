@@ -109,11 +109,50 @@ cases:
         ]]]
 
   - name: "Other values"
-    description: "Every other value comes back as PersistenceManager.query gives it, a map with a $t key of its own among them."
+    description: "Every other value but a temporal one comes back as PersistenceManager.query gives it, a map with a $t key of its own among them."
     steps:
       - cypher: "RETURN {`$t`: 'node', labels: []} AS m, [1, 'a'] AS l, null AS n"
         columns: ["m", "l", "n"]
         rows: [[{$map: {$t: "node", labels: []}}, [1, "a"], null]]
+
+  - name: "Temporal values"
+    description: "A temporal value comes back as its kind with its canonical text, as a graph engine's driver gives a temporal value, not as a text: a SQL store gives it so from its tag (drivine-cypher-spec#483). A text that looks like one stays a text."
+    steps:
+      - cypher: "RETURN date('2024-02-29') AS d, localtime('01:02:03') AS lt, localdatetime('2024-02-29T12:34:56') AS ldt, '2024-02-29' AS s"
+        columns: ["d", "lt", "ldt", "s"]
+        rows: [[{$t: "date", v: "2024-02-29"}, {$t: "localtime", v: "01:02:03"}, {$t: "localdatetime", v: "2024-02-29T12:34:56"}, "2024-02-29"]]
+      - except: [memgraph, falkordb]
+        note: "Memgraph takes a fraction of a second of three or six digits, and FalkorDB keeps whole seconds."
+        cypher: "RETURN localdatetime('2024-02-29T12:34:56.123456789') AS ldt"
+        columns: ["ldt"]
+        rows: [{$t: "localdatetime", v: "2024-02-29T12:34:56.123456789"}]
+      - except: [falkordb]
+        cypher: "RETURN datetime('2024-02-29T12:34:56.789+05:30') AS dt"
+        columns: ["dt"]
+        rows: [{$t: "datetime", v: "2024-02-29T12:34:56.789+05:30"}]
+      - except: [memgraph, falkordb]
+        note: "Memgraph's duration has no years or months."
+        cypher: "RETURN duration('P1Y2M3DT4H5M6.7S') AS du"
+        columns: ["du"]
+        rows: [{$t: "duration", v: "P1Y2M3DT4H5M6.7S"}]
+      - except: [memgraph, falkordb]
+        cypher: "RETURN time('12:34:56+01:00') AS t"
+        columns: ["t"]
+        rows: [{$t: "time", v: "12:34:56+01:00"}]
+
+  - name: "Temporal values held, in a list, a map and a node"
+    description: "A temporal value a node holds comes back as its kind, alone, in a list, in a map and in the node's properties, at any depth."
+    steps:
+      - cypher: "CREATE (:CyTest:Dated {d: date('2024-02-29'), ds: [date('2024-01-01'), date('2024-12-31')], ldt: localdatetime('2024-02-29T12:00:00'), s: '2024-02-29'})"
+      - cypher: "MATCH (n:Dated) RETURN n.d AS d, n.ds AS ds, {when: n.d, text: n.s} AS m, n.s AS s"
+        columns: ["d", "ds", "m", "s"]
+        rows: [[{$t: "date", v: "2024-02-29"}, [{$t: "date", v: "2024-01-01"}, {$t: "date", v: "2024-12-31"}], {when: {$t: "date", v: "2024-02-29"}, text: "2024-02-29"}, "2024-02-29"]]
+      - cypher: "MATCH (n:Dated) RETURN n"
+        columns: ["n"]
+        rows: [{$t: "node", labels: ["CyTest", "Dated"], properties: {d: {$t: "date", v: "2024-02-29"}, ds: [{$t: "date", v: "2024-01-01"}, {$t: "date", v: "2024-12-31"}], ldt: {$t: "localdatetime", v: "2024-02-29T12:00:00"}, s: "2024-02-29"}}]
+      - cypher: "MATCH (n:Dated) RETURN properties(n) AS p"
+        columns: ["p"]
+        rows: [{d: {$t: "date", v: "2024-02-29"}, ds: [{$t: "date", v: "2024-01-01"}, {$t: "date", v: "2024-12-31"}], ldt: {$t: "localdatetime", v: "2024-02-29T12:00:00"}, s: "2024-02-29"}]
 
   - name: "A node in a map or a list"
     description: "A node a returned map or list holds comes back with its labels too."
