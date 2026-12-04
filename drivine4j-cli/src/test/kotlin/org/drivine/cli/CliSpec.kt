@@ -146,6 +146,9 @@ class CliSpec(
     companion object {
         val FILES = listOf("queries.yaml", "writes.yaml", "temporal.yaml", "results.yaml")
 
+        /** The stores a hold of the CLI's own names, every one the CLI's tests run on. */
+        private val STORES = listOf("neo4j", "memgraph", "falkordb", "postgres", "oracle", "sqlite")
+
         /**
          * The steps that fail through the CLI alone, by file and case, as the runner's own holds are: each is run, and
          * must fail, so its hold is taken out when its fix lands. A parameter the CLI sets is a Cypher literal the store
@@ -247,9 +250,6 @@ class CliSpec(
             is String -> if (typed) value else withSeconds(value)
             else -> value
         }
-
-        /** The stores a hold of the CLI's own names, every one the CLI's tests run on. */
-        private val STORES = listOf("neo4j", "memgraph", "falkordb", "postgres", "oracle", "sqlite")
 
         /** A time of day, alone or in a moment, with no seconds: hours and minutes, then a zone or nothing. */
         private val NO_SECONDS = Regex("""^(-?\d{4,}-\d{2}-\d{2}T)?\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})?$""")
