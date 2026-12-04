@@ -4,7 +4,8 @@ The `drivine` command line: Cypher statements, from the argument, a file or stdi
 Neo4j, Memgraph, FalkorDB, Postgres, Oracle or SQLite, printed as `table`, `plain`, `json` or `csv`. On Postgres, Oracle and SQLite,
 Drivine compiles the Cypher to SQL, as it does in an application. Its contract is drivine-cypher-spec's
 [`cli/README.md`](https://github.com/liberation-data/drivine-cypher-spec/tree/main/cli) (liberation-data/drivine-cypher-spec#99).
-This build has part of it, for liberation-data/drivine4j#706 and #709: `--idle-timeout` comes later.
+This build has part of it, for liberation-data/drivine4j#706 and #709: `--idle-timeout`, `--transaction-timeout`, `--log`
+and `--driver-version` come later.
 
 ## Build
 
@@ -141,7 +142,7 @@ typed reads, so its SQL differs a little. A `:source` file's statements are expl
 run, as the store evaluates their expressions, and `:begin`, `:commit` and `:rollback` open and close nothing.
 
 **cypher-shell's flags that `drivine` takes:** `-a`/`--address`, `-u`/`--username`, `-d`/`--database`, `-f`/`--file`, `--format` (`auto`,
-`table`, `plain`, `json` and `csv`), `--sample-rows`, `--wrap`, `-P`/`--param`, `--non-interactive`, `-v`/`--version` and `-h`/`--help`. `-c`, `--continue` (cypher-shell's
+`table`, `plain`, `json` and `csv`), `--sample-rows`, `--wrap`, `-P`/`--param`, `--non-interactive`, `--history`, `-v`/`--version` and `-h`/`--help`. `-c`, `--continue` (cypher-shell's
 `--fail-at-end`), `-g`/`--graph`, `--profile`, `--type` and `--explain` are drivine's own. cypher-shell's `-p`/`--password`
 is refused: the password is `DRIVINE_PASSWORD`'s, a profile's or the prompt's.
 The rest of the contract's flags come later, and are refused, said so, as are cypher-shell's that the contract doesn't
