@@ -213,7 +213,7 @@ messages are.
 `sqlite::memory:` is a file in a directory of the run's own in the temp dir, as Drivine keeps a SQLite graph in a file
 that each connection opens. It's deleted when the run ends, by Ctrl-C or `kill` too; only `kill -9` leaves it there.
 
-**SQLite's library is cached.** On a SQLite store the CLI loads SQLite's native library from a cache of its version, which
+**SQLite's library is cached.** On a SQLite store the CLI loads SQLite's native library from a cache of the CLI's version, which
 its first run there writes, in a directory of sqlite-jdbc's version, `sqlite-jdbc-<its version>`, under
 `~/Library/Caches/drivine/<version>/` on macOS, `$XDG_CACHE_HOME/drivine/<version>/` (or `~/.cache/drivine/<version>/`)
 on Linux, and `%LOCALAPPDATA%\drivine\<version>\` on Windows. sqlite-jdbc would otherwise write it to a file of a new

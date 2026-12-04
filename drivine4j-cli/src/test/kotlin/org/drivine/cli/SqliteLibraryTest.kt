@@ -15,7 +15,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** SQLite's native library, cached by the CLI's version so a run loads the same file each time (#946). */
+/** SQLite's native library, cached by the CLI's version and sqlite-jdbc's, so a run loads the same file each time (#946). */
 class SqliteLibraryTest {
 
     private val home = File("/home/someone")

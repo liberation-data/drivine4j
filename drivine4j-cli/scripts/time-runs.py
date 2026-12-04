@@ -5,8 +5,8 @@
 
 It times `--version`; one statement on `sqlite::memory:` cold, where SQLite's library isn't in the cache yet, and then
 warm, where it is (the CLI writes it there on its first run, see README.md); and a Bolt address whose connection is
-refused, which needs no store. Each run is given a home of its own, empty at the start, so the first SQLite run is cold
-whatever the runner's home holds. A warm or repeated run's time is the median of five. cli-native.yml and
+refused, which needs no store. The runs share a home of their own, empty at the start, so the first SQLite run is cold
+whatever the runner's home holds, and the later ones find the library it cached. A warm or repeated run's time is the median of five. cli-native.yml and
 cli-macos-signed.yml run it.
 """
 import os
