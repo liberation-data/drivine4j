@@ -1,5 +1,13 @@
 package org.drivine.cli
 
+import org.jline.reader.LineReader
+import org.jline.reader.LineReaderBuilder
+import org.jline.reader.impl.LineReaderImpl
+import org.jline.terminal.Terminal
+import org.jline.terminal.TerminalBuilder
+import org.jline.terminal.spi.SystemStream
+import org.jline.terminal.spi.TerminalProvider
+
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileDescriptor
@@ -37,9 +45,29 @@ fun main(args: Array<String>) {
     exitProcess(
         Cli(
             System.getenv(), out, err, stdin = { InputStreamReader(System.`in`, Charsets.UTF_8) },
-            stdinTerminal = terminal, stdoutTerminal = terminal, askPassword = ::askPassword,
+            stdinTerminal = terminal || (replWanted(args.toList()) && stdinTerminal()), stdoutTerminal = terminal,
+            // The console's prompt is written to stdout, so where stdin alone is a terminal, as for the REPL with stdout
+            // piped, it's asked on JLine's terminal, whose prompt is on stderr.
+            askPassword = { user -> if (terminal) askPassword(user) else askPasswordOnStderr(user) },
         ).run(args.toList()),
     )
+}
+
+/** Whether [args] start the REPL where stdin is a terminal: no statement, `-c`, `-f` or `--non-interactive`. */
+private fun replWanted(args: List<String>): Boolean = try {
+    (Args.parse(args) as? Parsed.Run)?.invocation?.let { it.inputs.isEmpty() && it.files.isEmpty() && !it.nonInteractive } ?: false
+} catch (e: BadInvocation) {
+    false
+}
+
+/**
+ * Whether stdin alone is a terminal, as where stdout is piped or a file: the REPL's still, as the contract's "The REPL"
+ * says, its prompts on stderr. Asked of JLine's exec provider, which runs `test -t 0`, so only where the REPL would run.
+ */
+private fun stdinTerminal(): Boolean = try {
+    TerminalProvider.load("exec").isSystemStream(SystemStream.Input)
+} catch (e: Exception) {
+    false
 }
 
 /**
@@ -52,9 +80,31 @@ private fun askPassword(user: String?): String? {
 }
 
 /**
+ * Asks for the password of [user] as [askPassword] does, on JLine's terminal, where stdin alone is a terminal: its prompt
+ * on stderr, as stdout may be a file. Null where the terminal's input ends (Ctrl-D); Ctrl-C ends the CLI with 130, as it
+ * does at the console's prompt.
+ */
+private fun askPasswordOnStderr(user: String?): String? = try {
+    TerminalBuilder.builder().system(true).build().use { terminal ->
+        val prompt = if (user.isNullOrEmpty()) "Password: " else "Password for $user: "
+        readPassword(LineReaderBuilder.builder().terminal(terminal).build(), prompt) { exitProcess(ExitCode.INTERRUPTED) }
+    }
+} catch (e: IOException) {
+    null
+}
+
+/**
+ * [reader]'s line at [prompt], echoing nothing: null at the input's end (Ctrl-D), and [interrupted] at Ctrl-C, read as
+ * the REPL's [TerminalLines] reads it ([readOrInterrupted]).
+ */
+internal fun readPassword(reader: LineReader, prompt: String, interrupted: () -> Nothing): String? =
+    // A mask of NULL_MASK echoes nothing.
+    readOrInterrupted({ reader.readLine(prompt, LineReaderImpl.NULL_MASK) }, interrupted)
+
+/**
  * Whether stdin and stdout are terminals: where with no input given the REPL would run, and where `auto` prints `table`.
  * Java can't ask of one stream alone, so a run typed at a terminal with its stdout piped is taken as not one, and prints
- * `plain`, as `auto` is to where stdout isn't a terminal. On JDK 21, which the CLI compiles against,
+ * `plain`, as `auto` is to where stdout isn't a terminal; whether the REPL runs is asked of stdin alone ([stdinTerminal]). On JDK 21, which the CLI compiles against,
  * the console is there only where stdin and stdout both are terminals. From JDK 22, as the native image's GraalVM 25 is,
  * it's there where they aren't too, and `Console.isTerminal` says: called by reflection, as JDK 21 has no such method,
  * which the native image's metadata registers (`java.io.Console`). A pipe or a file on stdin is never a terminal here.
@@ -87,6 +137,8 @@ class Cli(
      * answer can't be had. In process, as in the tests, nothing is asked.
      */
     private val askPassword: (String?) -> String? = { null },
+    /** Makes the REPL's terminal: null for the process's own. A test gives one of its own making. */
+    private val terminal: (() -> Terminal)? = null,
 ) {
 
     /**
@@ -134,6 +186,15 @@ class Cli(
         } catch (e: Unreachable) {
             return unreachable(plan, e)
         }
+        if (plan.source == Source.Repl) {
+            var session: Session? = null
+            return try {
+                repl(plan, store) { session = it }
+            } finally {
+                // As below: the store the REPL ended on, which a :use may have moved it to.
+                (session?.store ?: store).close()
+            }
+        }
         var session: Session? = null
         return try {
             reader(plan.source).use { reader ->
@@ -151,6 +212,51 @@ class Cli(
         } finally {
             // The store the run ended on: the one it opened, or the one a :use moved it to, which closed the one before.
             (session?.store ?: store).close()
+        }
+    }
+
+    /**
+     * The REPL on [store], on the terminal [terminal] makes, or the process's: see [Repl]. It goes on past a failure, as
+     * `--continue` does, and says its banner, Ctrl-C's line and `Bye!` on stderr.
+     */
+    private fun repl(plan: Plan, store: Store, started: (Session) -> Unit): Int {
+        val terminal = terminal?.invoke() ?: TerminalBuilder.builder().system(true)
+            .signalHandler(Terminal.SignalHandler.SIG_DFL)
+            .build()
+            .apply {
+                // Ctrl-C while a statement runs ends the run with 130, as outside the REPL: JLine's own reading of it is
+                // at the prompt. Ended as the JVM ends it, with the shutdown hooks run, so sqlite::memory:'s scratch is
+                // deleted: SIG_DFL, the OS's, would kill the process with none run.
+                handle(Terminal.Signal.INT) { Runtime.getRuntime().exit(ExitCode.INTERRUPTED) }
+            }
+        return terminal.use {
+            val say = { line: String -> fail(ExitCode.OK, line); Unit }
+            val session = Session(
+                store, Renderer.of(plan.format, stdoutTerminal, plan.table), output, dir, continueOnFailure = true, plan.explain,
+                open = { withoutMark(it.bufferedReader(Charsets.UTF_8)) },
+                reopen = { database -> Store.open(plan.on(database)) },
+            ).also(started)
+            // The -P parameters, before the REPL starts: one that fails ends the run with 1, as the contract's Parameters says.
+            val assigned = session.run(plan.parameters, emptyList<Input>().iterator())
+            if (assigned != ExitCode.OK) return@use assigned
+            // Connected before the banner says so, as cypher-shell is: a store that can't be reached ends the run with 3
+            // here. Any other failure of the statement, as Neo4j's system database refusing plain Cypher, is no reason not to start.
+            try {
+                store.run("RETURN 1")
+            } catch (e: Unreachable) {
+                return@use unreachable(plan, e)
+            } catch (e: Exception) {
+                trace(e)
+            }
+            say(Repl.banner(plan.address.store, plan.address, plan.user))
+            // A relative --history is the working directory's, as a relative -f is.
+            val history = when (val given = plan.history) {
+                null -> Repl.defaultHistory(home)
+                is History.File -> History.File(File(given.path).let { if (it.isAbsolute) it else File(dir, given.path) }.path)
+                else -> given
+            }
+            Repl(terminal, history, plan.profile ?: plan.address.store.flag, say)
+                .run(session)
         }
     }
 
@@ -181,6 +287,8 @@ class Cli(
         is Source.Text -> StringReader(source.cypher)
         is Source.File -> withoutMark(source.file.bufferedReader(Charsets.UTF_8))
         Source.Stdin -> withoutMark(BufferedReader(stdin()))
+        // The REPL reads its terminal: see repl.
+        Source.Repl -> throw IllegalStateException("the REPL reads no stream")
     }
 
     /**

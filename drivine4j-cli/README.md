@@ -4,7 +4,7 @@ The `drivine` command line: Cypher statements, from the argument, a file or stdi
 Neo4j, Memgraph, FalkorDB, Postgres, Oracle or SQLite, printed as `table`, `plain`, `json` or `csv`. On Postgres, Oracle and SQLite,
 Drivine compiles the Cypher to SQL, as it does in an application. Its contract is drivine-cypher-spec's
 [`cli/README.md`](https://github.com/liberation-data/drivine-cypher-spec/tree/main/cli) (liberation-data/drivine-cypher-spec#99).
-This build has part of it, for liberation-data/drivine4j#706 and #709: the REPL comes later.
+This build has part of it, for liberation-data/drivine4j#706 and #709: `--idle-timeout` comes later.
 
 ## Build
 
@@ -89,7 +89,7 @@ drivine -a sqlite:graph.db --continue < statements.cypher
 ```
 
 The statements are the argument's, `-c`'s, a `-f` file's, or, with none of those, stdin's. Stdin is read only where it
-isn't a terminal or `--non-interactive` is given: on a terminal, that's the REPL, which comes later. Each is split into
+isn't a terminal or `--non-interactive` is given: on a terminal, that's the REPL (below). Each is split into
 statements on `;`, but not on one inside a string, a backticked name or a comment, as the contract's "Files" says, and
 each statement runs in a transaction of its own as it's read, its result printed as it comes. So a file larger than
 memory, as an export may be, runs as it's read. The first statement that fails stops the run, with the results before
@@ -146,6 +146,21 @@ run, as the store evaluates their expressions, and `:begin`, `:commit` and `:rol
 is refused: the password is `DRIVINE_PASSWORD`'s, a profile's or the prompt's.
 The rest of the contract's flags come later, and are refused, said so, as are cypher-shell's that the contract doesn't
 take, as unknown flags.
+
+**The REPL.** On a terminal, with no statement, `-f` or `--non-interactive`, `drivine` reads statements as they're typed,
+with JLine for its line editing, as the contract's "The REPL" says. It prints the banner, `Connected to SQLite at
+sqlite::memory:.` and two lines more, to stderr, and prompts `drivine@NAME> `, NAME being the profile or the store's type,
+`drivine@NAME# ` inside a transaction (never on FalkorDB), and `  > ` on a statement's lines after its first. A statement
+runs once its `;` ends it; a failure prints its message and the REPL goes on, as `--continue` does. With stdout piped or
+a file, it's still the REPL, as stdin is the terminal: its prompts go to stderr and, with no `--format`, its results print `plain`. Up and down step
+through the history, which is `~/.drivine/history` (mode 0600) unless `--history` gives a file (a relative one in the
+working directory), `in-memory` or `disable`, and keeps each statement and command whole, as `MILLIS:TEXT`, as
+cypher-shell does. A file that can't be made, or read as UTF-8 lines of `MILLIS:TEXT`, keeps the history for the session
+alone, and says so, its text left as it was. Ctrl-C drops the
+statement being typed, and while a statement runs ends the CLI with 130, `sqlite::memory:`'s file deleted; `:exit`,
+`:quit` or Ctrl-D leaves with `Bye!` and exit code 0, whatever failed, but 3 where the store can't be reached. The terminal is JLine's exec provider, which runs `stty`, so the native image needs no JNI for it; cli-native.yml
+drives the binary's REPL on a pseudo-terminal (`scripts/repl-smoke.py`). Tests drive it on a terminal of their own
+(`ReplTest`), as `cli.yaml`'s runner gives no terminal.
 
 **Formats.** `table` prints each result as cypher-shell's `verbose` does: the table, its count of rows, the timing line,
 and the store's counts of what the statement wrote, as `Created 1 node, added 1 label`, on Neo4j and Memgraph; FalkorDB

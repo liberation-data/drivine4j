@@ -42,6 +42,9 @@ dependencies {
     // .drivine.yml, the profiles, is YAML: read as a tree, with the Jackson the core brings
     implementation platform('com.fasterxml.jackson:jackson-bom:2.19.2')
     implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-yaml'
+    // The REPL's line editing and history. Its terminal is JLine's own exec provider, which runs stty and needs no JNI,
+    // so it works in the native image, whose metadata jline-terminal ships.
+    implementation 'org.jline:jline-reader:3.30.17'
 
     // The JDBC drivers, which the core leaves to the application: the versions the root build's tests run
     runtimeOnly 'org.postgresql:postgresql:42.7.8'

@@ -69,7 +69,7 @@ class ArgsTest {
     fun `an unknown flag, or one of the contract's that comes later, is named`() {
         assertTrue("--change-password" in refused("--change-password"))
         assertTrue("--log" in refused("--log", "debug"))
-        assertTrue("comes later" in refused("--history", "f"))
+        assertTrue("comes later" in refused("--idle-timeout", "1m"))
     }
 
     @Test
@@ -109,7 +109,19 @@ class ArgsTest {
     }
 
     @Test
-    fun `after the flags, two inputs, a file that can't be read, no input on a terminal and no address are refused in that order`() {
+    fun `history is a file, in-memory or disable, after a space or an equals sign, and the default where it isn't given`() {
+        assertEquals(null, run().history)
+        assertEquals(History.File("/tmp/h"), run("--history", "/tmp/h").history)
+        assertEquals(History.InMemory, run("--history=in-memory").history)
+        assertEquals(History.Disabled, run("--history", "disable").history)
+        assertTrue("--history needs" in refused("--history", ""))
+        assertTrue("--history needs a value" in refused("--history"))
+        val env = mapOf("DRIVINE_ADDRESS" to "sqlite::memory:")
+        assertEquals(History.InMemory, run("--history", "in-memory").check(env, stdinTerminal = true).history)
+    }
+
+    @Test
+    fun `after the flags, two inputs, a file that can't be read and no address are refused in that order`() {
         fun refusedAfter(vararg args: String, terminal: Boolean = false) =
             assertFailsWith<BadInvocation> { run(*args).check(emptyMap(), stdinTerminal = terminal) }.message!!
         assertTrue("not two" in refusedAfter("RETURN 1", "RETURN 2"))
@@ -117,12 +129,11 @@ class ArgsTest {
         assertTrue("not two" in refusedAfter("-f", "x.cypher", "-f", "y.cypher"))
         // A file that can't be read is checked before the address: nothing could run.
         assertEquals("drivine: can't read -f nope.cypher: no such file, or not one this user can read", refusedAfter("-f", "nope.cypher"))
-        assertTrue("the REPL comes later" in refusedAfter(terminal = true))
         assertTrue("DRIVINE_ADDRESS" in refusedAfter("RETURN 1"))
     }
 
     @Test
-    fun `the statements are the text's, a file's, or stdin's where none is given, unless it's a terminal`() {
+    fun `the statements are the text's, a file's, or stdin's where none is given, or the REPL's where it's a terminal`() {
         val env = mapOf("DRIVINE_ADDRESS" to "sqlite::memory:")
         assertEquals(Source.Text("RETURN 1"), run("RETURN 1").check(env).source)
         assertEquals(Source.Text("RETURN 2"), run("-c", "RETURN 2").check(env).source)
@@ -138,6 +149,9 @@ class ArgsTest {
         }
         assertEquals(Source.Stdin, run().check(env).source)
         assertEquals(Source.Stdin, run("--non-interactive").check(env, stdinTerminal = true).source)
+        // No input on a terminal is the REPL's.
+        assertEquals(Source.Repl, run().check(env, stdinTerminal = true).source)
+        assertEquals(Source.Text("RETURN 1"), run("RETURN 1").check(env, stdinTerminal = true).source)
         assertEquals(true, run("--continue", "RETURN 1").check(env).continueOnFailure)
     }
 

@@ -53,6 +53,10 @@ internal class Session(
     /** Whether a schema command has run on its own inside `:begin` in this run, which warns once. */
     private var warnedSchemaAlone = false
 
+    /** Whether a transaction that `:begin` opened is open: the REPL's prompt shows `#` then. */
+    var inTransaction: Boolean = false
+        private set
+
     /** How [inputs] ended, which says what the run does next. */
     private sealed interface Outcome {
         /** The input ended. */
@@ -223,7 +227,12 @@ internal class Session(
     private fun begin(inputs: Sources): Outcome? = try {
         ranInTransaction = false
         store.transaction {
-            val outcome = inputs(inputs, transaction = true)
+            inTransaction = true
+            val outcome = try {
+                inputs(inputs, transaction = true)
+            } finally {
+                inTransaction = false
+            }
             if (outcome != Outcome.Committed) throw Rollback(outcome)
         }
         null
