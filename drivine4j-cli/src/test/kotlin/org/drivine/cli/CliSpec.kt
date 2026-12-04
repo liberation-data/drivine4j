@@ -152,6 +152,9 @@ class CliSpec(
          * works out (`:param`), where the library binds the value as it is.
          */
         private val HELD_HERE: Map<String, Map<String, List<CypherSpec.Hold>>> = mapOf(
+            TYPED to listOf("Temporal values", "Temporal values held, in a list, a map and a node").associateWith {
+                listOf(CypherSpec.Hold(UNTYPED_JSON, on = STORES, skip = true))
+            },
             "queries.yaml" to mapOf(
                 // A map literal with an empty key, `{``: 9}`, fails on Oracle (ORA-40595), where a parameter of that map works.
                 "A key worked out at run time" to listOf(CypherSpec.Hold(EMPTY_KEY, on = listOf("oracle"), steps = listOf(13))),
@@ -159,6 +162,14 @@ class CliSpec(
         )
 
         private const val EMPTY_KEY = "liberation-data/drivine-cypher-spec#438"
+
+        /**
+         * `results.yaml`'s temporal values are tagged with their kind (drivine-cypher-spec#483), which the CLI's json doesn't
+         * write: it writes a temporal value as its text, a string, as the contract's "json writes a temporal value as its ISO
+         * 8601 text" says, so `date('2024-02-29')` and `'2024-02-29'` read back alike. The root module's
+         * CypherResultsCrossEngineTest runs these cases through `queryResult` on every store.
+         */
+        private const val UNTYPED_JSON = "the CLI's json writes a temporal value as a string, without its kind"
 
         /** The holds of [spec]'s steps: the runner's own, and those of the CLI's ([HELD_HERE]). */
         internal fun held(spec: CypherSpec): Map<String, List<CypherSpec.Hold>> {
@@ -233,8 +244,26 @@ class CliSpec(
                 }
             }
             is List<*> -> value.map { value(it, typed) }
+            is String -> if (typed) value else withSeconds(value)
             else -> value
         }
+
+        /** The stores a hold of the CLI's own names, every one the CLI's tests run on. */
+        private val STORES = listOf("neo4j", "memgraph", "falkordb", "postgres", "oracle", "sqlite")
+
+        /** A time of day, alone or in a moment, with no seconds: hours and minutes, then a zone or nothing. */
+        private val NO_SECONDS = Regex("""^(-?\d{4,}-\d{2}-\d{2}T)?\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})?$""")
+
+        /**
+         * [text] with `:00` seconds where it is a time of day, or a moment, with none: the CLI prints a temporal value as
+         * cypher-shell does, as Java writes it, which drops zero seconds (`12:00`), where the spec's files write a SQL
+         * store's value as the store gives it to `PersistenceManager.query`, always with its seconds (`12:00:00`).
+         */
+        internal fun withSeconds(text: String): String =
+            NO_SECONDS.matchEntire(text)?.let { match ->
+                val zone = match.groupValues[2]
+                text.removeSuffix(zone) + ":00" + zone
+            } ?: text
 
         /** [value], a spec parameter, as a Cypher literal for `:param`: NaN and the infinities as a division that gives them. */
         fun literal(value: Any?): String = when (value) {
