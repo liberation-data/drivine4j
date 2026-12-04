@@ -10,7 +10,9 @@ package org.drivine.query
  * classes.
  *
  * A value is what `query` gives for it, except a node, a relationship and a path, at any depth in a list or a map: they are
- * a [GraphNode], a [GraphRelationship] and a [GraphPath], which keep the labels and type that `query` drops. It is the same
+ * a [GraphNode], a [GraphRelationship] and a [GraphPath], which keep the labels and type that `query` drops; and a temporal
+ * value, which `query` gives as its text on Postgres, Oracle and SQLite, is the `java.time` value Neo4j's driver gives, a
+ * duration its `IsoDuration` (drivine-cypher-spec#483). It is the same
  * on every store: on Postgres, Oracle and SQLite, the Cypher compiler gives the columns and tags each node and relationship
  * (see drivine-cypher-spec's `results.yaml`, which pins what each store gives).
  *
