@@ -119,7 +119,7 @@ class IndexManager internal constructor(
         listings().flatMap { query -> introspect(query)?.let { driver.store.parseIndexRows(it) } ?: emptyList() }.distinct()
 
     /** Every managed index, as [list] gives them, with the aliases its record keeps (see [SchemaAliases]). */
-    internal fun recorded(): List<RecordedItem> =
+    fun recorded(): List<RecordedItem> =
         listings().flatMap { query -> introspect(query)?.let { recordedItems(it, driver.store::parseIndexRows) } ?: emptyList() }.distinct()
 
     /** The listings of every kind of index the store has, each statement once. */
