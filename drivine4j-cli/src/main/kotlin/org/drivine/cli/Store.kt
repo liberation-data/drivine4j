@@ -1,5 +1,6 @@
 package org.drivine.cli
 
+import com.zaxxer.hikari.HikariDataSource
 import org.drivine.Drivine
 import org.drivine.connection.ConnectionProperties
 import org.drivine.connection.DataSourceMap
@@ -145,6 +146,35 @@ class Store private constructor(private val drivine: Drivine, private val scratc
     } catch (e: Exception) {
         throw if (e !is Unreachable && Failures.unreachable(e)) Unreachable(e) else e
     }
+
+    /**
+     * Whether each transaction `:begin` opens runs on a session of its own, the sessions it leaves closed once it has
+     * committed or rolled back ([renewSessions]): on Oracle, where a session keeps the memory of each compiled statement
+     * it ran, which a replay of an `apoc.export.cypher` file, each batch's literal statement its own, grew past the
+     * instance's `PGA_AGGREGATE_LIMIT` in about 2,000 nodes (ORA-04036, liberation-data/drivine4j#955). Closing the
+     * session gives it back. A statement outside `:begin` runs on the session as before. Settable for the tests.
+     */
+    internal var sessionPerTransaction: Boolean = type == StoreType.ORACLE
+
+    /** How many times [renewSessions] has run: for the tests. */
+    internal var renewals = 0
+        private set
+
+    /**
+     * Closes the sessions the store's pool holds, with what each session keeps of the statements it ran, so that the
+     * next statement runs on a new one, set up as each new session is (HikariCP's `softEvictConnections`: an idle
+     * session is closed now, and one in use as it is given back). The pool opens new ones as it needs them. Nothing runs
+     * on a store that pools no sessions, a graph engine's.
+     */
+    fun renewSessions() {
+        val pool = (drivine.databaseRegistry.connectionProvider(NAME) as? NativeDriverSource<*>)?.nativeDriver as? HikariDataSource ?: return
+        pool.hikariPoolMXBean?.softEvictConnections() ?: return
+        renewals++
+    }
+
+    /** The store's sessions, on a SQL store: for the tests, which ask Oracle which session a statement runs on. */
+    internal val dataSource: javax.sql.DataSource?
+        get() = (drivine.databaseRegistry.connectionProvider(NAME) as? NativeDriverSource<*>)?.nativeDriver as? javax.sql.DataSource
 
     /** Whether [close] has run: for the tests of `:use`, which closes the store it leaves. */
     internal var closed = false

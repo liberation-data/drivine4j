@@ -106,7 +106,12 @@ it or `:rollback` rolls it back; an input that ends inside one rolls it back, an
 `--continue`, a statement that fails inside one, or a `:param` whose expression does, rolls it back too, and the
 statements after it run on their own, so a `:commit` after them fails, as no transaction is open; a command that fails,
 as `:nope`, leaves it open. On FalkorDB, which has no multi-statement transactions, `:begin`
-warns on stderr and each statement commits as it runs; `:commit` does nothing, and `:rollback` fails. `-P` (or
+warns on stderr and each statement commits as it runs; `:commit` does nothing, and `:rollback` fails. On Oracle each
+transaction runs on a session of its own: the sessions it ran on are closed once it commits or rolls back, and the next
+statement opens a new one, as Oracle keeps in a session the memory of each compiled statement it ran. A replay of an
+`apoc.export.cypher` file, whose batches are each a statement of their own, ran a single session past the instance's
+`PGA_AGGREGATE_LIMIT` (ORA-04036) in about 2,000 nodes (#955). The parameters are the run's, not the session's, so they
+carry on, and a statement outside `:begin` runs on the session there is, as before. `-P` (or
 `--param`) and `:param` take `NAME => EXPRESSION`, `NAME=EXPRESSION` or a map, `{NAME: EXPRESSION, …}`: the store
 evaluates the expression, as `RETURN expression`, and every statement after is given it. A `-P` whose expression fails
 ends the run with 1 before any statement runs. `:params` prints them, a text in `'…'`, and `:params clear` clears them.
