@@ -1,6 +1,7 @@
 package org.drivine.backend.postgres
 
 import org.drivine.backend.oracle.OracleLowerCopies
+import org.drivine.cypher.store.ValueLayout
 import org.drivine.model.LowerCopies
 import org.drivine.schema.LowerCopyStatements
 
@@ -14,10 +15,15 @@ internal class PostgresLowerCopies(private val graph: PostgresGraph) : LowerCopy
     /** The copies are on the graph's nodes and their record in its catalog, so the graph is made first where it is not yet. */
     override val prepare: String = graph.ensuring
 
+    /**
+     * The value is read where the node holds it, `$$mail` for `$mail` ([ValueLayout.escape]), and the copy is named for
+     * the user's name, `__drivine.lower.$mail`, as every lookup and the index over the copy read it (#950).
+     */
     override fun fill(label: String, property: String): String {
-        val value = PostgresSql.property("m", property)
+        val held = ValueLayout.escape(property)
+        val value = PostgresSql.property("m", held)
         val copy = PostgresSql.property("m", LowerCopies.of(property))
-        val key = PostgresSql.literal(property)
+        val key = PostgresSql.literal(held)
         val copyKey = PostgresSql.literal(LowerCopies.of(property))
         return """
             WITH written AS (

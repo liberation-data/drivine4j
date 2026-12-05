@@ -2,6 +2,7 @@ package sample.caseinsensitive
 
 import org.drivine.annotation.CaseInsensitive
 import org.drivine.annotation.Direction
+import org.drivine.annotation.GraphProperty
 import org.drivine.annotation.GraphRelationship
 import org.drivine.annotation.GraphView
 import org.drivine.annotation.NodeFragment
@@ -56,6 +57,14 @@ data class CiReturningPlain(@NodeId val id: String, val email: String? = null)
 @NodeFragment(labels = ["CiPlanned"])
 data class CiPlanned(@NodeId val id: String, @CaseInsensitive val email: String? = null)
 
+/** Its email is stored as `$mail`, which Oracle, Postgres and SQLite hold as `$$mail`; its copy is `__drivine.lower.$mail` on every store (#950). */
+@NodeFragment(labels = ["CiDollar"])
+data class CiDollar(@NodeId val id: String, @CaseInsensitive @GraphProperty("\$mail") val mail: String? = null)
+
+/** [CiDollar]'s property, unique whatever its case. */
+@NodeFragment(labels = ["CiDollarMember"])
+data class CiDollarMember(@NodeId val id: String, @CaseInsensitive @GraphProperty("\$mail") val mail: String? = null)
+
 /** An account and those it knows, each a `@CaseInsensitive` account: a lookup on the root reads the copy, one on a friend does not. */
 @GraphView
 data class CiAccountView(
@@ -82,6 +91,15 @@ class CiEmailQueryDsl(override val nodeAlias: String = "n") : NodeReference {
 
     companion object {
         val INSTANCE = CiEmailQueryDsl()
+    }
+}
+
+class CiDollarQueryDsl(override val nodeAlias: String = "n") : NodeReference {
+    val id = StringPropertyReference(nodeAlias, "id")
+    val mail = StringPropertyReference(nodeAlias, "\$mail")
+
+    companion object {
+        val INSTANCE = CiDollarQueryDsl()
     }
 }
 

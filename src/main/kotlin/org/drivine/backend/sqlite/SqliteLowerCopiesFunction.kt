@@ -1,5 +1,6 @@
 package org.drivine.backend.sqlite
 
+import org.drivine.cypher.store.ValueLayout
 import org.drivine.model.LowerCopies
 import org.sqlite.Function
 import java.sql.Connection
@@ -13,6 +14,9 @@ import java.sql.Connection
  * SQLite has no update that a query reads, so the statement that fills the copies in and counts them
  * calls this, as one that deletes calls [SqliteDeleteFunction]. The update runs on the connection the
  * statement runs on, in its transaction.
+ *
+ * The value is read where the node holds it, `$$mail` for `$mail` ([ValueLayout.escape]), and the copy is named for the
+ * user's name, `__drivine.lower.$mail`, as every lookup and the index over the copy read it (#950).
  */
 internal class SqliteLowerCopiesFunction(private val connection: Connection) : Function() {
 
@@ -21,7 +25,7 @@ internal class SqliteLowerCopiesFunction(private val connection: Connection) : F
         val label = requireNotNull(value_text(1)) { "drivine_lower_copies names no label." }
         val property = requireNotNull(value_text(2)) { "drivine_lower_copies names no property." }
         val path = SqliteSql.path(LowerCopies.of(property))
-        fun value(alias: String) = SqliteSql.property(alias, property)
+        fun value(alias: String) = SqliteSql.property(alias, ValueLayout.escape(property))
         fun lowered(alias: String) = "${SqliteFunctions.LOWER}(${value(alias)})"
         val sql = """
             UPDATE ${graph.nodes} AS n

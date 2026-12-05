@@ -345,12 +345,17 @@ ${eachShape { index, shape -> joiner(index, shape, outgoing = false) }}
      * node holds once the step has written it, and none where it holds nothing. Oracle lowercases it,
      * as it lowercases what a lookup compares the copy with. It is read and written as a `CLOB`, so a
      * text past what a `VARCHAR2` holds has its copy too. See [LowerCopies].
+     *
+     * The step names each property as the node holds it, `$$mail` for `$mail`; the copy is named for the user's name, one
+     * `$` fewer where the key begins with two ([org.drivine.cypher.store.ValueLayout.unescape]), as every lookup and the
+     * index over the copy read it (#950).
      */
     private fun lowering(): String = """
     -- Writes to a node's properties the lowercased copy of each property the step names, from the
     -- property as it now is, and removes the copy of one that has no value.
     PROCEDURE lower_props(p_keys JSON_ARRAY_T, p_props IN OUT NOCOPY JSON_OBJECT_T) IS
         v_key   VARCHAR2(4000);
+        v_copy  VARCHAR2(4000);
         v_lower CLOB;
     BEGIN
         IF p_keys IS NULL THEN
@@ -358,15 +363,17 @@ ${eachShape { index, shape -> joiner(index, shape, outgoing = false) }}
         END IF;
         FOR i IN 0 .. p_keys.get_size - 1 LOOP
             v_key := p_keys.get_string(i);
+            -- The key is the property as the node holds it; its copy is named for the user's name, ${'$'}mail for ${'$'}${'$'}mail.
+            v_copy := '${LowerCopies.PREFIX}' || CASE WHEN SUBSTR(v_key, 1, 2) = '${'$'}${'$'}' THEN SUBSTR(v_key, 2) ELSE v_key END;
             v_lower := NULL;
             IF p_props.has(v_key) AND NOT p_props.get(v_key).is_null THEN
                 v_lower := LOWER(p_props.get_clob(v_key));
             END IF;
             -- Oracle keeps an empty text as null, so an empty property has no copy.
             IF v_lower IS NULL OR LENGTH(v_lower) = 0 THEN
-                p_props.remove('${LowerCopies.PREFIX}' || v_key);
+                p_props.remove(v_copy);
             ELSE
-                p_props.put('${LowerCopies.PREFIX}' || v_key, v_lower);
+                p_props.put(v_copy, v_lower);
             END IF;
         END LOOP;
     END;

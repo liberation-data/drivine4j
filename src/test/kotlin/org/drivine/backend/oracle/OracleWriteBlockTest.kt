@@ -162,6 +162,22 @@ class OracleWriteBlockTest {
     }
 
     @Test
+    fun `lower_props reads each property as the node holds it, and names its copy for the user's name, one dollar fewer where it begins with two (#950)`() {
+        val plan = WritePlan(blocks)
+        plan.node(plan.shape(listOf("P"), "id"), "id", "p", "p", listOf("P"), NodeWrites(lower = listOf("\$mail")))
+        val lowering = plan.text(WriteReturns.STAMPS).substringAfter("PROCEDURE lower_props(").substringBefore("PROCEDURE ")
+
+        assertContains(lowering, "v_copy := '__drivine.lower.' || CASE WHEN SUBSTR(v_key, 1, 2) = '\$\$' THEN SUBSTR(v_key, 2) ELSE v_key END;")
+        assertContains(lowering, "IF p_props.has(v_key) AND NOT p_props.get(v_key).is_null THEN")
+        assertContains(lowering, "p_props.remove(v_copy);")
+        assertContains(lowering, "p_props.put(v_copy, v_lower);")
+        // The step names the property as the node holds it: the block reads `$$mail`, and writes `__drivine.lower.$mail`.
+        assertEquals(listOf("\$\$mail"), steps(plan).single()["lower"])
+        // The copy's name is in a literal, where no parameter is read.
+        assertEquals(listOf(OracleWriteBlock.PLAN, OracleWriteBlock.MARK), SqlParameters.positional(plan.text(WriteReturns.STAMPS)).names)
+    }
+
+    @Test
     fun `each way of returning ends the block with its own row`() {
         val plan = WritePlan(blocks)
         plan.node(plan.shape(listOf("Claim"), "id"), "id", "c", "c", listOf("Claim"), NodeWrites())

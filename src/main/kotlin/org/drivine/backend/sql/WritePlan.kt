@@ -145,10 +145,12 @@ internal class WritePlan(private val blocks: WriteBlocks) {
     fun shape(labels: List<String>, key: String): Int = shapes.getOrPut(NodeShape(labels, ValueLayout.escape(key))) { shapes.size }
 
     /**
-     * The names of properties a step removes ([NodeWrites.unset], a patch's `unset`) or a relationship must not have (a
-     * `link` step's `clear`), as the store holds them ([ValueLayout.escape]), or null where there are none: the plan's text
-     * escapes only the keys of the maps it writes, so `$score`, held as `$$score`, would be removed as a key the store
-     * doesn't hold, and its old value kept (#892).
+     * The names of properties a step removes ([NodeWrites.unset], a patch's `unset`), a relationship must not have (a
+     * `link` step's `clear`) or a node keeps the lowercased copy of ([NodeWrites.lower], a patch's `lower`), as the store
+     * holds them ([ValueLayout.escape]), or null where there are none: the plan's text escapes only the keys of the maps it
+     * writes, so `$score`, held as `$$score`, would be removed as a key the store doesn't hold, and its old value kept
+     * (#892), and the copy of `$mail` read from a key the node doesn't hold, so none would be written (#950). Each store's
+     * block reads the property where it is held and names the copy for the user's name ([ValueLayout.unescape]).
      */
     private fun held(names: List<String>): List<String>? = names.takeIf { it.isNotEmpty() }?.map(ValueLayout::escape)
 
@@ -167,7 +169,7 @@ internal class WritePlan(private val blocks: WriteBlocks) {
             "set" to writes.set.takeIf { it.isNotEmpty() }, "unset" to held(writes.unset),
             "bags" to writes.bags.map { it.toMap() }.takeIf { it.isNotEmpty() },
             "add" to writes.addLabels.takeIf { it.isNotEmpty() }, "drop" to writes.dropLabels.takeIf { it.isNotEmpty() }, "owned" to writes.owned?.toMap(),
-            "lower" to writes.lower.takeIf { it.isNotEmpty() },
+            "lower" to held(writes.lower),
             "i" to index,
             "root" to root?.let { true }, "carried" to root?.carried, "expect" to root?.expect,
             "whole" to root?.whole?.takeIf { it }, "create" to false.takeIf { root?.mode == RootMode.FOUND },
@@ -222,7 +224,7 @@ internal class WritePlan(private val blocks: WriteBlocks) {
     fun patch(shape: Int, storedId: String, id: Any?, index: String, set: Map<String, Any?>, unset: List<String>, lower: List<String> = emptyList()) =
         add(
             StepKind.PATCH, "s" to shape, "k" to storedId, "i" to index, "fresh" to fresh(),
-            "set" to set.takeIf { it.isNotEmpty() }, "unset" to held(unset), "lower" to lower.takeIf { it.isNotEmpty() },
+            "set" to set.takeIf { it.isNotEmpty() }, "unset" to held(unset), "lower" to held(lower),
             keep = listOf("id" to id),
         )
 

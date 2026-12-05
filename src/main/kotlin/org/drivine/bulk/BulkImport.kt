@@ -6,6 +6,7 @@ import org.drivine.connection.DatabaseType
 import org.drivine.connection.JdbcConnection
 import org.drivine.connection.JdbcConnectionProvider
 import org.drivine.cypher.api.Store
+import org.drivine.cypher.store.ValueLayout
 import org.drivine.cypher.store.bulk.BulkImportStatements
 import org.drivine.cypher.store.ddl.PostgresDdl
 import org.drivine.model.Stamps
@@ -169,7 +170,9 @@ class BulkImport(private val provider: JdbcConnectionProvider) {
                 csv(CypherCompile.storeText(id, Store.POSTGRES), labels, CypherCompile.storeText(properties, Store.POSTGRES), Stamps.fresh())
             })
             refuse(statements.takenKeys(label, key), "nodes of '$label' whose '$key' the graph or the import holds already, or that give it twice")
-            execute(statements.makeNodes(label, key), mapOf("lower" to CypherCompile.storeText(lowercased.distinct(), Store.POSTGRES)))
+            // The properties as the nodes hold them, `$$mail` for `$mail`: the module's `$lower` reads each where it is held,
+            // and names its copy for the user's name, as every lookup reads it (#950).
+            execute(statements.makeNodes(label, key), mapOf("lower" to CypherCompile.storeText(lowercased.distinct().map(ValueLayout::escape), Store.POSTGRES)))
             execute(statements.clearNodes)
             nodeCounts.merge(label, written, Long::plus)
         }

@@ -1,5 +1,6 @@
 package org.drivine.backend.oracle
 
+import org.drivine.cypher.store.ValueLayout
 import org.drivine.model.LowerCopies
 import org.drivine.schema.LowerCopyStatements
 
@@ -19,9 +20,12 @@ internal class OracleLowerCopies(private val graph: OracleGraph) : LowerCopyStat
      * its copy are read as `CLOB`s, so a text past the 4,000 bytes `JSON_VALUE` reads by default has
      * its copy too; each is compared with a space after it, which makes a missing copy, a null and an
      * empty text alike.
+     *
+     * The value is read where the node holds it, `$$mail` for `$mail` ([ValueLayout.escape]), and the copy is named for
+     * the user's name, `__drivine.lower.$mail`, as every lookup and the index over the copy read it (#950).
      */
     override fun fill(label: String, property: String): String {
-        val value = "JSON_VALUE(n.props, ${OracleSql.path(property)} RETURNING CLOB)"
+        val value = "JSON_VALUE(n.props, ${OracleSql.path(ValueLayout.escape(property))} RETURNING CLOB)"
         val copy = "JSON_VALUE(n.props, ${OracleSql.path(LowerCopies.of(property))} RETURNING CLOB)"
         return """
             DECLARE

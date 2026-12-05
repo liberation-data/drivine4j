@@ -17,9 +17,11 @@ import org.drivine.backend.oracle.OracleLowerCopies
 import org.drivine.backend.oracle.OracleSelect
 import org.drivine.backend.postgres.PostgresGraph
 import org.drivine.backend.postgres.PostgresLowerCopies
+import org.drivine.backend.postgres.PostgresSchemaGrammar
 import org.drivine.backend.postgres.PostgresSelect
 import org.drivine.backend.sqlite.SqliteGraph
 import org.drivine.backend.sqlite.SqliteLowerCopies
+import org.drivine.backend.sqlite.SqliteSchemaGrammar
 import org.drivine.backend.sqlite.SqliteSelect
 import org.drivine.backend.sql.SqlSelect
 import org.drivine.connection.DatabaseType
@@ -58,6 +60,8 @@ import sample.caseinsensitive.CiAccount
 import sample.caseinsensitive.CiAccountQueryDsl
 import sample.caseinsensitive.CiAccountView
 import sample.caseinsensitive.CiAccountViewQueryDsl
+import sample.caseinsensitive.CiDollar
+import sample.caseinsensitive.CiDollarQueryDsl
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -247,6 +251,25 @@ class CaseInsensitiveStatementsTest {
     }
 
     @Test
+    fun `a dollar-named property's copy is recorded and looked up under the user's name, on the graph engines and the SQL stores (#950)`() {
+        assertEquals(listOf("\$mail"), FragmentModel.from(CiDollar::class.java).lowerCopied)
+        // The record as each store reads it back: an entry on the graph engines, a row of the catalog on a SQL store.
+        fun statement(store: RecordingStore, record: Any): String {
+            val backend = LowerCopyLookups(assertIs<LowerCopyLookups>(GraphBackends.of(store, Neo4jObjectMapper.instance)).backend) {
+                LowerCopyCatalog(store, { listOf(record) }, refresh = Runnable::run)
+            }
+            return backend.loadAll(CiDollar::class.java, GraphQuerySpec(CiDollarQueryDsl.INSTANCE).apply { where { query.mail eqIgnoreCase "Ann@X.com" } }).statement.statement
+        }
+        assertContains(statement(RecordingStore(DatabaseType.NEO4J), LowerCopyStatements.entry("CiDollar", "\$mail")), "n.`__drivine.lower.\$mail` = toLower(")
+        val sqlite = statement(
+            RecordingStore(DatabaseType.SQLITE, ddl = SqliteSchemaGrammar(SqliteGraph("g")), graphName = "g"),
+            mapOf("label" to "CiDollar", "properties" to listOf("\$mail")),
+        )
+        assertContains(sqlite, "__drivine.lower.\$mail")
+        assertFalse("__drivine.lower.\$\$mail" in sqlite, sqlite)
+    }
+
+    @Test
     fun `an item that ignores case is refused by a manager with no store to fill its copies in through`() {
         val store = RecordingStore(DatabaseType.NEO4J)
 
@@ -385,6 +408,41 @@ class CaseInsensitiveStatementsTest {
         assertContains(sqlite.record, "INSERT INTO g_schema (kind, label, properties, name, object_name, details)")
         assertContains(sqlite.record, "VALUES ('LOWER_COPY', CAST(\$label AS TEXT), CAST(\$properties AS TEXT), NULL, NULL, '{}')")
         assertContains(sqlite.read, "FROM g_schema WHERE kind = 'LOWER_COPY'")
+    }
+
+    @Test
+    fun `Oracle and Postgres fill in the copy of a dollar-named property from where the node holds it, under the user's name (#950)`() {
+        val oracle = OracleLowerCopies(OracleGraph("g")).fill("CiAccount", "\$mail")
+        assertContains(oracle, "SET n.props = JSON_TRANSFORM(n.props, SET '\$.\"__drivine.lower.\$mail\"' = LOWER(JSON_VALUE(n.props, '\$.\"\$\$mail\"' RETURNING CLOB)) REMOVE ON NULL)")
+        assertContains(oracle, "DBMS_LOB.COMPARE(JSON_VALUE(n.props, '\$.\"__drivine.lower.\$mail\"' RETURNING CLOB) || ' ', LOWER(JSON_VALUE(n.props, '\$.\"\$\$mail\"' RETURNING CLOB)) || ' ') <> 0")
+
+        val postgres = PostgresLowerCopies(PostgresGraph("g")).fill("CiAccount", "\$mail")
+        assertContains(postgres, "SET props = CASE WHEN n.props ->> '\$\$mail' IS NULL THEN n.props - '__drivine.lower.\$mail'")
+        assertContains(postgres, "ELSE n.props || jsonb_build_object('__drivine.lower.\$mail', lower(n.props ->> '\$\$mail')) END")
+        assertContains(postgres, "(m.props ->> '__drivine.lower.\$mail') IS DISTINCT FROM lower((m.props ->> '\$\$mail'))")
+        // SQLite's fill names the property as the user does; its function reads it where it is held: see SqliteLowerCopiesTest.
+        assertContains(SqliteLowerCopies(SqliteGraph("g")).fill("CiAccount", "\$mail"), "'CiAccount', '\$mail', CAST(")
+    }
+
+    @Test
+    fun `on Oracle, Postgres and SQLite a dollar-named copy is filled in again though recorded, which a lookup still reads as recorded, and not on the graph engines (#950)`() {
+        val rows = listOf(mapOf("label" to "CiAccount", "properties" to listOf("\$mail")), mapOf("label" to "CiAccount", "properties" to listOf("email")))
+        val fills = listOf("\$mail", "email").associateBy { PostgresLowerCopies(PostgresGraph("g")).fill("CiAccount", it) }
+        val store = RecordingStore(DatabaseType.POSTGRES, ddl = PostgresSchemaGrammar(PostgresGraph("g")), graphName = "g") { ran ->
+            if (ran.statement in fills) listOf(0) else emptyList<Any?>()
+        }
+        val catalog = LowerCopyCatalog(store, { rows }, refresh = Runnable::run)
+
+        // What the schema planner reads leaves it out, so every ensure fills it in; the whole record is what a lookup reads.
+        assertEquals(setOf("CiAccount" to "email"), catalog.stored())
+        assertTrue(catalog.filledIn("CiAccount", "\$mail"))
+        assertTrue(catalog.filledIn("CiAccount", "email"))
+        catalog.fillIn("CiAccount", listOf("\$mail", "email"))
+        assertEquals(listOf("\$mail"), store.queried.mapNotNull { fills[it.statement] })
+
+        // The graph engines always named the copy for the user's name: nothing to fill in again.
+        val cypher = LowerCopyCatalog(RecordingStore(DatabaseType.NEO4J), { listOf(LowerCopyStatements.entry("CiAccount", "\$mail")) }, refresh = Runnable::run)
+        assertEquals(setOf("CiAccount" to "\$mail"), cypher.stored())
     }
 
     // ----- The items that ignore case -----
