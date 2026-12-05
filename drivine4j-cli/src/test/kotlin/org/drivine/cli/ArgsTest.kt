@@ -28,6 +28,7 @@ class ArgsTest {
             run("--export", "--export-where", "n.x = 1", "-o", "out.cypher"),
         )
         assertEquals(Invocation(export = true, output = "o.cypher"), run("--export", "--output=o.cypher"))
+        assertEquals(Invocation(export = true, exportWhere = "n.x = 1", output = "o.cypher"), run("--export", "--export-where=n.x = 1", "-oo.cypher"))
         assertTrue("--export-where" in refused("--export", "--export-where", " "))
         assertTrue("-o" in refused("--export", "-o", ""))
         assertTrue("--export" in refused("--export=yes"))
