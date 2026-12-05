@@ -5059,3 +5059,745 @@ cases:
       - only: [neo4j, sql]
         cypher: "MATCH (m:CyWriteT) RETURN m.v"
         rows: [1]
+
+  - name: "IN of a list given, over a stored text past 32 KB"
+    description: "x IN a list given of texts, numbers and null, where x is a stored text past 32 KB, read from the node or as a WITH binds it, is null beside the null and else false, as for any text in none of the items. Oracle 23.26.4 unnested the EXISTS of an IN over a value a WITH binds into a join it sorted by the value as JSON, and failed the statement (ORA-40180, #512)."
+    steps:
+      - only: [neo4j, sql]
+        cypher: "UNWIND range(0, 5) AS i CREATE (:CyWrite {i: i, t: [$long, $long, $other, 'abc', null, 5][i]})"
+        parameters: {long: {$repeat: "x", times: 40000}, other: {$repeat: "y", times: 40000}}
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WITH n.t AS t WHERE t IN $list RETURN count(*)"
+        parameters: {list: ["abc", 5, null]}
+        rows: [2]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE n.t IN $list RETURN count(*)"
+        parameters: {list: ["abc", 5, null]}
+        rows: [2]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WITH n.i AS i, n.t AS t RETURN i, t IN $list ORDER BY i"
+        parameters: {list: ["abc", 5, null]}
+        rows: [[0, null], [1, null], [2, null], [3, true], [4, null], [5, true]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WITH n.i AS i, n.t AS t WHERE t IN $list RETURN i ORDER BY i"
+        parameters: {list: ["abc", "xyz", 5, 1.5]}
+        rows: [3, 5]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WITH n.i AS i, n.t AS t WHERE NOT t IN $list RETURN i ORDER BY i"
+        parameters: {list: ["abc", "xyz", 5, 1.5]}
+        rows: [0, 1, 2]
+
+  - name: "SET n = x and SET n += x of a value the statement makes no map write nothing"
+    description: "All the properties of a node or a relationship are set from a map, a node or a relationship. Neo4j refuses a value the statement or a parameter makes of another kind when it plans the statement, where no row reaches the SET too; the SQL stores set the properties to it, so every one was lost, or read as a date (#485). Each is refused, and the node, its relationship and the node at its other end read back as they were."
+    steps:
+      - only: [neo4j, sql]
+        cypher: "CREATE (:CyWrite {k: 1, t: date('2024-02-29'), l: [1, 2]})-[:CY_HAS {w: 1}]->(:CyWriteT {v: 1})"
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = 'text'"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n += 'text'"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n += n.k"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = n.t"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n += n.t"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n += date('2024-02-29')"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WITH n, date('2024-02-29') AS t SET n += t"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite)-[r:CY_HAS]->(m:CyWriteT) RETURN [n.k, toString(n.t), n.l, properties(r), properties(m)]"
+        rows: [[1, "2024-02-29", [1, 2], {w: 1}, {v: 1}]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = n.l"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = [1]"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = toUpper('a')"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = size(n.l)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = n.k + 1"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n += n.k = 1"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = coalesce(null, 'text')"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = CASE WHEN n.k = 1 THEN 'a' ELSE 'b' END"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WITH n WHERE n.k = 5 SET n = 'text'"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) FOREACH (x IN ['text'] | SET n = x)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (:CyWrite)-[r:CY_HAS]->() SET r = 'text'"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MERGE (n:CyWrite {k: 1}) ON MATCH SET n += 'text'"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite)-[r:CY_HAS]->(m:CyWriteT) RETURN [n.k, toString(n.t), n.l, properties(r), properties(m)]"
+        rows: [[1, "2024-02-29", [1, 2], {w: 1}, {v: 1}]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = $p"
+        parameters: {p: "text"}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n += $p"
+        parameters: {p: 1}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = $p"
+        parameters: {p: 1.5}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n += $p"
+        parameters: {p: true}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = $p"
+        parameters: {p: []}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = $p"
+        parameters: {p: [{a: 1}]}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WITH n WHERE n.k = 5 SET n = $p"
+        parameters: {p: "text"}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (:CyWrite)-[r:CY_HAS]->() SET r += $p"
+        parameters: {p: 1}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite)-[r:CY_HAS]->(m:CyWriteT) RETURN [n.k, toString(n.t), n.l, properties(r), properties(m)]"
+        rows: [[1, "2024-02-29", [1, 2], {w: 1}, {v: 1}]]
+
+      - note: "Where no row reaches the SET, as Neo4j refuses each when it plans the statement."
+        only: [neo4j, sql]
+        cypher: "MATCH (n:CyWriteNone) SET n += n.k"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH ()-[r:CY_NONE]->() SET r = r.w"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWriteNone) SET n = CASE WHEN n.k = 1 THEN 'a' ELSE 'b' END"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWriteNone) SET n = toUpper('a')"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWriteNone) WITH n, 1 AS x SET n += x"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWriteNone) UNWIND ['a'] AS x SET n = x"
+        error: true
+      - note: "But a value one of whose values is null written is any value, as Neo4j types it: of no row, nothing fails."
+        only: [neo4j, sql]
+        cypher: "MATCH (n:CyWriteNone) SET n = coalesce(null, 'text')"
+        rows: []
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWriteNone) SET n = CASE WHEN n.k = 1 THEN 'a' ELSE null END"
+        rows: []
+
+  - name: "SET n = x and SET n += x of a value only the row tells is no map write nothing"
+    description: "A value that only the row tells is no map, as a row given, an item unwound or a missing property, fails the statement as that row is written, as Neo4j fails it, and the node, its relationship and the node at its other end read back as they were (#485)."
+    steps:
+      - only: [neo4j, sql]
+        cypher: "CREATE (:CyWrite {k: 1, t: date('2024-02-29'), l: [1, 2]})-[:CY_HAS {w: 1}]->(:CyWriteT {v: 1})"
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WITH n, $p AS x SET n = x"
+        parameters: {p: "text"}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WITH n, $p AS x SET n += x"
+        parameters: {p: 1}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) UNWIND $rows AS row SET n = row"
+        parameters: {rows: ["text"]}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) UNWIND $rows AS row SET n = row.p"
+        parameters: {rows: [{p: {a: 2}}, {p: 1}]}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) UNWIND $rows AS row SET n += row.p"
+        parameters: {rows: [{p: {a: 2}}, {p: "text"}]}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) UNWIND [{a: 2}, 'text'] AS x SET n = x"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) UNWIND [{a: 2}, 1] AS x SET n += x"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = n.nope"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (:CyWrite)-[r:CY_HAS]->() UNWIND ['text'] AS x SET r = x"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite)-[r:CY_HAS]->(m:CyWriteT) RETURN [n.k, toString(n.t), n.l, properties(r), properties(m)]"
+        rows: [[1, "2024-02-29", [1, 2], {w: 1}, {v: 1}]]
+
+  - name: "SET n = null and SET n += null write nothing"
+    description: "Neo4j fails SET n = null and SET n += null, written, given or a row's, where the SQL stores removed every property, and changed nothing (#485). Each fails as the row is written, and the node reads back as it was."
+    steps:
+      - only: [neo4j, sql]
+        cypher: "CREATE (:CyWrite {k: 1, t: date('2024-02-29'), l: [1, 2]})-[:CY_HAS {w: 1}]->(:CyWriteT {v: 1})"
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = null"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n += null"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = $p"
+        parameters: {p: null}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n += $p"
+        parameters: {p: null}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WITH n, null AS x SET n = x"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) UNWIND $rows AS row SET n += row.p"
+        parameters: {rows: [{q: 1}]}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite)-[r:CY_HAS]->(m:CyWriteT) RETURN [n.k, toString(n.t), n.l, properties(r), properties(m)]"
+        rows: [[1, "2024-02-29", [1, 2], {w: 1}, {v: 1}]]
+
+  - name: "SET n = x and SET n += x of a map or properties(), beside a row that is no map left out"
+    description: "A map written, given or a row's, and properties() of a node or a relationship, are set as before (#485). A row that a WHERE leaves out, which is no map, fails nothing, as in Neo4j."
+    steps:
+      - only: [neo4j, sql]
+        cypher: "CREATE (:CyWrite {k: 1, t: date('2024-02-29'), l: [1, 2]})-[:CY_HAS {w: 1}]->(:CyWriteT {v: 1})"
+      - only: [neo4j, sql]
+        cypher: "UNWIND $rows AS row MATCH (n:CyWrite) WHERE row.ok SET n += row.p"
+        parameters: {rows: [{ok: false, p: "text"}, {ok: true, p: {a: 2}}, {ok: false, p: null}]}
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.k, n.a]"
+        rows: [[1, 2]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE n.k = 5 SET n = $p"
+        parameters: {p: null}
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n = $p"
+        parameters: {p: {k: 1, b: 3}}
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN properties(n)"
+        rows: [{k: 1, b: 3}]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite)-[r:CY_HAS]->(m:CyWriteT) SET m += properties(r) SET n = properties(m)"
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite)-[r:CY_HAS]->(m:CyWriteT) RETURN [properties(n), properties(r), properties(m)]"
+        rows: [[{v: 1, w: 1}, {w: 1}, {v: 1, w: 1}]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) UNWIND [{c: 4}] AS x SET n = x"
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN properties(n)"
+        rows: [{c: 4}]
+
+  - name: "A temporal value or a parameter of another kind as a condition writes nothing"
+    description: "Neo4j refuses a temporal value the statement makes, and a parameter given an integer, a text or a map, read as a condition, when it plans the statement, so a SET of it writes nothing. The SQL stores wrote null over the property (#451). Each statement is refused, and the node, its relationship and the other node are read back unchanged."
+    steps:
+      - cypher: "CREATE (:CyWrite {z: 'kept', s: '2024-01-01'})-[:CY_HAS {w: 1}]->(:CyWriteT {v: 1})"
+        only: [neo4j, sql]
+      - cypher: "MATCH (n:CyWrite) SET n.z = (date('2024-01-01') AND true)"
+        only: [neo4j, sql]
+        error: true
+      - cypher: "MATCH (n:CyWrite)-[r:CY_HAS]->(m:CyWriteT) RETURN [n.z, r.w, m.v]"
+        only: [neo4j, sql]
+        rows: [["kept", 1, 1]]
+      - cypher: "MATCH (n:CyWrite) SET n.z = NOT date(n.s)"
+        only: [neo4j, sql]
+        error: true
+      - cypher: "MATCH (n:CyWrite)-[r:CY_HAS]->(m:CyWriteT) RETURN [n.z, r.w, m.v]"
+        only: [neo4j, sql]
+        rows: [["kept", 1, 1]]
+      - cypher: "MATCH (n:CyWrite) SET n.z = CASE WHEN $x THEN 'yes' ELSE 'no' END"
+        only: [neo4j, sql]
+        parameters: {x: "a"}
+        error: true
+      - cypher: "MATCH (n:CyWrite)-[r:CY_HAS]->(m:CyWriteT) RETURN [n.z, r.w, m.v]"
+        only: [neo4j, sql]
+        rows: [["kept", 1, 1]]
+      - cypher: "MATCH (n:CyWrite) WHERE $x DETACH DELETE n"
+        only: [neo4j, sql]
+        parameters: {x: 123}
+        error: true
+      - cypher: "MATCH (n:CyWrite)-[r:CY_HAS]->(m:CyWriteT) RETURN [n.z, r.w, m.v]"
+        only: [neo4j, sql]
+        rows: [["kept", 1, 1]]
+      - cypher: "MATCH (n:CyWrite) WITH n, date('2024-01-01') AS d WHERE NOT d DETACH DELETE n"
+        only: [neo4j, sql]
+        error: true
+      - cypher: "MATCH (n:CyWrite)-[r:CY_HAS]->(m:CyWriteT) RETURN [n.z, r.w, m.v]"
+        only: [neo4j, sql]
+        rows: [["kept", 1, 1]]
+      - cypher: "MATCH (n:CyWrite) SET n.z = CASE WHEN $x THEN 'yes' ELSE 'no' END"
+        only: [neo4j, sql]
+        parameters: {x: false}
+      - cypher: "MATCH (n:CyWrite)-[r:CY_HAS]->(m:CyWriteT) RETURN [n.z, r.w, m.v]"
+        only: [neo4j, sql]
+        rows: [["no", 1, 1]]
+
+  - name: "Numbers past a decimal number's range, compared with a given number and with each other"
+    description: "A double nearer 0 than 1e-130, or past 1e126, which a decimal NUMBER does not hold, compares as the double it is: with a given float or whole number, by each operator, and with another such property (drivine-cypher-spec#309)."
+    steps:
+      - cypher: "CREATE (:CyWrite {i: 1, k: 1.0e-200}), (:CyWrite {i: 2, k: 1.0e-140}), (:CyWrite {i: 3, k: -1.0e-200}), (:CyWrite {i: 4, k: 0.0}), (:CyWrite {i: 5, k: 0}), (:CyWrite {i: 6, k: 1.0e200}), (:CyWrite {i: 7, k: -1.0e200}), (:CyWrite {i: 8, k: 1}), (:CyWrite {i: 9, k: 1.0e-120})"
+        rows: []
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k = $g ORDER BY n.i"
+        note: "= 1.0e-140."
+        parameters: {g: 1.0e-140}
+        rows: [[1, false], [2, true], [3, false], [4, false], [5, false], [6, false], [7, false], [8, false], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <> $g ORDER BY n.i"
+        note: "<> 1.0e-140."
+        parameters: {g: 1.0e-140}
+        rows: [[1, true], [2, false], [3, true], [4, true], [5, true], [6, true], [7, true], [8, true], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k < $g ORDER BY n.i"
+        note: "< 1.0e-140."
+        parameters: {g: 1.0e-140}
+        rows: [[1, true], [2, false], [3, true], [4, true], [5, true], [6, false], [7, true], [8, false], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <= $g ORDER BY n.i"
+        note: "<= 1.0e-140."
+        parameters: {g: 1.0e-140}
+        rows: [[1, true], [2, true], [3, true], [4, true], [5, true], [6, false], [7, true], [8, false], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k > $g ORDER BY n.i"
+        note: "> 1.0e-140."
+        parameters: {g: 1.0e-140}
+        rows: [[1, false], [2, false], [3, false], [4, false], [5, false], [6, true], [7, false], [8, true], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k >= $g ORDER BY n.i"
+        note: ">= 1.0e-140."
+        parameters: {g: 1.0e-140}
+        rows: [[1, false], [2, true], [3, false], [4, false], [5, false], [6, true], [7, false], [8, true], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k = $g ORDER BY n.i"
+        note: "= 0.0."
+        parameters: {g: 0.0}
+        rows: [[1, false], [2, false], [3, false], [4, true], [5, true], [6, false], [7, false], [8, false], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <> $g ORDER BY n.i"
+        note: "<> 0.0."
+        parameters: {g: 0.0}
+        rows: [[1, true], [2, true], [3, true], [4, false], [5, false], [6, true], [7, true], [8, true], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k < $g ORDER BY n.i"
+        note: "< 0.0."
+        parameters: {g: 0.0}
+        rows: [[1, false], [2, false], [3, true], [4, false], [5, false], [6, false], [7, true], [8, false], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <= $g ORDER BY n.i"
+        note: "<= 0.0."
+        parameters: {g: 0.0}
+        rows: [[1, false], [2, false], [3, true], [4, true], [5, true], [6, false], [7, true], [8, false], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k > $g ORDER BY n.i"
+        note: "> 0.0."
+        parameters: {g: 0.0}
+        rows: [[1, true], [2, true], [3, false], [4, false], [5, false], [6, true], [7, false], [8, true], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k >= $g ORDER BY n.i"
+        note: ">= 0.0."
+        parameters: {g: 0.0}
+        rows: [[1, true], [2, true], [3, false], [4, true], [5, true], [6, true], [7, false], [8, true], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k = $g ORDER BY n.i"
+        note: "= 0."
+        parameters: {g: 0}
+        rows: [[1, false], [2, false], [3, false], [4, true], [5, true], [6, false], [7, false], [8, false], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <> $g ORDER BY n.i"
+        note: "<> 0."
+        parameters: {g: 0}
+        rows: [[1, true], [2, true], [3, true], [4, false], [5, false], [6, true], [7, true], [8, true], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k < $g ORDER BY n.i"
+        note: "< 0."
+        parameters: {g: 0}
+        rows: [[1, false], [2, false], [3, true], [4, false], [5, false], [6, false], [7, true], [8, false], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <= $g ORDER BY n.i"
+        note: "<= 0."
+        parameters: {g: 0}
+        rows: [[1, false], [2, false], [3, true], [4, true], [5, true], [6, false], [7, true], [8, false], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k > $g ORDER BY n.i"
+        note: "> 0."
+        parameters: {g: 0}
+        rows: [[1, true], [2, true], [3, false], [4, false], [5, false], [6, true], [7, false], [8, true], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k >= $g ORDER BY n.i"
+        note: ">= 0."
+        parameters: {g: 0}
+        rows: [[1, true], [2, true], [3, false], [4, true], [5, true], [6, true], [7, false], [8, true], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k = $g ORDER BY n.i"
+        note: "= 1.0e200."
+        parameters: {g: 1.0e+200}
+        rows: [[1, false], [2, false], [3, false], [4, false], [5, false], [6, true], [7, false], [8, false], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <> $g ORDER BY n.i"
+        note: "<> 1.0e200."
+        parameters: {g: 1.0e+200}
+        rows: [[1, true], [2, true], [3, true], [4, true], [5, true], [6, false], [7, true], [8, true], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k < $g ORDER BY n.i"
+        note: "< 1.0e200."
+        parameters: {g: 1.0e+200}
+        rows: [[1, true], [2, true], [3, true], [4, true], [5, true], [6, false], [7, true], [8, true], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <= $g ORDER BY n.i"
+        note: "<= 1.0e200."
+        parameters: {g: 1.0e+200}
+        rows: [[1, true], [2, true], [3, true], [4, true], [5, true], [6, true], [7, true], [8, true], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k > $g ORDER BY n.i"
+        note: "> 1.0e200."
+        parameters: {g: 1.0e+200}
+        rows: [[1, false], [2, false], [3, false], [4, false], [5, false], [6, false], [7, false], [8, false], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k >= $g ORDER BY n.i"
+        note: ">= 1.0e200."
+        parameters: {g: 1.0e+200}
+        rows: [[1, false], [2, false], [3, false], [4, false], [5, false], [6, true], [7, false], [8, false], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k = $g ORDER BY n.i"
+        note: "= 1."
+        parameters: {g: 1}
+        rows: [[1, false], [2, false], [3, false], [4, false], [5, false], [6, false], [7, false], [8, true], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <> $g ORDER BY n.i"
+        note: "<> 1."
+        parameters: {g: 1}
+        rows: [[1, true], [2, true], [3, true], [4, true], [5, true], [6, true], [7, true], [8, false], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k < $g ORDER BY n.i"
+        note: "< 1."
+        parameters: {g: 1}
+        rows: [[1, true], [2, true], [3, true], [4, true], [5, true], [6, false], [7, true], [8, false], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <= $g ORDER BY n.i"
+        note: "<= 1."
+        parameters: {g: 1}
+        rows: [[1, true], [2, true], [3, true], [4, true], [5, true], [6, false], [7, true], [8, true], [9, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k > $g ORDER BY n.i"
+        note: "> 1."
+        parameters: {g: 1}
+        rows: [[1, false], [2, false], [3, false], [4, false], [5, false], [6, true], [7, false], [8, false], [9, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k >= $g ORDER BY n.i"
+        note: ">= 1."
+        parameters: {g: 1}
+        rows: [[1, false], [2, false], [3, false], [4, false], [5, false], [6, true], [7, false], [8, true], [9, false]]
+      - cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i RETURN n.i, m.i, n.k = m.k ORDER BY n.i, m.i"
+        note: "Two properties, =."
+        rows: [[1, 2, false], [1, 3, false], [1, 4, false], [1, 5, false], [1, 6, false], [1, 7, false], [1, 8, false], [1, 9, false], [2, 3, false], [2, 4, false], [2, 5, false], [2, 6, false], [2, 7, false], [2, 8, false], [2, 9, false], [3, 4, false], [3, 5, false], [3, 6, false], [3, 7, false], [3, 8, false], [3, 9, false], [4, 5, true], [4, 6, false], [4, 7, false], [4, 8, false], [4, 9, false], [5, 6, false], [5, 7, false], [5, 8, false], [5, 9, false], [6, 7, false], [6, 8, false], [6, 9, false], [7, 8, false], [7, 9, false], [8, 9, false]]
+      - cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i RETURN n.i, m.i, n.k <> m.k ORDER BY n.i, m.i"
+        note: "Two properties, <>."
+        rows: [[1, 2, true], [1, 3, true], [1, 4, true], [1, 5, true], [1, 6, true], [1, 7, true], [1, 8, true], [1, 9, true], [2, 3, true], [2, 4, true], [2, 5, true], [2, 6, true], [2, 7, true], [2, 8, true], [2, 9, true], [3, 4, true], [3, 5, true], [3, 6, true], [3, 7, true], [3, 8, true], [3, 9, true], [4, 5, false], [4, 6, true], [4, 7, true], [4, 8, true], [4, 9, true], [5, 6, true], [5, 7, true], [5, 8, true], [5, 9, true], [6, 7, true], [6, 8, true], [6, 9, true], [7, 8, true], [7, 9, true], [8, 9, true]]
+      - cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i RETURN n.i, m.i, n.k < m.k ORDER BY n.i, m.i"
+        note: "Two properties, <."
+        rows: [[1, 2, true], [1, 3, false], [1, 4, false], [1, 5, false], [1, 6, true], [1, 7, false], [1, 8, true], [1, 9, true], [2, 3, false], [2, 4, false], [2, 5, false], [2, 6, true], [2, 7, false], [2, 8, true], [2, 9, true], [3, 4, true], [3, 5, true], [3, 6, true], [3, 7, false], [3, 8, true], [3, 9, true], [4, 5, false], [4, 6, true], [4, 7, false], [4, 8, true], [4, 9, true], [5, 6, true], [5, 7, false], [5, 8, true], [5, 9, true], [6, 7, false], [6, 8, false], [6, 9, false], [7, 8, true], [7, 9, true], [8, 9, false]]
+      - cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i RETURN n.i, m.i, n.k <= m.k ORDER BY n.i, m.i"
+        note: "Two properties, <=."
+        rows: [[1, 2, true], [1, 3, false], [1, 4, false], [1, 5, false], [1, 6, true], [1, 7, false], [1, 8, true], [1, 9, true], [2, 3, false], [2, 4, false], [2, 5, false], [2, 6, true], [2, 7, false], [2, 8, true], [2, 9, true], [3, 4, true], [3, 5, true], [3, 6, true], [3, 7, false], [3, 8, true], [3, 9, true], [4, 5, true], [4, 6, true], [4, 7, false], [4, 8, true], [4, 9, true], [5, 6, true], [5, 7, false], [5, 8, true], [5, 9, true], [6, 7, false], [6, 8, false], [6, 9, false], [7, 8, true], [7, 9, true], [8, 9, false]]
+      - cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i RETURN n.i, m.i, n.k > m.k ORDER BY n.i, m.i"
+        note: "Two properties, >."
+        rows: [[1, 2, false], [1, 3, true], [1, 4, true], [1, 5, true], [1, 6, false], [1, 7, true], [1, 8, false], [1, 9, false], [2, 3, true], [2, 4, true], [2, 5, true], [2, 6, false], [2, 7, true], [2, 8, false], [2, 9, false], [3, 4, false], [3, 5, false], [3, 6, false], [3, 7, true], [3, 8, false], [3, 9, false], [4, 5, false], [4, 6, false], [4, 7, true], [4, 8, false], [4, 9, false], [5, 6, false], [5, 7, true], [5, 8, false], [5, 9, false], [6, 7, true], [6, 8, true], [6, 9, true], [7, 8, false], [7, 9, false], [8, 9, true]]
+      - cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i RETURN n.i, m.i, n.k >= m.k ORDER BY n.i, m.i"
+        note: "Two properties, >=."
+        rows: [[1, 2, false], [1, 3, true], [1, 4, true], [1, 5, true], [1, 6, false], [1, 7, true], [1, 8, false], [1, 9, false], [2, 3, true], [2, 4, true], [2, 5, true], [2, 6, false], [2, 7, true], [2, 8, false], [2, 9, false], [3, 4, false], [3, 5, false], [3, 6, false], [3, 7, true], [3, 8, false], [3, 9, false], [4, 5, true], [4, 6, false], [4, 7, true], [4, 8, false], [4, 9, false], [5, 6, false], [5, 7, true], [5, 8, false], [5, 9, false], [6, 7, true], [6, 8, true], [6, 9, true], [7, 8, false], [7, 9, false], [8, 9, true]]
+
+  - name: "Numbers past a decimal number's range, ordered, aggregated and grouped"
+    description: "ORDER BY, min() and max(), IN, count(DISTINCT) and grouping hold such a double apart from 0 and from each other (drivine-cypher-spec#309)."
+    steps:
+      - cypher: "CREATE (:CyWrite {i: 1, k: 1.0e-200}), (:CyWrite {i: 2, k: 1.0e-140}), (:CyWrite {i: 3, k: -1.0e-200}), (:CyWrite {i: 4, k: 0.0}), (:CyWrite {i: 5, k: 0}), (:CyWrite {i: 6, k: 1.0e200}), (:CyWrite {i: 7, k: -1.0e200}), (:CyWrite {i: 8, k: 1}), (:CyWrite {i: 9, k: 1.0e-120})"
+        rows: []
+      - cypher: "MATCH (n:CyWrite) RETURN n.i ORDER BY n.k, n.i"
+        note: "ORDER BY a number"
+        rows: [7, 3, 4, 5, 1, 2, 9, 8, 6]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i ORDER BY n.k DESC, n.i"
+        note: "ORDER BY a number, descending"
+        rows: [6, 8, 9, 2, 1, 4, 5, 3, 7]
+      - cypher: "MATCH (n:CyWrite) RETURN [min(n.k), max(n.k)]"
+        note: "min and max"
+        rows: [[-1.0e+200, 1.0e+200]]
+      - cypher: "MATCH (n:CyWrite) WHERE n.i IN [1, 2, 3, 9] RETURN [min(n.k), max(n.k)]"
+        note: "min and max of the tiny ones"
+        rows: [[-1.0e-200, 1.0e-120]]
+      - cypher: "MATCH (n:CyWrite) WHERE n.k IN $l RETURN n.i ORDER BY n.i"
+        note: "IN a given list of floats"
+        parameters: {l: [1.0e-140, 1.0e+200]}
+        rows: [2, 6]
+      - cypher: "MATCH (n:CyWrite) WHERE n.k IN $l RETURN n.i ORDER BY n.i"
+        note: "IN a given list of 0 and the text \"Inf\", which is not compared as JSON's text"
+        parameters: {l: [0, "Inf"]}
+        rows: [4, 5]
+      - cypher: "MATCH (n:CyWrite) WHERE n.k IN [1.0e-200, -1.0e200] RETURN n.i ORDER BY n.i"
+        note: "IN a list of literals"
+        rows: [1, 7]
+      - cypher: "MATCH (n:CyWrite) WHERE n.i IN [1, 2, 3, 6, 7, 9] RETURN count(DISTINCT n.k)"
+        note: "count of distinct doubles"
+        rows: [6]
+      - cypher: "MATCH (n:CyWrite) WHERE n.i IN [1, 2, 6, 7] RETURN n.k AS k, count(*) AS c ORDER BY k"
+        note: "grouped by a double. Oracle groups a number as JSON, through a decimal NUMBER, so 1e200 with -1e200 and 1e-200 with 1e-140 (drivine-cypher-spec#315)."
+        except: [oracle]
+        rows: [[-1.0e+200, 1], [1.0e-200, 1], [1.0e-140, 1], [1.0e+200, 1]]
+
+  - name: "An integer and a float near 2^53, compared exactly"
+    description: "A whole number and a float compare by their exact values, not as doubles: the integer 2^53 + 1 is not the float 2^53, and the float 2^53 is the integer 2^53 (drivine-cypher-spec#309)."
+    steps:
+      - cypher: "CREATE (:CyWrite {i: 1, k: 9007199254740993}), (:CyWrite {i: 2, k: 9007199254740992.0}), (:CyWrite {i: 3, k: 9007199254740992}), (:CyWrite {i: 4, k: 9007199254740994.0})"
+        rows: []
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k = $g ORDER BY n.i"
+        note: "= the float 2^53, exactly"
+        parameters: {g: 9007199254740992.0}
+        rows: [[1, false], [2, true], [3, true], [4, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <> $g ORDER BY n.i"
+        note: "<> the float 2^53, exactly"
+        parameters: {g: 9007199254740992.0}
+        rows: [[1, true], [2, false], [3, false], [4, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k < $g ORDER BY n.i"
+        note: "< the float 2^53, exactly"
+        parameters: {g: 9007199254740992.0}
+        rows: [[1, false], [2, false], [3, false], [4, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <= $g ORDER BY n.i"
+        note: "<= the float 2^53, exactly"
+        parameters: {g: 9007199254740992.0}
+        rows: [[1, false], [2, true], [3, true], [4, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k > $g ORDER BY n.i"
+        note: "> the float 2^53, exactly"
+        parameters: {g: 9007199254740992.0}
+        rows: [[1, true], [2, false], [3, false], [4, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k >= $g ORDER BY n.i"
+        note: ">= the float 2^53, exactly"
+        parameters: {g: 9007199254740992.0}
+        rows: [[1, true], [2, true], [3, true], [4, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k = $g ORDER BY n.i"
+        note: "= the integer 2^53 + 1, exactly"
+        parameters: {g: 9007199254740993}
+        rows: [[1, true], [2, false], [3, false], [4, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <> $g ORDER BY n.i"
+        note: "<> the integer 2^53 + 1, exactly"
+        parameters: {g: 9007199254740993}
+        rows: [[1, false], [2, true], [3, true], [4, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k < $g ORDER BY n.i"
+        note: "< the integer 2^53 + 1, exactly"
+        parameters: {g: 9007199254740993}
+        rows: [[1, false], [2, true], [3, true], [4, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k <= $g ORDER BY n.i"
+        note: "<= the integer 2^53 + 1, exactly"
+        parameters: {g: 9007199254740993}
+        rows: [[1, true], [2, true], [3, true], [4, false]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k > $g ORDER BY n.i"
+        note: "> the integer 2^53 + 1, exactly"
+        parameters: {g: 9007199254740993}
+        rows: [[1, false], [2, false], [3, false], [4, true]]
+      - cypher: "MATCH (n:CyWrite) RETURN n.i, n.k >= $g ORDER BY n.i"
+        note: ">= the integer 2^53 + 1, exactly"
+        parameters: {g: 9007199254740993}
+        rows: [[1, true], [2, false], [3, false], [4, true]]
+      - cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i RETURN n.i, m.i, n.k = m.k ORDER BY n.i, m.i"
+        note: "two properties near 2^53, ="
+        rows: [[1, 2, false], [1, 3, false], [1, 4, false], [2, 3, true], [2, 4, false], [3, 4, false]]
+      - cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i RETURN n.i, m.i, n.k <> m.k ORDER BY n.i, m.i"
+        note: "two properties near 2^53, <>"
+        rows: [[1, 2, true], [1, 3, true], [1, 4, true], [2, 3, false], [2, 4, true], [3, 4, true]]
+      - cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i RETURN n.i, m.i, n.k < m.k ORDER BY n.i, m.i"
+        note: "two properties near 2^53, <"
+        rows: [[1, 2, false], [1, 3, false], [1, 4, true], [2, 3, false], [2, 4, true], [3, 4, true]]
+      - cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i RETURN n.i, m.i, n.k <= m.k ORDER BY n.i, m.i"
+        note: "two properties near 2^53, <="
+        rows: [[1, 2, false], [1, 3, false], [1, 4, true], [2, 3, true], [2, 4, true], [3, 4, true]]
+      - cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i RETURN n.i, m.i, n.k > m.k ORDER BY n.i, m.i"
+        note: "two properties near 2^53, >"
+        rows: [[1, 2, true], [1, 3, true], [1, 4, false], [2, 3, false], [2, 4, false], [3, 4, false]]
+      - cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i RETURN n.i, m.i, n.k >= m.k ORDER BY n.i, m.i"
+        note: "two properties near 2^53, >="
+        rows: [[1, 2, true], [1, 3, true], [1, 4, false], [2, 3, true], [2, 4, false], [3, 4, false]]
+      - cypher: "MATCH (n:CyWrite) WHERE n.k IN $l RETURN n.i ORDER BY n.i"
+        note: "IN a given list of the float 2^53, exactly"
+        parameters: {l: [9007199254740992.0]}
+        rows: [2, 3]
+      - cypher: "MATCH (n:CyWrite) WHERE n.k IN $l RETURN n.i ORDER BY n.i"
+        note: "IN a given list of the integer 2^53, exactly"
+        parameters: {l: [9007199254740992]}
+        rows: [2, 3]
+      - cypher: "MATCH (n:CyWrite) WHERE n.k IN $l RETURN n.i ORDER BY n.i"
+        note: "IN a given list of the integer 2^53 + 1, exactly"
+        parameters: {l: [9007199254740993]}
+        rows: [1]
+
+  - name: "NaN compared, ordered and counted"
+    description: "NaN is equal to nothing and is ordered against nothing; it sorts after every number, max() is NaN, and two are counted apart. Only where a write may store NaN: Postgres and SQLite refuse it (drivine-cypher-spec#309)."
+    steps:
+      - only: [neo4j, oracle]
+        cypher: "CREATE (:CyWrite {i: 1, k: $nan}), (:CyWrite {i: 2, k: $nan}), (:CyWrite {i: 3, k: 0.0}), (:CyWrite {i: 4, k: 1}), (:CyWrite {i: 5, k: 1.0e200})"
+        parameters: {nan: {$float: "NaN"}}
+        rows: []
+      - only: [neo4j, oracle]
+        note: "= of each pair"
+        cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i AND n.k = m.k RETURN [n.i, m.i] ORDER BY n.i, m.i"
+        rows: []
+      - only: [neo4j, oracle]
+        note: "< of each pair"
+        cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i <> m.i AND n.k < m.k RETURN [n.i, m.i] ORDER BY n.i, m.i"
+        rows: [[3, 4], [3, 5], [4, 5]]
+      - only: [neo4j, oracle]
+        note: "ORDER BY"
+        cypher: "MATCH (n:CyWrite) RETURN n.i ORDER BY n.k, n.i"
+        rows: [3, 4, 5, 1, 2]
+      - only: [neo4j, oracle]
+        note: "ORDER BY DESC"
+        cypher: "MATCH (n:CyWrite) RETURN n.i ORDER BY n.k DESC, n.i"
+        rows: [1, 2, 5, 4, 3]
+      - only: [neo4j, oracle]
+        note: "min and max"
+        cypher: "MATCH (n:CyWrite) RETURN [min(n.k), max(n.k)]"
+        rows: [[0.0, {$float: "NaN"}]]
+      - only: [neo4j, oracle]
+        note: "count(DISTINCT)"
+        cypher: "MATCH (n:CyWrite) RETURN count(DISTINCT n.k)"
+        rows: [5]
+      - only: [neo4j, oracle]
+        note: "= a given NaN"
+        cypher: "MATCH (n:CyWrite) WHERE n.k = $g RETURN n.i ORDER BY n.i"
+        parameters: {g: {$float: "NaN"}}
+        rows: []
+      - only: [neo4j, oracle]
+        note: "IN with NaN"
+        cypher: "MATCH (n:CyWrite) WHERE n.k IN $l RETURN n.i ORDER BY n.i"
+        parameters: {l: [{$float: "NaN"}, 1]}
+        rows: [4]
+
+  - name: "The infinities compared, ordered and aggregated"
+    description: "Infinity and -Infinity are the greatest and least numbers. Postgres refuses a write of either (drivine-cypher-spec#309)."
+    steps:
+      - only: [neo4j, oracle, sqlite]
+        cypher: "CREATE (:CyWrite {i: 1, k: $inf}), (:CyWrite {i: 2, k: $ninf}), (:CyWrite {i: 3, k: 1.0e200}), (:CyWrite {i: 4, k: 1})"
+        parameters: {inf: {$float: "Infinity"}, ninf: {$float: "-Infinity"}}
+        rows: []
+      - only: [neo4j, oracle, sqlite]
+        note: "= of each pair"
+        cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i AND n.k = m.k RETURN [n.i, m.i] ORDER BY n.i, m.i"
+        rows: []
+      - only: [neo4j, oracle, sqlite]
+        note: "< of each pair"
+        cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i <> m.i AND n.k < m.k RETURN [n.i, m.i] ORDER BY n.i, m.i"
+        rows: [[2, 1], [2, 3], [2, 4], [3, 1], [4, 1], [4, 3]]
+      - only: [neo4j, oracle, sqlite]
+        note: "ORDER BY"
+        cypher: "MATCH (n:CyWrite) RETURN n.i ORDER BY n.k, n.i"
+        rows: [2, 4, 3, 1]
+      - only: [neo4j, oracle, sqlite]
+        note: "min and max"
+        cypher: "MATCH (n:CyWrite) RETURN [min(n.k), max(n.k)]"
+        rows: [[{$float: "-Infinity"}, {$float: "Infinity"}]]
+      - only: [neo4j, oracle, sqlite]
+        note: "= a given Infinity"
+        cypher: "MATCH (n:CyWrite) WHERE n.k = $g RETURN n.i ORDER BY n.i"
+        parameters: {g: {$float: "Infinity"}}
+        rows: [1]
+
+  - name: "A zero and a whole float compared, counted and grouped with the integer they equal"
+    description: "-0.0, 0.0 and 0 are equal and grouped together, and so are 1 and 1.0. Neo4j keeps -0.0's sign, returns it and orders it before 0.0; the SQL stores hold no negative zero, so those steps are Neo4j's alone (drivine-cypher-spec#314)."
+    steps:
+      - cypher: "CREATE (:CyWrite {i: 1, k: $z}), (:CyWrite {i: 2, k: 0.0}), (:CyWrite {i: 3, k: 0}), (:CyWrite {i: 4, k: 1}), (:CyWrite {i: 5, k: 1.0})"
+        parameters: {z: -0.0}
+        rows: []
+      - note: "= of each pair"
+        cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i < m.i AND n.k = m.k RETURN [n.i, m.i] ORDER BY n.i, m.i"
+        rows: [[1, 2], [1, 3], [2, 3], [4, 5]]
+      - note: "count(DISTINCT)"
+        cypher: "MATCH (n:CyWrite) RETURN count(DISTINCT n.k)"
+        rows: [2]
+      - note: "grouped by the value"
+        cypher: "MATCH (n:CyWrite) WITH n.k AS k, count(*) AS c RETURN c ORDER BY c"
+        rows: [2, 3]
+      - note: "WITH DISTINCT. SQLite keeps a number distinct by its text, so 1 from 1.0 and 0 from 0.0 (drivine-cypher-spec#315)."
+        except: [sqlite]
+        cypher: "MATCH (n:CyWrite) WITH DISTINCT n.k AS k RETURN count(*)"
+        rows: [2]
+      - note: "= a given -0.0"
+        cypher: "MATCH (n:CyWrite) WHERE n.k = $g RETURN n.i ORDER BY n.i"
+        parameters: {g: -0.0}
+        rows: [1, 2, 3]
+      - note: "ORDER BY, the zeros by their place"
+        cypher: "MATCH (n:CyWrite) RETURN n.i ORDER BY n.k, n.i"
+        rows: [1, 2, 3, 4, 5]
+      - only: [neo4j]
+        note: "< of each pair: -0.0 before 0.0 and 0"
+        cypher: "MATCH (n:CyWrite), (m:CyWrite) WHERE n.i <> m.i AND n.k < m.k RETURN [n.i, m.i] ORDER BY n.i, m.i"
+        rows: [[1, 2], [1, 3], [1, 4], [1, 5], [2, 4], [2, 5], [3, 4], [3, 5]]
+      - only: [neo4j]
+        note: "ORDER BY DESC: -0.0 last"
+        cypher: "MATCH (n:CyWrite) RETURN n.i ORDER BY n.k DESC, n.i"
+        rows: [4, 5, 2, 3, 1]
+      - only: [neo4j]
+        note: "min is -0.0"
+        cypher: "MATCH (n:CyWrite) RETURN min(n.k)"
+        rows: [-0.0]
+      - only: [neo4j]
+        note: "-0.0 returned with its sign"
+        cypher: "MATCH (n:CyWrite {i: 1}) RETURN [n.k, toString(n.k)]"
+        rows: [[-0.0, "-0.0"]]
+
+  - name: "#309's remaining paths: a UNION's rows"
+    description: "A UNION keeps a double nearer 0 than a decimal holds apart from 0, and 1 and 1.0 as one, as Neo4j does. Oracle merges the double with 0, and SQLite keeps 1 and 1.0 apart, until #315."
+    steps:
+      - cypher: "RETURN 1.0e-200 AS k UNION RETURN 0 AS k UNION RETURN 1 AS k UNION RETURN 1.0 AS k"
+        except: [oracle, sqlite]
+        unordered: true
+        rows: [1.0e-200, 0, 1]
+
+  - name: "#309's remaining paths: lists and maps holding 1 and 1.0"
+    description: "A list or a map holding 1 is one with one holding 1.0 in count(DISTINCT), as Neo4j does. SQLite counts them apart until #315."
+    steps:
+      - cypher: "UNWIND [[1], [1.0], [2]] AS l RETURN count(DISTINCT l)"
+        except: [sqlite]
+        rows: [2]
+      - cypher: "UNWIND [{a: 1}, {a: 1.0}, {a: 2}] AS m RETURN count(DISTINCT m)"
+        except: [sqlite]
+        rows: [2]
+
+  - name: "#309's remaining paths: a number past a decimal's range in a list or a map"
+    description: "A list or a map holding such a double is equal only to one holding that double, as Neo4j does. Oracle finds them equal to one holding 0 or the other sign until #315."
+    steps:
+      - cypher: "RETURN [[1.0e-200] = [0], {a: 1.0e-200} = {a: 0}, [1.0e200] = [-1.0e200]]"
+        except: [oracle]
+        rows: [[false, false, false]]
+
+  - name: "#309's remaining paths: DISTINCT of float arithmetic"
+    description: "RETURN DISTINCT keeps 2 and 2.0 once, as Neo4j does. SQLite keeps them apart until #315."
+    steps:
+      - cypher: "CREATE (:CyWrite {k: 1}), (:CyWrite {k: 1.0})"
+        rows: []
+      - cypher: "MATCH (n:CyWrite) RETURN DISTINCT n.k + n.k AS s"
+        except: [sqlite]
+        rows: [2]
+
+  - name: "DISTINCT keeps the order its rows come in"
+    description: "WITH DISTINCT keeps each value where its first row came, in the order the rows come in, and a LIMIT after it keeps the first of them. Oracle keeps no order through a DISTINCT until #316."
+    steps:
+      - except: [oracle]
+        cypher: "UNWIND [{k: 3}, {k: 1}, {k: 2}, {k: 1}] AS m WITH m ORDER BY m.k DESC WITH DISTINCT m.k AS k RETURN collect(k)"
+        rows: [[3, 2, 1]]
+      - except: [oracle]
+        cypher: "UNWIND [{k: 3}, {k: 1}, {k: 2}, {k: 1}] AS m WITH m ORDER BY m.k DESC WITH DISTINCT m.k AS k LIMIT 2 RETURN collect(k)"
+        rows: [[3, 2]]
+
+  - name: "min() and max() of a whole number and an equal float keep the first of them"
+    description: "An integer and a float of one value tie in min() and max(), which give the one that came first (drivine-cypher-spec#309)."
+    steps:
+      - cypher: "CREATE (:CyWrite {i: 1, k: 36}), (:CyWrite {i: 2, k: 36.0})"
+        rows: []
+      - cypher: "MATCH (n:CyWrite) RETURN [min(n.k), max(n.k)]"
+        rows: [[36, 36]]
+
+  - name: "min() and max() of a float and an equal whole number keep the first of them"
+    description: "As the case before, created the other way round: the float comes first, and is given (drivine-cypher-spec#309)."
+    steps:
+      - cypher: "CREATE (:CyWrite {i: 1, k: 36.0}), (:CyWrite {i: 2, k: 36})"
+        rows: []
+      - cypher: "MATCH (n:CyWrite) RETURN [min(n.k), max(n.k)]"
+        rows: [[36.0, 36.0]]

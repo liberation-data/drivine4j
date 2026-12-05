@@ -158,6 +158,71 @@ cases:
           - {person: "Keanu", titles: ["The Matrix", "The Matrix Reloaded", "Johnny Mnemonic"], first: 1995, years: 5997}
           - {person: "Laurence", titles: ["The Matrix"], first: 1999, years: 1999}
 
+  - name: "A temporal value or a parameter of another kind as a condition"
+    description: "Neo4j refuses a temporal value the statement makes, and a parameter given an integer, a text or a map, read as a condition, when it plans the statement, and so does each SQL store, where they gave null or kept no row (#451); refusals.yaml holds the messages. Neo4j plans a temporal value compared or tested for null, one beside a null written or read in a coalesce(), a CASE or a list, an entry of a map taken from a list of maps, and a sum of one, which it types as any value, and a parameter given a float, a list, a truth value or null, and so does each SQL store."
+    steps:
+      - cypher: "RETURN date('2024-01-01') AND true"
+        only: [neo4j, sql]
+        error: true
+      - cypher: "WITH date('2024-01-01') AS x WHERE x RETURN 1"
+        only: [neo4j, sql]
+        error: true
+      - cypher: "WITH date('2024-01-01') AS x RETURN CASE WHEN x THEN 1 ELSE 2 END"
+        only: [neo4j, sql]
+        error: true
+      - cypher: "UNWIND [date('2024-01-01')] AS x WITH x WHERE x RETURN 1"
+        only: [neo4j, sql]
+        error: true
+      - cypher: "RETURN NOT duration('P1D')"
+        only: [neo4j, sql]
+        error: true
+      - cypher: "OPTIONAL MATCH (n:CyNone451) WHERE date(n.s) RETURN 1"
+        only: [neo4j, sql]
+        error: true
+      - cypher: "WITH 1 AS k WHERE $x RETURN k"
+        only: [neo4j, sql]
+        parameters: {x: 123}
+        error: true
+      - cypher: "WITH $x AS x WHERE x RETURN 1"
+        only: [neo4j, sql]
+        parameters: {x: "a"}
+        error: true
+      - cypher: "RETURN CASE WHEN $x THEN 1 ELSE 2 END"
+        only: [neo4j, sql]
+        parameters: {x: {a: 1}}
+        error: true
+      - cypher: "RETURN [y IN [1] WHERE $x]"
+        only: [neo4j, sql]
+        parameters: {x: 123}
+        error: true
+      - cypher: "WITH date('2024-01-01') AS x RETURN [x IS NULL, CASE x WHEN true THEN 1 ELSE 2 END, x = date('2024-01-01')]"
+        only: [neo4j, sql]
+        rows: [[false, 2, true]]
+      - cypher: "MATCH (n:CyNone451) RETURN [coalesce(null, date('2024-01-01')) AND true, CASE WHEN n.b THEN date('2024-01-01') ELSE null END OR false]"
+        only: [neo4j, sql]
+        rows: []
+      - cypher: "MATCH (n:CyNone451) UNWIND [date('2024-01-01'), null] AS x WITH x WHERE x RETURN 1"
+        only: [neo4j, sql]
+        rows: []
+      - cypher: "MATCH (n:CyNone451) UNWIND [{a: date('2024-01-01')}] AS m RETURN [m.a AND true, (coalesce(date('2024-01-01'), null) + duration('P1D')) OR false]"
+        only: [neo4j, sql]
+        rows: []
+      - cypher: "RETURN {a: date('2024-01-01'), b: null}.a AND true"
+        only: [neo4j, sql]
+        error: true
+      - cypher: "WITH 1 AS k WHERE $x RETURN k"
+        only: [neo4j, sql]
+        parameters: {x: true}
+        rows: [1]
+      - cypher: "WITH 1 AS k WHERE $x RETURN k"
+        only: [neo4j, sql]
+        parameters: {x: null}
+        rows: []
+      - cypher: "RETURN CASE WHEN $x THEN 1 ELSE 2 END"
+        only: [neo4j, sql]
+        parameters: {x: false}
+        rows: [2]
+
   - name: "Item of a quoted variable"
     description: "An item that is a variable, quoted or not, is named as the variable, so a WITH passes it on under that name (drivine4j#499)."
     steps:
@@ -9528,3 +9593,11 @@ cases:
       - cypher: "UNWIND $rows AS r RETURN [r.`$t`, r.a] ORDER BY r.a"
         parameters: {rows: [{"$t": 1, "a": 1}, {"$t": 2, "a": 2}]}
         rows: [[1, 1], [2, 2]]
+
+  - name: "A float literal with a signed exponent"
+    description: "A float's exponent may carry a + sign: 1.0e+2 is 100.0."
+    steps:
+      - note: "Neo4j reads a + in a float's exponent, where the SQL stores' parser doesn't yet, and refuse it (drivine-cypher-spec#313)."
+        cypher: "RETURN [1.0e+2, 1e+2, 1.5E+3]"
+        only: [neo4j]
+        rows: [[100.0, 100.0, 1500.0]]
