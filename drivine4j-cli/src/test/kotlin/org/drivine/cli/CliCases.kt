@@ -65,8 +65,13 @@ class CliCases(
     private val address: String,
     private val user: String? = null,
     private val password: String? = null,
-    /** Whether the graph is emptied before each case. `sqlite::memory:` starts empty on each run. */
+    /**
+     * Whether the graph is emptied before each case, and its indexes and constraints dropped. Where it isn't, each case
+     * runs on a store of its own, a SQLite file that [fresh] gives, so that a case's `before` runs and its own share it.
+     */
     private val clears: Boolean = true,
+    /** A new store's address, for each case where the graph isn't emptied: see [clears]. */
+    private val fresh: (() -> String)? = null,
 ) {
 
     fun tests(): List<DynamicTest> = cases().map { case ->
@@ -95,9 +100,11 @@ class CliCases(
     }
 
     private fun check(case: Map<String, Any?>) {
+        val address = if (clears) address else fresh?.invoke() ?: address
         if (clears && case["store"] != false) {
             val cleared = runCli(listOf("-a", address, "MATCH (n) DETACH DELETE n"), credentials())
             assertEquals(0, cleared.exit, "emptying the graph: ${cleared.stderr}")
+            StoreSchema.drop(address, user, password)
         }
         val args = (if (case["store"] == false) emptyList() else listOf("-a", address)) + args(case)
         val env = if (case["store"] == false) mutableMapOf() else credentials()
@@ -115,13 +122,21 @@ class CliCases(
             val written = File(dir, name).also { it.writeText(substituted(file.first), Charsets.UTF_8) }
             Files.setPosixFilePermissions(written.toPath(), PosixFilePermissions.fromString(permissions(file.second ?: "644")))
         }
+        val name = case["name"]
+        val written = HashMap<String, String?>()
         val run = try {
-            runCli(args, env, case["stdin"] as String?, dir)
+            // The case's before runs, which seed the store it reads, each with what the case's own run has but stdin.
+            before(case).forEachIndexed { i, before ->
+                val seeded = runCli((if (case["store"] == false) emptyList() else listOf("-a", address)) + before, env, null, dir)
+                assertEquals(0, seeded.exit, "$name: before run ${i + 1}, $before (stdout: ${seeded.stdout}, stderr: ${seeded.stderr})")
+            }
+            runCli(args, env, case["stdin"] as String?, dir).also {
+                writtenFiles(case).keys.forEach { file -> written[file] = File(dir, file).takeIf { it.isFile }?.readText(Charsets.UTF_8) }
+            }
         } finally {
             dir.deleteRecursively()
             home.deleteRecursively()
         }
-        val name = case["name"]
         // table's timing line varies from run to run, so it's taken out before stdout is compared, as the contract says.
         // Taken out of the text as it is, so a value's own \r, as csv writes it, isn't read as a line's end.
         val stdout = TIMING.replace(run.stdout, "")
@@ -129,7 +144,16 @@ class CliCases(
         (case["stdoutLines"] as List<*>?)?.let { patterns -> matchLines(patterns.map { Regex(it as String) }, run.stdout, name) }
         (case["stderr"] as String?)?.let { assertTrue(it in run.stderr, "$name: stderr is ${run.stderr}, not holding $it") }
         assertEquals(case["exit"], run.exit, "$name: the exit code (stdout: ${run.stdout}, stderr: ${run.stderr})")
+        writtenFiles(case).forEach { (file, text) -> assertEquals(text, written[file], "$name: the file $file the run left (stderr: ${run.stderr})") }
     }
+
+    /** [case]'s `before` runs, each its arguments, `$user` and `$password` substituted. */
+    private fun before(case: Map<String, Any?>): List<List<String>> =
+        (case["before"] as List<*>?).orEmpty().map { run -> (run as List<*>).map { substituted(it as String) } }
+
+    /** [case]'s `written` files, by name: the text each must be once the run has ended. */
+    private fun writtenFiles(case: Map<String, Any?>): Map<String, String> =
+        (case["written"] as Map<*, *>?).orEmpty().entries.associate { (file, text) -> file as String to text as String }
 
     /** Each pattern found in a line after the one the pattern before it was found in. */
     private fun matchLines(patterns: List<Regex>, stdout: String, name: Any?) {
@@ -168,10 +192,12 @@ class CliCases(
     /** The commands, by their names, that [case]'s statements hold, of the contract's that this build doesn't run yet. */
     private fun commands(case: Map<String, Any?>, args: List<String>): List<String> {
         val texts = buildList {
-            try {
-                (Args.parse(args) as? Parsed.Run)?.invocation?.inputs?.let(::addAll)
-            } catch (e: BadInvocation) {
-                // Refused before anything runs: no command of it would.
+            (listOf(args) + before(case)).forEach { run ->
+                try {
+                    (Args.parse(run) as? Parsed.Run)?.invocation?.inputs?.let(::addAll)
+                } catch (e: BadInvocation) {
+                    // Refused before anything runs: no command of it would.
+                }
             }
             (case["stdin"] as String?)?.let(::add)
             files(case).values.forEach { add(it.first) }

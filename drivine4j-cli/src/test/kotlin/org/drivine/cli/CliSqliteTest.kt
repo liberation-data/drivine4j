@@ -675,7 +675,10 @@ class CliSqliteTest {
     }
 
     @TestFactory
-    fun `the contract's cases`(): List<DynamicTest> = CliCases("sqlite", "sqlite::memory:", clears = false).tests()
+    fun `the contract's cases`(): List<DynamicTest> = CliCases("sqlite", "sqlite::memory:", clears = false, fresh = {
+        // A file of each case's own, which its before runs and its own run share: sqlite::memory: is one per run.
+        "sqlite:" + createTempDirectory("drivine-sqlite-case-").resolve("case.db").toAbsolutePath()
+    }).tests()
 
     /** SQLite in memory is a store of each case's run alone, so nothing is cleared before a case: see CliSpec. */
     @TestFactory
