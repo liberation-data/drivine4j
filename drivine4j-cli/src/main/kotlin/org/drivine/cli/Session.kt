@@ -45,6 +45,9 @@ internal class Session(
         private set
 
     private val parameters = LinkedHashMap<String, Any?>()
+
+    /** The parameters set so far, by `-P` and `:param`: what `--export` binds `--export-where`'s with. */
+    val assigned: Map<String, Any?> get() = parameters
     private var failed = false
 
     /** Whether a statement, or a `:param`, has run in the transaction open, so a schema command after it can't run on its own. */

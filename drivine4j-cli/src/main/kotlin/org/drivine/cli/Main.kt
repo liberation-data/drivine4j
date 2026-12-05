@@ -188,6 +188,13 @@ class Cli(
         } catch (e: Unreachable) {
             return unreachable(plan, e)
         }
+        plan.export?.let { export ->
+            return try {
+                export(plan, store, export)
+            } finally {
+                store.close()
+            }
+        }
         if (plan.source == Source.Repl) {
             var session: Session? = null
             return try {
@@ -214,6 +221,53 @@ class Cli(
         } finally {
             // The store the run ended on: the one it opened, or the one a :use moved it to, which closed the one before.
             (session?.store ?: store).close()
+        }
+    }
+
+    /**
+     * `--export` on [store], as the contract's "Exporting" says: the `-P` parameters evaluated, as for a run of
+     * statements, then the graph read in full, then written to stdout, or to `-o`'s file, which is made or replaced only
+     * once it has all been written, so a failure leaves the file there as it was. A failure to read is a statement's,
+     * exit code 1, and a store that can't be reached is 3.
+     */
+    private fun export(plan: Plan, store: Store, export: Export): Int {
+        val session = Session(store, Renderer.of(Format.PLAIN), output, dir, continueOnFailure = false, open = { it.reader() })
+        val assigned = session.run(plan.parameters, emptyList<Input>().iterator())
+        if (assigned != ExitCode.OK) return assigned
+        return Exporter(store, session.assigned, export.where).use { exporter ->
+            try {
+                exporter.read()
+            } catch (e: Unreachable) {
+                return@use unreachable(plan, e)
+            } catch (e: Exception) {
+                trace(e)
+                return@use fail(ExitCode.STATEMENT_FAILED, e.message ?: e.javaClass.name)
+            }
+            val file = export.output ?: return@use exit(print { exporter.write(it) })
+            written(file) { exporter.write(it) }
+        }
+    }
+
+    /**
+     * Writes [file] with [write], in UTF-8: to a file of its own beside it first, which then replaces it, so that [file]
+     * is made or replaced only once all of it is written, and is left as it was where writing fails.
+     */
+    private fun written(file: File, write: (Writer) -> Unit): Int {
+        val target = file.absoluteFile
+        val partial = File(target.parentFile, ".${target.name}.${ProcessHandle.current().pid()}.drivine-partial")
+        return try {
+            partial.bufferedWriter(Charsets.UTF_8).use(write)
+            try {
+                java.nio.file.Files.move(partial.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(partial.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+            ExitCode.OK
+        } catch (e: IOException) {
+            trace(e)
+            fail(ExitCode.STATEMENT_FAILED, "drivine: can't write -o ${file.path}: ${e.message ?: e.javaClass.name}")
+        } finally {
+            partial.delete()
         }
     }
 
@@ -291,6 +345,7 @@ class Cli(
         Source.Stdin -> withoutMark(BufferedReader(stdin()))
         // The REPL reads its terminal: see repl.
         Source.Repl -> throw IllegalStateException("the REPL reads no stream")
+        Source.None -> throw IllegalStateException("--export reads no statements")
     }
 
     /**
