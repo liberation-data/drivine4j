@@ -9601,3 +9601,100 @@ cases:
         cypher: "RETURN [1.0e+2, 1e+2, 1.5E+3]"
         only: [neo4j]
         rows: [[100.0, 100.0, 1500.0]]
+
+  - name: "IN of a list that is null, written or a map's entry"
+    description: "x IN null is null in every context, as Neo4j has it: a WHERE keeps no row by it, nor by its NOT. Oracle read JSON's null as a list of one null, which a null value was equal to, and kept the row; Postgres failed it (cannot extract elements from a scalar) (#460). A list holding a null, an empty list and SQL's null of a property not there are answered as before."
+    steps:
+      - only: [neo4j, sql]
+        cypher: "WITH null AS x, null AS s WHERE x IN s RETURN 1"
+        rows: []
+      - only: [neo4j, sql]
+        cypher: "WITH null AS x, null AS s WHERE NOT x IN s RETURN 1"
+        rows: []
+      - only: [neo4j, sql]
+        cypher: "WITH 1 AS x, null AS s WHERE x IN s RETURN 1"
+        rows: []
+      - only: [neo4j, sql]
+        cypher: "WITH 'a' AS x, null AS s WHERE NOT x IN s RETURN 1"
+        rows: []
+      - only: [neo4j, sql]
+        cypher: "WITH null AS x, $m.s AS s WHERE x IN s RETURN 1"
+        parameters: {m: {s: null}}
+        rows: []
+      - only: [neo4j, sql]
+        cypher: "WITH 1 AS x, $m.s AS s WHERE x IN s RETURN 1"
+        parameters: {m: {s: null}}
+        rows: []
+      - only: [neo4j, sql]
+        cypher: "WITH 1 AS x, $m.s AS s WHERE NOT x IN s RETURN 1"
+        parameters: {m: {s: null}}
+        rows: []
+      - only: [neo4j, sql]
+        cypher: "WITH null AS x, [] AS s WHERE NOT x IN s RETURN 1"
+        rows: [1]
+      - only: [neo4j, sql]
+        cypher: "WITH null AS x, null AS s RETURN [x IN s, 1 IN s, 'a' IN s, x IN [], 1 IN [null], 1 IN [1], 1 IN [2]]"
+        rows: [[null, null, null, false, null, true, false]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (p:Person {name: 'Keanu'}) WHERE 1 IN p.none RETURN p.name"
+        rows: []
+      - only: [neo4j, sql]
+        cypher: "MATCH (p:Person {name: 'Keanu'}) WHERE NOT 1 IN p.none RETURN p.name"
+        rows: []
+
+  - name: "A text key of a list of one map"
+    description: "A text key, written, given or the row's, of a list is null on the SQL stores in a statement that only reads, where Neo4j fails it (see README.md), a list of one map among them: Oracle's lax JSON path read into the list's items and gave that map's entry (liberation-data/drivine-cypher-spec#488). A key of a map beside it is its entry, returned, aggregated, grouped by or compared with the node it holds."
+    steps:
+      - only: [sql]
+        cypher: "UNWIND [[{a: 1}], {a: 2}] AS x RETURN x['a']"
+        rows: [null, 2]
+      - only: [sql]
+        cypher: "UNWIND [[{a: 1}], {a: 2}] AS x RETURN x[$k]"
+        parameters: {k: "a"}
+        rows: [null, 2]
+      - only: [sql]
+        cypher: "UNWIND [[{a: 1}], {a: 2}] AS x RETURN x.a"
+        rows: [null, 2]
+      - only: [sql]
+        cypher: "UNWIND [[{a: 1}, {a: 3}], {a: 2}] AS x RETURN x['a']"
+        rows: [null, 2]
+      - only: [sql]
+        cypher: "UNWIND $rows AS x RETURN x.a"
+        parameters: {rows: [[{a: 1}], {a: 2}]}
+        rows: [null, 2]
+      - only: [sql]
+        cypher: "UNWIND $rows AS t RETURN t.a.b"
+        parameters: {rows: [{a: [{b: 1}]}, {a: {b: 2}}]}
+        rows: [null, 2]
+      - note: "A key named as a temporal value's field, and a map projection's key."
+        only: [sql]
+        cypher: "UNWIND [[{year: 1}], {year: 2}] AS x RETURN x.year"
+        rows: [null, 2]
+      - only: [sql]
+        cypher: "UNWIND [[{a: 1}], {a: 2}] AS x RETURN x {.a}"
+        rows: [{a: null}, {a: 2}]
+      - only: [sql]
+        cypher: "UNWIND [[{a: 1}], {a: 2}] AS x WITH x WHERE x.a = 1 RETURN count(*)"
+        rows: [0]
+      - only: [sql]
+        cypher: "RETURN [$p.l['a'], $p.l.a]"
+        parameters: {p: {l: [{a: 1}]}}
+        rows: [[null, null]]
+      - only: [sql]
+        cypher: "UNWIND [[{a: 1}], {a: 2}, {a: 2}] AS x RETURN sum(x.a), collect(x.a), max(x.a)"
+        rows: [[4, [2, 2], 2]]
+      - only: [sql]
+        cypher: "UNWIND [[{a: 1}], {a: 2}, {a: 2}] AS x RETURN x.a AS a, count(*) AS c ORDER BY a"
+        rows: [[2, 2], [null, 1]]
+      - note: "A key of a value that may be a list of one map holding a node, compared with the node by its identity."
+        only: [sql]
+        cypher: "MATCH (p:Person {name: 'Keanu'}) UNWIND [true, false] AS b WITH p, b, CASE WHEN b THEN [{a: p}] ELSE {a: p} END AS v RETURN b, v.a = p ORDER BY b"
+        rows: [[false, true], [true, null]]
+      - note: "Neo4j, Memgraph and FalkorDB fail a key of a list."
+        only: [neo4j, memgraph, falkordb]
+        cypher: "UNWIND [[{a: 1}], {a: 2}] AS x RETURN x.a"
+        error: true
+      - note: "Of rows given that are maps, or null, a key is each one's entry."
+        cypher: "UNWIND $rows AS x RETURN x.a"
+        parameters: {rows: [{a: 1}, null, {a: [2]}]}
+        rows: [1, null, [2]]
