@@ -14,11 +14,39 @@ class ArgsTest {
     @Test
     fun `reads the address, the statement, the user, the type and the format`() {
         assertEquals(
-            Invocation(address = "bolt://h:1", inputs = listOf("RETURN 1"), user = "neo", type = StoreType.MEMGRAPH, format = Format.JSON),
+            Invocation(address = "bolt://h:1", inputs = listOf("RETURN 1"), user = "neo", type = StoreType.MEMGRAPH, format = Format.JSON, formatGiven = true),
             run("-a", "bolt://h:1", "--user", "neo", "--type", "memgraph", "--format", "json", "RETURN 1"),
         )
         assertEquals(Invocation(address = "x", inputs = listOf("RETURN 2"), user = "u"), run("--address", "x", "-c", "RETURN 2", "--username", "u"))
-        assertEquals(Invocation(user = "u", format = Format.PLAIN), run("-u", "u", "--format=plain"))
+        assertEquals(Invocation(user = "u", format = Format.PLAIN, formatGiven = true), run("-u", "u", "--format=plain"))
+    }
+
+    @Test
+    fun `reads --export, --export-where and -o, and refuses an empty predicate or file`() {
+        assertEquals(
+            Invocation(export = true, exportWhere = "n.x = 1", output = "out.cypher"),
+            run("--export", "--export-where", "n.x = 1", "-o", "out.cypher"),
+        )
+        assertEquals(Invocation(export = true, output = "o.cypher"), run("--export", "--output=o.cypher"))
+        assertTrue("--export-where" in refused("--export", "--export-where", " "))
+        assertTrue("-o" in refused("--export", "-o", ""))
+        assertTrue("--export" in refused("--export=yes"))
+    }
+
+    @Test
+    fun `--export runs no statement, so refuses one and the flags of a run of statements, before it connects`() {
+        fun refusedAt(vararg args: String) = assertFailsWith<BadInvocation> { run(*args).check(mapOf(Invocation.ENV_ADDRESS to "bolt://localhost:1")) }.message!!
+        assertTrue("--export" in refusedAt("--export", "RETURN 1"))
+        assertTrue("--export" in refusedAt("--export", "-c", "RETURN 1"))
+        assertEquals("drivine: --format can't be given with --export, which always writes Cypher text.", refusedAt("--export", "--format", "auto"))
+        assertEquals("drivine: --continue can't be given with --export, which runs no statements.", refusedAt("--export", "--continue"))
+        assertTrue("--explain" in refusedAt("--export", "--explain=plan"))
+        assertTrue("--export-where" in refusedAt("--export-where", "n.x = 1"))
+        assertTrue("-o" in refusedAt("-o", "out.cypher", "RETURN 1"))
+        assertTrue("missing/out.cypher" in refusedAt("--export", "-o", "missing/out.cypher"))
+        val plan = run("--export", "--export-where", "n.x = 1").check(mapOf(Invocation.ENV_ADDRESS to "bolt://localhost:1"), stdinTerminal = true)
+        assertEquals(Source.None, plan.source)
+        assertEquals(Export("n.x = 1", null), plan.export)
     }
 
     @Test

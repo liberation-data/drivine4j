@@ -100,6 +100,14 @@ data class Invocation(
     val graph: String? = null,
     /** `--profile`: the profile of `.drivine.yml` to connect with. */
     val profile: String? = null,
+    /** Whether `--format` was given, which `--export` refuses, whatever its value. */
+    val formatGiven: Boolean = false,
+    /** `--export`: write the graph as Cypher, as `apoc.export.cypher` does, and run no statement. */
+    val export: Boolean = false,
+    /** `--export-where`: the Cypher predicate on `n` that the nodes `--export` writes hold. */
+    val exportWhere: String? = null,
+    /** `-o`: the file `--export` writes to, in place of stdout. */
+    val output: String? = null,
 ) {
     /**
      * This invocation, checked in the contract's order once the flags have been read: the inputs, then the profile, then
@@ -110,10 +118,12 @@ data class Invocation(
      * the REPL's. The profiles are `.drivine.yml` in [home], then in [dir].
      */
     fun check(env: Map<String, String>, dir: File = File("."), stdinTerminal: Boolean = false, home: File? = null): Plan {
+        val export = export(dir)
         if (inputs.size + files.size > 1) {
             throw BadInvocation("drivine: give one input, a statement as the argument or with -c, or -f FILE, not two; see --help")
         }
         val source = when {
+            export != null -> Source.None
             inputs.isNotEmpty() -> Source.Text(inputs.single())
             files.isNotEmpty() -> Source.File(readable(dir, files.single()))
             stdinTerminal && !nonInteractive -> Source.Repl
@@ -164,7 +174,28 @@ data class Invocation(
             graph = givenGraph,
             profile = chosen?.name,
             history = history,
+            export = export,
         )
+    }
+
+    /**
+     * `--export`'s flags, checked as the contract's "Exporting" says, before the CLI connects: null where `--export`
+     * isn't given, and then `--export-where` and `-o` are refused. `--export` runs no statement, so it refuses a
+     * statement, `-c`, `-f`, `--explain`, `--format` and `--continue`; an `-o` file it couldn't write is refused too.
+     */
+    private fun export(dir: File): Export? {
+        if (!export) {
+            if (exportWhere != null) throw BadInvocation("drivine: --export-where is for --export, which it gives the nodes of; see --help")
+            if (output != null) throw BadInvocation("drivine: -o is for --export, which it writes to; see --help")
+            return null
+        }
+        if (inputs.isNotEmpty() || files.isNotEmpty()) {
+            throw BadInvocation("drivine: --export runs no statement, so it takes no statement, -c or -f; see --help")
+        }
+        if (explain != null) throw BadInvocation("drivine: --explain can't be given with --export, which runs no statements.")
+        if (formatGiven) throw BadInvocation("drivine: --format can't be given with --export, which always writes Cypher text.")
+        if (continueOnFailure) throw BadInvocation("drivine: --continue can't be given with --export, which runs no statements.")
+        return Export(exportWhere, output?.let { writable(dir, it) })
     }
 
     companion object {
@@ -179,6 +210,18 @@ data class Invocation(
          * [path], from [dir] where it's relative, as a file the CLI can read: a bad invocation where it isn't, which names
          * the path as given, as a `-f` value holds no secret.
          */
+        /**
+         * [path], from [dir] where it's relative, as a file `-o` can make or replace: a bad invocation where its directory
+         * isn't there or this user can't write to it, or where it's there and isn't a file this user can write.
+         */
+        private fun writable(dir: File, path: String): File {
+            val file = File(path).let { if (it.isAbsolute) it else File(dir, path) }
+            val parent = file.absoluteFile.parentFile
+            val ok = parent != null && parent.isDirectory && parent.canWrite() && (!file.exists() || (file.isFile && file.canWrite()))
+            if (!ok) throw BadInvocation("drivine: can't write -o $path: its directory isn't there, or this user can't write to it")
+            return file
+        }
+
         private fun readable(dir: File, path: String): File {
             val file = File(path).let { if (it.isAbsolute) it else File(dir, path) }
             if (!file.isFile || !file.canRead()) throw BadInvocation("drivine: can't read -f $path: no such file, or not one this user can read")
@@ -201,7 +244,16 @@ sealed interface Source {
 
     /** The REPL's: stdin is a terminal, no input was given, and `--non-interactive` wasn't. */
     data object Repl : Source
+
+    /** `--export`'s: it reads no statements, and stdin isn't read. */
+    data object None : Source
 }
+
+/**
+ * What `--export` writes, as the contract's "Exporting" says: the nodes for which [where], a Cypher predicate on `n`, is
+ * true, or every node where it's null, and the relationships between them; to [output], or to stdout where it's null.
+ */
+data class Export(val where: String?, val output: File?)
 
 /** `--history`: where the REPL keeps the statements and commands typed into it. */
 sealed interface History {
@@ -246,6 +298,8 @@ data class Plan(
     val table: Table = Table(),
     /** `--history`, for the REPL: null for the default. */
     val history: History? = null,
+    /** `--export`: the graph written as Cypher, and no statement run. Null for a run of statements. */
+    val export: Export? = null,
 ) {
     /**
      * This plan on the database or Oracle's service [database], over one the address names, or on the store's default
@@ -255,7 +309,7 @@ data class Plan(
 
     override fun toString(): String =
         "Plan(address=$address, source=$source, format=$format, table=$table, user=$user, password=${password?.let { "***" }}, " +
-            "continueOnFailure=$continueOnFailure, parameters=$parameters, explain=$explain, database=$database, graph=$graph, profile=$profile)"
+            "continueOnFailure=$continueOnFailure, parameters=$parameters, explain=$explain, database=$database, graph=$graph, profile=$profile, export=$export)"
 }
 
 /**
@@ -326,6 +380,17 @@ object Args {
                 "-c" -> invocation = invocation.copy(inputs = invocation.inputs + value())
                 "-f", "--file" -> invocation = invocation.copy(files = invocation.files + value())
                 "--continue" -> { noValue(); invocation = invocation.copy(continueOnFailure = true) }
+                "--export" -> { noValue(); invocation = invocation.copy(export = true) }
+                "--export-where" -> {
+                    val given = value()
+                    if (given.isBlank()) throw BadInvocation("drivine: --export-where needs a predicate on n, as n.name = 'Ada'; see --help")
+                    invocation = invocation.copy(exportWhere = given)
+                }
+                "-o", "--output" -> {
+                    val given = value()
+                    if (given.isEmpty()) throw BadInvocation("drivine: -o needs a file; see --help")
+                    invocation = invocation.copy(output = given)
+                }
                 "--non-interactive" -> { noValue(); invocation = invocation.copy(nonInteractive = true) }
                 "--history" -> {
                     val given = value()
@@ -358,7 +423,7 @@ object Args {
                     val named = value()
                     val format = Format.entries.find { it.flag == named }
                         ?: throw BadInvocation("drivine: --format ${shownValue(named)} isn't a format: give auto, table, plain, json or csv")
-                    invocation = invocation.copy(format = format)
+                    invocation = invocation.copy(format = format, formatGiven = true)
                 }
                 "--sample-rows" -> {
                     val given = value()
@@ -422,6 +487,12 @@ object Args {
         |                               never a flag's.
         |  --profile NAME               The profile of ~/.drivine.yml or ./.drivine.yml to connect with, else its
         |                               default:. Flags and DRIVINE_ variables override its keys.
+        |  --export                     Writes the graph as Cypher, as apoc.export.cypher does in cypher-shell
+        |                               format, and runs no statement: drivine -f replays it on any store.
+        |  --export-where PREDICATE     With --export, the nodes n the Cypher predicate holds, as
+        |                               n.managedBy = 'embabel', and the relationships between them.
+        |  -o, --output FILE            With --export, the file to write it to, in place of stdout: written
+        |                               only once the export has been read in full.
         |  --format FORMAT              auto (the default: table where stdout is a terminal, plain where it isn't),
         |                               table, plain, json or csv.
         |  --sample-rows N              For table, the rows sampled to size its columns: 1000 by default.
