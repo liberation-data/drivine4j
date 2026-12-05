@@ -2,6 +2,7 @@ package org.drivine.oracle
 
 import org.drivine.connection.Connection
 import org.drivine.query.CypherStatement
+import org.drivine.query.JdbcParameterCoercer
 import org.drivine.query.QuerySpecification
 import org.drivine.query.sqlStatement
 import org.junit.jupiter.api.AfterAll
@@ -41,7 +42,7 @@ class OracleLongJsonParameterTest {
     private fun text(sql: String, parameters: Map<String, Any?>): String =
         connection.query(QuerySpecification.withStatement(sqlStatement(sql.trimIndent())).bind(parameters).transform(String::class.java)).single()
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{displayName}, {0} bytes")
     @ValueSource(ints = [4_000, 4_001, 32_767, 32_768, 100 * 1024, 1024 * 1024])
     fun `reads a list of numbers given as JSON text with JSON(p)`(bytes: Int) {
         val sample = numbersText(bytes)
@@ -49,7 +50,7 @@ class OracleLongJsonParameterTest {
         assertEquals("${sample.count} ${sample.sum}", text(NUMBERS_SQL, mapOf("p" to sample.text)))
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{displayName}, {0} bytes")
     @ValueSource(ints = [4_000, 4_001, 32_767, 32_768, 100 * 1024, 1024 * 1024])
     fun `reads a map of doubles given as extended JSON text with JSON(p EXTENDED)`(bytes: Int) {
         val sample = doublesText(bytes)
@@ -64,7 +65,7 @@ class OracleLongJsonParameterTest {
         assertEquals("${sample.count} ${sample.sum.toPlainString()} ${sample.count}", read)
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{displayName}, {0} bytes")
     @ValueSource(ints = [4_000, 4_001, 32_767, 32_768, 100 * 1024, 1024 * 1024])
     fun `reads back a multibyte text whole from JSON(p)`(bytes: Int) {
         // A text of multibyte characters: its length in bytes, not characters, is what a VARCHAR2 is short of.
@@ -78,25 +79,23 @@ class OracleLongJsonParameterTest {
         assertTrue(read == value, "The text read back differs from the one bound.")
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{displayName}, {0} bytes")
     @ValueSource(ints = [4_000, 4_001, 32_767, 32_768, 100 * 1024, 1024 * 1024])
     fun `reads a list parameter given as a list`(bytes: Int) {
         // A list the caller gives, not its text: the host writes its JSON text, the same numbers without the padding.
-        val sample = numbersText(bytes)
-        val list = (0 until sample.count).toList()
-        assertEquals("${sample.count} ${sample.sum}", text(NUMBERS_SQL, mapOf("p" to list)))
+        val list = numbers(bytes)
+        assertEquals("${list.size} ${list.sum()}", text(NUMBERS_SQL, mapOf("p" to list)))
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{displayName}, {0} bytes")
     @ValueSource(ints = [4_000, 4_001, 32_767, 32_768, 100 * 1024, 1024 * 1024])
     fun `reads a list parameter in Cypher`(bytes: Int) {
-        val sample = numbersText(bytes)
-        val list = (0 until sample.count).toList()
+        val list = numbers(bytes)
         val row = connection.query(
             QuerySpecification.withStatement(CypherStatement("UNWIND ${'$'}xs AS x RETURN {n: count(x), s: sum(x)}")).bind(mapOf("xs" to list)),
         ).single() as Map<*, *>
-        assertEquals(sample.count, (row["n"] as Number).toLong())
-        assertEquals(sample.sum, java.math.BigDecimal(row["s"].toString()))
+        assertEquals(list.size.toLong(), (row["n"] as Number).toLong())
+        assertEquals(java.math.BigDecimal.valueOf(list.sum()), java.math.BigDecimal(row["s"].toString()))
     }
 
     private companion object {
@@ -115,6 +114,22 @@ class OracleLongJsonParameterTest {
             val text = "[$items"
             return Sample(text + " ".repeat(bytes - text.length - 1) + "]", count, java.math.BigDecimal.valueOf(count * (count - 1) / 2))
         }
+
+        /**
+         * The numbers 0, 1, … of [numbersText], whose JSON text as the host writes it, without the padding, is on the same
+         * side of 32,767 bytes, where the host binds a CLOB, as [bytes]: one number more past it, as the text unpadded
+         * is a few bytes short.
+         */
+        fun numbers(bytes: Int): List<Long> {
+            val count = numbersText(bytes).count
+            val list = (0 until if (bytes > MAX_STRING) count + 1 else count).toList()
+            val written = (JdbcParameterCoercer.coerce(mapOf("p" to list))["p"] as String).toByteArray(Charsets.UTF_8).size
+            assertEquals(bytes > MAX_STRING, written > MAX_STRING, "The list's text, $written bytes, is on the wrong side of $MAX_STRING.")
+            return list
+        }
+
+        /** The most bytes Oracle binds as a string: a longer text binds as a CLOB. */
+        const val MAX_STRING = 32_767
 
         /**
          * The extended JSON text of a map holding a list of doubles, 0.5, 1.5, …, padded with spaces to exactly [bytes]
