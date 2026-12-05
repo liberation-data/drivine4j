@@ -75,7 +75,7 @@ class SessionPerTransactionTest {
     private fun assertClosed(session: java.sql.Connection) {
         val deadline = System.nanoTime() + 5_000_000_000L
         while (!session.isClosed && System.nanoTime() < deadline) Thread.sleep(10)
-        assertEquals(true, session.isClosed)
+        assertEquals(true, session.isClosed, "the pool hadn't closed the evicted session $session within 5 s")
     }
 
     @Test
