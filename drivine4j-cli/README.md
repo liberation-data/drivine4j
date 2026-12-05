@@ -110,8 +110,10 @@ warns on stderr and each statement commits as it runs; `:commit` does nothing, a
 transaction runs on a session of its own: the sessions it ran on are closed once it commits or rolls back, and the next
 statement opens a new one, as Oracle keeps in a session the memory of each compiled statement it ran. A replay of an
 `apoc.export.cypher` file, whose batches are each a statement of their own, ran a single session past the instance's
-`PGA_AGGREGATE_LIMIT` (ORA-04036) in about 2,000 nodes (#955). The parameters are the run's, not the session's, so they
-carry on, and a statement outside `:begin` runs on the session there is, as before. `-P` (or
+`PGA_AGGREGATE_LIMIT` (ORA-04036) in about 2,000 nodes (#955). That doesn't cap one transaction's memory, as its
+statements all run on one session: one of that replay's reached 1.36 GB of the instance's 2 GB, so a transaction of more
+or larger batches can still run past the limit. The parameters are the run's, not the session's, so they carry on, and
+a statement outside `:begin` runs on the session there is, as before. `-P` (or
 `--param`) and `:param` take `NAME => EXPRESSION`, `NAME=EXPRESSION` or a map, `{NAME: EXPRESSION, …}`: the store
 evaluates the expression, as `RETURN expression`, and every statement after is given it. A `-P` whose expression fails
 ends the run with 1 before any statement runs. `:params` prints them, a text in `'…'`, and `:params clear` clears them.

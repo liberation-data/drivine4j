@@ -152,7 +152,9 @@ class Store private constructor(private val drivine: Drivine, private val scratc
      * committed or rolled back ([renewSessions]): on Oracle, where a session keeps the memory of each compiled statement
      * it ran, which a replay of an `apoc.export.cypher` file, each batch's literal statement its own, grew past the
      * instance's `PGA_AGGREGATE_LIMIT` in about 2,000 nodes (ORA-04036, liberation-data/drivine4j#955). Closing the
-     * session gives it back. A statement outside `:begin` runs on the session as before. Settable for the tests.
+     * session gives it back. It doesn't cap one transaction's: its statements all run on its session, and one transaction
+     * of that replay reached 1.36 GB of the instance's 2 GB. A statement outside `:begin` runs on the session as before.
+     * Settable for the tests.
      */
     internal var sessionPerTransaction: Boolean = type == StoreType.ORACLE
 

@@ -56,7 +56,26 @@ class SessionPerTransactionTest {
         assertSame(before, session())
         store.renewSessions()
         assertNotSame(before, session())
-        assertEquals(true, before.isClosed)
+        assertClosed(before)
+    }
+
+    @Test
+    fun `a session in use as the sessions are renewed is closed as it is given back, and never handed out again`() {
+        val borrowed = store.dataSource!!.connection
+        val inUse = borrowed.unwrap(java.sql.Connection::class.java)
+        store.renewSessions()
+        // The statement running on it goes on.
+        borrowed.createStatement().use { it.executeQuery("SELECT 1").use { rows -> kotlin.test.assertTrue(rows.next()) } }
+        borrowed.close()
+        assertNotSame(inUse, session())
+        assertClosed(inUse)
+    }
+
+    /** HikariCP closes an evicted session on a thread of its own, so [session] is closed soon after, not at once. */
+    private fun assertClosed(session: java.sql.Connection) {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (!session.isClosed && System.nanoTime() < deadline) Thread.sleep(10)
+        assertEquals(true, session.isClosed)
     }
 
     @Test
