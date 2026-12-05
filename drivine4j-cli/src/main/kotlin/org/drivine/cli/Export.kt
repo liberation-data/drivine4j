@@ -133,7 +133,7 @@ internal class Exporter(
     }
 
     /**
-     * Runs `[match] WHERE … RETURN [order] AS _id, [returns] ORDER BY _id LIMIT [PAGE]` page after page, each after the
+     * Runs `[match] WHERE … RETURN [order] AS exportId, [returns] ORDER BY exportId LIMIT [PAGE]` page after page, each after the
      * last id the one before gave, with the predicate where there is one, and gives [row] each row with its id.
      */
     private fun pages(match: String, order: String, returns: String, row: (Any, List<Any?>) -> Unit) {
@@ -141,7 +141,7 @@ internal class Exporter(
         while (true) {
             val conditions = listOfNotNull(where?.let { "($it)" }, after?.let { "$order > \$$AFTER" })
             val cypher = "$match${if (conditions.isEmpty()) "" else " WHERE " + conditions.joinToString(" AND ")} " +
-                "RETURN $order AS _id, $returns ORDER BY _id LIMIT $PAGE"
+                "RETURN $order AS exportId, $returns ORDER BY exportId LIMIT $PAGE"
             val rows = store.run(cypher, if (after == null) parameters else parameters + (AFTER to after)).rows
             rows.forEach { row(storeId(it[0]), it) }
             if (rows.size < PAGE) return
@@ -352,7 +352,7 @@ internal class Exporter(
         internal const val BUDGET = 64L shl 20
 
         /** The parameter that a page after the first is given the last id of the page before in. */
-        private const val AFTER = "__drivine_export_after"
+        private const val AFTER = "drivineExportAfter"
 
         /** Drivine's own nodes' labels, the schema marker's and the store's stamp's, and the label an import leaves. */
         private val OWN_LABELS = setOf("_DrivineSchema", "DrivineStore", "UNIQUE IMPORT LABEL")
