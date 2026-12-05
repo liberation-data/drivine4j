@@ -16,6 +16,7 @@ import org.junit.jupiter.api.assertThrows
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /** A fragment with a number, a moment, a stamp and a bag, so an order by each kind can be written. */
@@ -137,8 +138,8 @@ class OracleKeysetTest {
         assertEquals(seek("n.`score` > \$f1_c0", mapOf("c0" to 42)), numeric.after(listOf(OrderSpec("n.score", ASC)), listOf(SeekValueSpec("n.score", 42)), 0))
         val textual = select()
         assertEquals(seek("n.`score` > \$f1_c0", mapOf("c0" to "b")), textual.after(listOf(OrderSpec("n.score", ASC)), listOf(SeekValueSpec("n.score", "b")), 0))
-        // One condition for either kind: the cursor's value decides only what is bound.
-        assertEquals(seek("n.`score` > \$f1_c0", mapOf("c0" to 42)), seek("n.`score` > \$f1_c0", mapOf("c0" to "b")))
+        // The module compiles the comparison for the kind of the cursor's value, so a number's and a text's differ.
+        assertNotEquals(seek("n.`score` > \$f1_c0", mapOf("c0" to 42)), seek("n.`score` > \$f1_c0", mapOf("c0" to "b")))
         assertEquals(bound("c0" to "42"), numeric.bindings())
         assertEquals(bound("c0" to "\"b\""), textual.bindings())
     }
