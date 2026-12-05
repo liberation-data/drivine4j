@@ -67,6 +67,7 @@ internal class Exporter(
     /** The nodes written by their place, which the import constraint and the cleanup are for. */
     private var byPlace = 0L
 
+    /** The schema part's lines, as [read] found them: see [schema]. */
     private var schema: List<String> = emptyList()
 
     /** The schema part's comments, indexes and constraints, without the import constraint. */
@@ -88,6 +89,11 @@ internal class Exporter(
         schema = schema(items, if (where == null) null else heldLabels)
     }
 
+    /**
+     * Reads the held nodes into [nodes], each with its key where [keys], each label's constrained properties, sorted,
+     * give it one, and adds their labels to [heldLabels]. Each is entered in [places] with no place yet, so that
+     * [readRelationships] keeps only the relationships between held nodes: [place] gives the places once they're sorted.
+     */
     private fun readNodes(keys: Map<String, List<String>>, heldLabels: MutableSet<String>) {
         pages("MATCH (n)", "$id(n)", "n") { storeId, row ->
             val node = row[1] as GraphNode
@@ -124,6 +130,7 @@ internal class Exporter(
         }
     }
 
+    /** Reads into [relationships] each relationship whose ends are both held nodes, by their places. */
     private fun readRelationships() {
         pages("MATCH (n)-[r]->(m)", "$id(r)", "$id(n) AS start, $id(m) AS end, r") { _, row ->
             val start = places[storeId(row[1])] ?: return@pages
