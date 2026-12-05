@@ -17,11 +17,8 @@ import org.drivine.schema.VectorIndexSpec
  */
 internal object StoreSchema {
 
-    fun drop(address: String, user: String?, password: String?) {
-        val env = buildMap {
-            user?.let { put(Invocation.ENV_USER, it) }
-            password?.let { put(Invocation.ENV_PASSWORD, it) }
-        }
+    /** Drops the indexes and constraints of the store at [address], connecting with [env]'s `DRIVINE_USER` and `DRIVINE_PASSWORD`. */
+    fun drop(address: String, env: Map<String, String>) {
         val plan = Invocation(address = address, inputs = listOf("RETURN 1")).check(env)
         Drivine(DataSourceMap(mapOf("schema" to Store.properties(plan)))).use { drivine ->
             val manager = drivine.persistenceManager("schema")

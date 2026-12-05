@@ -89,12 +89,14 @@ class CliCases(
     fun skipped(case: Map<String, Any?>): String? {
         val args = args(case)
         val env = (case["env"] as Map<*, *>?).orEmpty()
+        // A flag of the contract's that this build doesn't take yet, in the case's run or a before run.
+        val later = (args + before(case).flatten()).firstOrNull { it in Args.LATER }
         return when {
             case["mode"] == "cypher-shell" -> "the cypher-shell mode is liberation-data/drivine4j#720's"
             case["store"] != false && !runsOn(case) -> "not a case for $store"
             (case["os"] as List<*>?)?.contains(os()) == false -> "not a case for ${os()}"
             commands(case, args).isNotEmpty() -> "${commands(case, args).first()} comes later"
-            args.any { it in Args.LATER } -> "${args.first { it in Args.LATER }} comes later"
+            later != null -> "$later comes later"
             else -> null
         }
     }
@@ -104,7 +106,7 @@ class CliCases(
         if (clears && case["store"] != false) {
             val cleared = runCli(listOf("-a", address, "MATCH (n) DETACH DELETE n"), credentials())
             assertEquals(0, cleared.exit, "emptying the graph: ${cleared.stderr}")
-            StoreSchema.drop(address, user, password)
+            StoreSchema.drop(address, credentials())
         }
         val args = (if (case["store"] == false) emptyList() else listOf("-a", address)) + args(case)
         val env = if (case["store"] == false) mutableMapOf() else credentials()

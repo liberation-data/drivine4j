@@ -207,10 +207,6 @@ data class Invocation(
         private val GRAPHS = setOf(StoreType.FALKORDB, StoreType.POSTGRES, StoreType.ORACLE, StoreType.SQLITE)
 
         /**
-         * [path], from [dir] where it's relative, as a file the CLI can read: a bad invocation where it isn't, which names
-         * the path as given, as a `-f` value holds no secret.
-         */
-        /**
          * [path], from [dir] where it's relative, as a file `-o` can make or replace: a bad invocation where its directory
          * isn't there or this user can't write to it, or where it's there and isn't a file this user can write.
          */
@@ -218,10 +214,14 @@ data class Invocation(
             val file = File(path).let { if (it.isAbsolute) it else File(dir, path) }
             val parent = file.absoluteFile.parentFile
             val ok = parent != null && parent.isDirectory && parent.canWrite() && (!file.exists() || (file.isFile && file.canWrite()))
-            if (!ok) throw BadInvocation("drivine: can't write -o $path: its directory isn't there, or this user can't write to it")
+            if (!ok) throw BadInvocation("drivine: can't write -o $path: its directory isn't there, it isn't a file, or this user can't write it")
             return file
         }
 
+        /**
+         * [path], from [dir] where it's relative, as a file the CLI can read: a bad invocation where it isn't, which names
+         * the path as given, as a `-f` value holds no secret.
+         */
         private fun readable(dir: File, path: String): File {
             val file = File(path).let { if (it.isAbsolute) it else File(dir, path) }
             if (!file.isFile || !file.canRead()) throw BadInvocation("drivine: can't read -f $path: no such file, or not one this user can read")

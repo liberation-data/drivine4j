@@ -38,6 +38,19 @@ class ArgsTest {
         fun refusedAt(vararg args: String) = assertFailsWith<BadInvocation> { run(*args).check(mapOf(Invocation.ENV_ADDRESS to "bolt://localhost:1")) }.message!!
         assertTrue("--export" in refusedAt("--export", "RETURN 1"))
         assertTrue("--export" in refusedAt("--export", "-c", "RETURN 1"))
+        val dir = kotlin.io.path.createTempDirectory("drivine-args-").toFile()
+        try {
+            java.io.File(dir, "f.cypher").writeText("RETURN 1;\n")
+            fun refusedIn(vararg args: String) = assertFailsWith<BadInvocation> { run(*args).check(mapOf(Invocation.ENV_ADDRESS to "bolt://localhost:1"), dir) }.message!!
+            assertTrue("--export" in refusedIn("--export", "-f", "f.cypher"))
+            // An -o that names a directory can't be made or replaced as a file.
+            assertTrue("-o ." in refusedIn("--export", "-o", "."))
+        } finally {
+            dir.deleteRecursively()
+        }
+        assertTrue("--explain" in refusedAt("--export", "--explain"))
+        assertTrue("-o" in refusedAt("-o", "out.cypher"))
+        assertEquals(Export(null, null), run("--export", "-P", "x => 1").check(mapOf(Invocation.ENV_ADDRESS to "bolt://localhost:1")).export)
         assertEquals("drivine: --format can't be given with --export, which always writes Cypher text.", refusedAt("--export", "--format", "auto"))
         assertEquals("drivine: --continue can't be given with --export, which runs no statements.", refusedAt("--export", "--continue"))
         assertTrue("--explain" in refusedAt("--export", "--explain=plan"))
