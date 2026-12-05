@@ -250,11 +250,14 @@ class Cli(
 
     /**
      * Writes [file] with [write], in UTF-8: to a file of its own beside it first, which then replaces it, so that [file]
-     * is made or replaced only once all of it is written, and is left as it was where writing fails.
+     * is made or replaced only once all of it is written, and is left as it was where writing fails. The file of its own
+     * is deleted however the run ends but `kill -9`: a signal, as Ctrl-C, by a shutdown hook, as [Store.Scratch]'s.
      */
     private fun written(file: File, write: (Writer) -> Unit): Int {
         val target = file.absoluteFile
         val partial = File(target.parentFile, ".${target.name}.${ProcessHandle.current().pid()}.drivine-partial")
+        val hook = Thread { partial.delete() }
+        Runtime.getRuntime().addShutdownHook(hook)
         return try {
             partial.bufferedWriter(Charsets.UTF_8).use(write)
             try {
@@ -268,6 +271,11 @@ class Cli(
             fail(ExitCode.STATEMENT_FAILED, "drivine: can't write -o ${file.path}: ${e.message ?: e.javaClass.name}")
         } finally {
             partial.delete()
+            try {
+                Runtime.getRuntime().removeShutdownHook(hook)
+            } catch (e: IllegalStateException) {
+                // Already shutting down: the hook deletes it too.
+            }
         }
     }
 

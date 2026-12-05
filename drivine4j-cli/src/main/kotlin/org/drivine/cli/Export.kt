@@ -77,7 +77,7 @@ internal class Exporter(
         val items = store.schema().filter { it.info.label !in OWN_LABELS }
         // The uniqueness constraints on one property of a label, which give a node of the label that has the property its key.
         val keys = items.filter { it.info.kind == SchemaItemKind.UNIQUENESS_CONSTRAINT && it.info.properties.size == 1 }
-            .groupBy({ it.info.label }, { it.info.properties.single() })
+            .groupBy({ it.info.label }, { it.info.properties.single() }).mapValues { (_, properties) -> properties.distinct().sorted() }
         val heldLabels = HashSet<String>()
         val readGraph = {
             readNodes(keys, heldLabels)
@@ -95,7 +95,8 @@ internal class Exporter(
             val labels = labelSets.getOrPut(node.labels) { node.labels }
             heldLabels += labels
             val text = ExportText.properties(node.properties)
-            // The first of its labels, sorted, with a uniqueness constraint on a property it has, gives its key.
+            // The first of its labels, sorted, with a uniqueness constraint on a property it has, gives its key: of two
+            // such constraints on one label, the one on the first property, sorted, so every store picks the same.
             val key = labels.firstNotNullOfOrNull { label ->
                 keys[label]?.firstOrNull { node.properties[it] != null }?.let { label to it }
             }
@@ -139,7 +140,8 @@ internal class Exporter(
     private fun pages(match: String, order: String, returns: String, row: (Any, List<Any?>) -> Unit) {
         var after: Any? = null
         while (true) {
-            val conditions = listOfNotNull(where?.let { "($it)" }, after?.let { "$order > \$$AFTER" })
+            // The predicate on lines of its own, so a `//` comment at its end ends there and doesn't take the rest.
+            val conditions = listOfNotNull(where?.let { "(\n$it\n)" }, after?.let { "$order > \$$AFTER" })
             val cypher = "$match${if (conditions.isEmpty()) "" else " WHERE " + conditions.joinToString(" AND ")} " +
                 "RETURN $order AS exportId, $returns ORDER BY exportId LIMIT $PAGE"
             val rows = store.run(cypher, if (after == null) parameters else parameters + (AFTER to after)).rows
@@ -524,8 +526,10 @@ internal object ExportText {
 }
 
 /**
- * Sorts more items than may fit in memory: up to a budget of them are kept, and the rest spilled to files in the temp
- * directory, each sorted, which [sorted] merges. [weight] is an item's rough size in bytes.
+ * Sorts more items than may fit in memory: up to a budget of them are kept, and the rest spilled to files in a directory
+ * of its own in the temp directory, each sorted, which [sorted] merges. [weight] is an item's rough size in bytes. [close]
+ * deletes the directory, a read left part way too; a run ended by a signal, as Ctrl-C, deletes it by
+ * [Store.Scratch]'s shutdown hook.
  */
 internal class ExternalSort<T>(
     private val order: Comparator<T>,
@@ -545,8 +549,17 @@ internal class ExternalSort<T>(
     private val runs = ArrayList<Pair<Path, Int>>()
     private var sealed = false
 
+    /** The directory of the spill files, made at the first spill. */
+    private var scratch: Store.Scratch? = null
+
+    /** The spill files open for a read, closed by [close] where the read was left part way. */
+    private val open = ArrayList<DataInputStream>()
+
     /** The spill files made: for the tests. */
     internal val spilled: Int get() = runs.size
+
+    /** The directory of the spill files, null before the first spill: for the tests. */
+    internal val spillDir: Path? get() = scratch?.dir
 
     fun add(item: T) {
         check(!sealed) { "the sort has been read" }
@@ -557,7 +570,8 @@ internal class ExternalSort<T>(
 
     private fun spill() {
         buffer.sortWith(order)
-        val file = Files.createTempFile("drivine-export-", ".sort")
+        val dir = (scratch ?: Store.Scratch.create().also { scratch = it }).dir
+        val file = Files.createTempFile(dir, "drivine-export-", ".sort")
         runs += file to buffer.size
         DataOutputStream(BufferedOutputStream(Files.newOutputStream(file))).use { out -> buffer.forEach { codec.write(it, out) } }
         buffer.clear()
@@ -575,7 +589,9 @@ internal class ExternalSort<T>(
 
     /** The spill files merged, each read as it goes. */
     private fun merged(): Sequence<T> = sequence {
-        val inputs = runs.map { (file, count) -> DataInputStream(BufferedInputStream(Files.newInputStream(file))) to IntArray(1) { count } }
+        val inputs = runs.map { (file, count) ->
+            DataInputStream(BufferedInputStream(Files.newInputStream(file))).also { open += it } to IntArray(1) { count }
+        }
         try {
             // Each run's next item, the run's index beside it, the least first.
             val heads = PriorityQueue<Pair<T, Int>>(Comparator { a, b -> order.compare(a.first, b.first).takeIf { it != 0 } ?: a.second.compareTo(b.second) })
@@ -593,11 +609,15 @@ internal class ExternalSort<T>(
                 next(run)
             }
         } finally {
+            // Only where the read gets to its end, or fails: a read left part way is closed by close.
             inputs.forEach { it.first.close() }
+            open -= inputs.map { it.first }.toSet()
         }
     }
 
     override fun close() {
-        runs.forEach { Files.deleteIfExists(it.first) }
+        open.forEach { runCatching { it.close() } }
+        open.clear()
+        scratch?.delete()
     }
 }
