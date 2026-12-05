@@ -4,8 +4,8 @@ The `drivine` command line: Cypher statements, from the argument, a file or stdi
 Neo4j, Memgraph, FalkorDB, Postgres, Oracle or SQLite, printed as `table`, `plain`, `json` or `csv`. On Postgres, Oracle and SQLite,
 Drivine compiles the Cypher to SQL, as it does in an application. Its contract is drivine-cypher-spec's
 [`cli/README.md`](https://github.com/liberation-data/drivine-cypher-spec/tree/main/cli) (liberation-data/drivine-cypher-spec#99).
-This build has part of it, for liberation-data/drivine4j#706 and #709: `--idle-timeout`, `--transaction-timeout`, `--log`
-and `--driver-version` come later.
+This build has part of it, for liberation-data/drivine4j#706 and #709: `--idle-timeout`, `--transaction-timeout`, `--log`,
+`--driver-version` and the export, `--export`, `--export-where` and `-o`/`--output` (liberation-data/drivine4j#710), come later.
 
 ## Build
 

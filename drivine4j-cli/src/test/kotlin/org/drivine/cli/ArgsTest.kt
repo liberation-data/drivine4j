@@ -70,6 +70,18 @@ class ArgsTest {
         assertTrue("--change-password" in refused("--change-password"))
         assertTrue("--log" in refused("--log", "debug"))
         assertTrue("comes later" in refused("--idle-timeout", "1m"))
+        // The export's flags, liberation-data/drivine4j#710, in each form a value can take: named as themselves.
+        listOf(
+            listOf("--export") to "--export",
+            listOf("--export-where", "n.x = 1") to "--export-where",
+            listOf("--export-where=n.x = 1") to "--export-where",
+            listOf("-o", "export.cypher") to "-o",
+            listOf("-oexport.cypher") to "-o",
+            listOf("--output", "export.cypher") to "--output",
+            listOf("--output=export.cypher") to "--output",
+        ).forEach { (args, flag) ->
+            assertEquals("drivine: $flag comes later, and this build doesn't take it; see --help", refused(*args.toTypedArray()))
+        }
     }
 
     @Test
