@@ -110,7 +110,7 @@ class ConstraintManager internal constructor(
         introspect(driver.store.ddl.listConstraintsQuery())?.let { driver.store.parseConstraintRows(it) } ?: emptyList()
 
     /** Every managed constraint, as [list] gives them, with the aliases its record keeps (see [SchemaAliases]). */
-    internal fun recorded(): List<RecordedItem> =
+    fun recorded(): List<RecordedItem> =
         introspect(driver.store.ddl.listConstraintsQuery())?.let { recordedItems(it, driver.store::parseConstraintRows) } ?: emptyList()
 
     /**
