@@ -47,7 +47,9 @@ Jackson and the Postgres driver, when it builds the image. Its build args are in
 on the JVM's command line, or `JAVA_OPTS`, sets another.
 
 `.github/workflows/cli-native.yml` builds it on linux x64 and on linux arm64, each on a runner of its arch, records each
-binary's size and the time `drivine --version` takes to start in the run's summary, uploads them as the artifacts
+binary's size and the time `drivine --version` takes to start in the run's summary, with the times
+`scripts/time-runs.py` takes of one SQLite statement, cold and with SQLite's library cached, and of a refused Bolt
+address, in the log too (as `cli-macos-signed.yml` does for the signed binary), uploads them as the artifacts
 `drivine-linux-x64` and `drivine-linux-arm64`, and runs the tests below against each, on each of the six stores. It runs on a pull request that changes this module, the core's `src/main`, or the build, each night,
 by hand, and in each release and release dry run (`release.yml`, whose linux and macOS CLIs wait on it), apart from
 `ci.yml`, so a GraalVM problem doesn't block a pull request's CI. `.github/workflows/cli-macos-signed.yml` builds it on macOS
@@ -212,6 +214,20 @@ messages are.
 
 `sqlite::memory:` is a file in a directory of the run's own in the temp dir, as Drivine keeps a SQLite graph in a file
 that each connection opens. It's deleted when the run ends, by Ctrl-C or `kill` too; only `kill -9` leaves it there.
+
+**SQLite's library is cached.** On a SQLite store the CLI loads SQLite's native library from a cache of the CLI's version, which
+its first run there writes, in a directory of sqlite-jdbc's version, `sqlite-jdbc-<its version>`, under
+`~/Library/Caches/drivine/<version>/` on macOS, `$XDG_CACHE_HOME/drivine/<version>/` (or `~/.cache/drivine/<version>/`)
+on Linux, and `%LOCALAPPDATA%\drivine\<version>\` on Windows. sqlite-jdbc would otherwise write it to a file of a new
+name in the temp dir on each run, and macOS checks a library it hasn't seen before it loads it, which took about 200 ms
+of each run (#946). A library there of the wrong size is written again. To clear the cache,
+delete the directory: the next run writes it again. To load the library from somewhere else, set sqlite-jdbc's own
+property, which the CLI then leaves alone: `-Dorg.sqlite.lib.path=<dir>` to the binary, or in `JAVA_OPTS` to the JVM's
+script (with `-Dorg.sqlite.lib.name=<file>` where its name isn't sqlite-jdbc's). Where the cache can't be written, as
+under a read-only home, sqlite-jdbc writes its library out itself, as before.
+
+On Neo4j and Memgraph the run ends without waiting for the driver's threads to stop: the driver's close waits 200 ms
+for them to be quiet, after its connections are closed (#946).
 
 ## Tests
 

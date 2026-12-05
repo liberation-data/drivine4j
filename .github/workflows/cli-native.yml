@@ -114,6 +114,9 @@ jobs:
             # The release attaches this binary (release.yml's linux-cli), which runs on a glibc at least this one.
             echo "- Needs glibc $(objdump -T "$binary" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1 | cut -d_ -f2) or later"
           } >> "$GITHUB_STEP_SUMMARY"
+          # One statement on SQLite, cold and with its library cached, and a refused Bolt address, for #706's startup
+          # target: in the log, which the API reads, and the summary.
+          python3 drivine4j-cli/scripts/time-runs.py "$binary" "native, linux ${{ matrix.arch }}"
 
       - name: Run one statement with the binary
         # What the binary itself prints, in the log: a run-time gap native-image left (a class, a resource or a

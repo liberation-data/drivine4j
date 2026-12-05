@@ -181,6 +181,8 @@ class Cli(
      * with [ExitCode.UNREACHABLE] at once, as nothing after could run.
      */
     private fun run(plan: Plan): Int {
+        // SQLite's library from the cache, so it isn't written out anew on each run: see SqliteLibrary.
+        if (plan.address.store == StoreType.SQLITE) SqliteLibrary.use(env, home)
         val store = try {
             Store.open(plan)
         } catch (e: Unreachable) {
