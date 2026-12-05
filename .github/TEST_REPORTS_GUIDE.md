@@ -13,6 +13,11 @@ When you open a PR, go to the "Checks" tab to see:
 - 📝 List of all test cases with their status
 - 🔍 Click any failed test to see the full error message and stack trace
 
+Each test job publishes a check named `Test Results (<name>, <part>)`, for example
+`Test Results (APOC_SORT_MAPS, 1/3)` or `Test Results (Oracle, spring)`. It is really three checks under one name,
+one per set of results the job reads, and the pull request shows only the last, so it may count only part of the job.
+`.github/CONTRIBUTING.md`'s "Reading Test Results" says which results each one reads.
+
 ### 2. Workflow Summary Page
 
 Click on any workflow run to see the summary:
@@ -50,26 +55,35 @@ Failed tests appear as annotations directly in your code:
 
 ### 4. Downloadable Artifacts
 
-At the bottom of each workflow run:
+At the bottom of each workflow run, each test job uploads two artifacts, kept for 30 days. `<part>` is the job's part:
+a shard such as `1/3`, written `1-of-3` because an artifact name can't hold a `/`, or `nightly`, `spring` or `all`.
 
-#### `test-report-html` (Recommended)
-Download this for the full browseable HTML report:
+#### `test-results-<variant>-<part>`
+The job's XML results (JUnit format) and its HTML test reports, for example `test-results-APOC_SORT_MAPS-1-of-3` or
+`test-results-POSTGRES-all`:
 1. Extract the ZIP
-2. Open `index.html` in your browser
+2. Open the `index.html` under a module's `build/reports/tests/test/`: the root module's is at the top, the others
+   under the module's folder, such as `drivine4j-sample/`
 3. Navigate through test suites, classes, and methods
 4. See execution times, stack traces, and system output
 
-#### `test-results`
-Raw XML files (JUnit format) for:
+The XML is under `build/test-results/test/` (and the module's folder), with the Neo4j jobs' `standaloneTest` results,
+which have no HTML report, under `build/test-results/standaloneTest/`, and results a job set aside under
+`build/test-results-*/`. Use it for:
 - Importing into IntelliJ IDEA
 - Integration with other CI tools
 - Parsing with custom scripts
 
-#### `coverage-report`
-JaCoCo HTML coverage report showing:
+It is uploaded whether the tests passed or failed, but only if report files were written; a job that fails before
+then has no results artifact, and the failure is in that step's log.
+
+#### `coverage-report-<variant>-<part>`
+JaCoCo HTML coverage report, uploaded only when the job succeeded, showing:
 - Line coverage percentages by package/class
 - Highlighted source code (green = covered, red = not covered)
 - Branch coverage analysis
+
+The upload steps are in `.github/actions/test-part/action.yml`.
 
 ## What Makes Our CI Test Reports Better
 
@@ -121,7 +135,8 @@ You get:
 
 ## Code Coverage Report
 
-Open `coverage-report/index.html` to see:
+Extract a `coverage-report-<variant>-<part>` artifact and open the `html/index.html` under
+`build/reports/jacoco/test/` to see:
 
 ### Package Level
 ```
@@ -153,7 +168,7 @@ This helps identify:
 
 1. **Check the Summary First**: See which tests failed
 2. **Read the Failure Message**: Often tells you exactly what's wrong
-3. **Download HTML Report**: For detailed investigation
+3. **Download HTML Report**: The job's `test-results-<variant>-<part>` artifact, for detailed investigation
 4. **Check Coverage**: See if the failed code is adequately tested
 5. **Run Locally**: `./gradlew test --tests "ClassName.testName"`
 

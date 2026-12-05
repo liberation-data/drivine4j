@@ -152,20 +152,32 @@ An artifact name can't hold a `/`, so a shard's part is written with `-of-`: the
 
 ## Local Neo4j Setup
 
-Tests use Testcontainers by default (no local Neo4j needed).
+Tests use Testcontainers by default (no local Neo4j needed). The tests name `neo4j:latest`; the suite runs that tag as
+the release pinned in `gradle/test-images.txt`, in CI and locally alike.
 
-If you want to run against a local Neo4j instance:
+If you want to run against a local Neo4j instance, start that pinned release with APOC, as the test container does,
+and turn on local mode. `neo4j:latest` works too, but may be a newer release than the suite has been run on:
 
 ```bash
-# Start Neo4j with Docker
+# From the repository's root: the release gradle/test-images.txt pins for neo4j:latest
+NEO4J_IMAGE=$(awk '$1 == "neo4j:latest" { print $2 }' gradle/test-images.txt)
+
+# Start Neo4j with Docker; brahmsian is the password local mode uses unless NEO4J_LOCAL_PASSWORD says otherwise
 docker run --rm \
   -p 7474:7474 -p 7687:7687 \
-  -e NEO4J_AUTH=neo4j/testpassword \
-  neo4j:5.28
+  -e NEO4J_AUTH=neo4j/brahmsian \
+  -e NEO4J_PLUGINS='["apoc"]' \
+  -e NEO4J_dbms_security_procedures_unrestricted='apoc.*,gds.*' \
+  "$NEO4J_IMAGE"
 
-# Run tests
-./gradlew test
+# Run tests against it
+USE_LOCAL_NEO4J=true ./gradlew test
 ```
+
+Only the tests that go through `DrivineTestContainer` or `@EnableDrivineTestConfig` read `USE_LOCAL_NEO4J`; the
+cross-engine tests still start containers of their own. This instance has APOC Core but not the APOC Extended the
+test container mounts, so a test that needs APOC Extended fails against it. `TEST_CONTAINERS.md` has the other settings
+and backends.
 
 ## Troubleshooting CI Failures
 
@@ -180,7 +192,8 @@ docker run --rm \
 
 1. Check the build logs in the workflow
 2. Run the same Gradle command locally: `./gradlew build --no-daemon`
-3. Ensure you have Java 21 installed
+3. Ensure you have a JDK 21 installed: the build's Gradle toolchain asks for Java 21 (`build.gradle`) and doesn't
+   download one, and CI's test jobs run on Temurin 21
 
 ### Neo4j Connection Issues
 
