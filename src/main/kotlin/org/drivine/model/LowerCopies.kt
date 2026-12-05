@@ -21,7 +21,11 @@ object LowerCopies {
     /** Prefix of the property a copy is stored under. */
     const val PREFIX = Shared.PREFIX
 
-    /** The property the copy of [property] is stored under. */
+    /**
+     * The property the copy of [property], the name it is stored under after `@GraphProperty`, is stored under. It is that
+     * name, not the one a SQL store's layout holds it by: the copy of `$mail`, held as `$$mail`, is `__drivine.lower.$mail`
+     * (#950).
+     */
     @JvmStatic
     fun of(property: String): String = Shared.of(property)
 

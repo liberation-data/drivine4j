@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.drivine.cypher.api.Store
 import org.drivine.cypher.store.IdSql
+import org.drivine.cypher.store.ValueLayout
 import org.drivine.backend.sql.WriteReturns
 import org.drivine.model.LowerCopies
 import org.drivine.model.Stamps
@@ -463,13 +464,17 @@ internal class SqlitePlanWriter(
      * [o] with the lowercased copy of each property [keys] names, from what [o] holds, and without the
      * copy of one that holds nothing: see [LowerCopies]. It is lowercased as [SqliteLowerFunction]
      * lowercases what a lookup compares the copy with. [o] itself where [keys] names none.
+     *
+     * Each key is the property as the node holds it, `$$mail` for `$mail`, and its copy is named for the user's name
+     * ([ValueLayout.unescape]), `__drivine.lower.$mail`, which every lookup and the index over the copy read (#950).
      */
     private fun lowered(o: ObjectNode, keys: JsonNode?): ObjectNode {
         val names = strings(keys).ifEmpty { return o }
         val copied = o.deepCopy()
         names.forEach { key ->
             val value = copied[key]?.takeUnless { it.isNull }
-            if (value == null) copied.remove(LowerCopies.of(key)) else copied.put(LowerCopies.of(key), value.asText().lowercase())
+            val copy = LowerCopies.of(ValueLayout.unescape(key))
+            if (value == null) copied.remove(copy) else copied.put(copy, value.asText().lowercase())
         }
         return copied
     }

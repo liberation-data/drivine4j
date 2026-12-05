@@ -116,7 +116,10 @@ class CypherLowerCopies(
  */
 internal interface LowerCopyRecord {
 
-    /** What the store records, read now: each a label and a property. */
+    /**
+     * What the store records, read now: each a label and a property, but for those to fill in again though recorded (see
+     * [LowerCopyCatalog]'s heal), which the schema planner then fills in.
+     */
     fun stored(): Set<Pair<String, String>>
 
     /** Fills in the copy of each of [properties] on the nodes of [label] and records it; one recorded already only where [again]. */
@@ -135,7 +138,8 @@ internal interface LowerCopyRecord {
  * which gives the same answer without the index. A record is never taken back: every save keeps the
  * copy in step, and `recreate`, or an `ensure` that makes the item anew, fills it in again where
  * Cypher or SQL of your own, which keeps no copy, or a save made while the field was not
- * `@CaseInsensitive`, left it out of step.
+ * `@CaseInsensitive`, left it out of step. On Oracle, Postgres and SQLite every `ensure` fills in again the copy of a
+ * property named with a `$`, though recorded: see [healed].
  *
  * @param owner the auto-commit manager the copies are filled in and recorded through
  * @param query runs a statement on a schema connection of its own, binding nothing
@@ -178,8 +182,8 @@ internal class LowerCopyCatalog(
      */
     override fun fillIn(label: String, properties: List<String>, again: Boolean) {
         if (properties.isEmpty()) return
-        val stored = if (again) emptySet() else stored()
-        properties.filter { again || label to it !in stored }.forEach { property ->
+        val stored = if (again) emptySet() else recordedInStore()
+        properties.filter { again || healed(it) || label to it !in stored }.forEach { property ->
             var filled = 0L
             do {
                 val fill = QuerySpecification.withStatement(owner.type.statementOf(statements.fill(label, property))).bind(mapOf("batch" to BATCH)).transform(Number::class.java)
@@ -197,12 +201,30 @@ internal class LowerCopyCatalog(
                 SchemaStatementTrace.traced(owner, record) { owner.execute(record) }
             }
             recorded += label to property
-            logger.info("Filled in the lowercased copy of {}.{} on {} node(s), and recorded every node has it", label, property, filled)
+            val message = "Filled in the lowercased copy of {}.{} on {} node(s), and recorded every node has it"
+            // A $-named property is filled in again on every ensure (see healed): one that wrote nothing is no news.
+            if (filled == 0L && healed(property)) logger.debug(message, label, property, filled)
+            else logger.info(message, label, property, filled)
         }
     }
 
-    /** What the store records, read now. */
-    override fun stored(): Set<Pair<String, String>> = statements.entries(query(statements.read))
+    /**
+     * What the store records, read now, but for the properties to fill in again though recorded ([healed]): what the
+     * schema planner reads, and fills in what it leaves out. A lookup reads the whole record ([recordedInStore]).
+     */
+    override fun stored(): Set<Pair<String, String>> = recordedInStore().filterNot { (_, property) -> healed(property) }.toSet()
+
+    /** What the store records, read now, every record. */
+    private fun recordedInStore(): Set<Pair<String, String>> = statements.entries(query(statements.read))
+
+    /**
+     * Whether [property] is filled in again though recorded: on Oracle, Postgres and SQLite, one named with a `$`. A version
+     * before #950 wrote its copy under the name the store holds the property by (`__drivine.lower.$$mail`), which no lookup
+     * or index reads, or wrote none, though it recorded the copy filled in; so every `ensure` fills it in again. The fill
+     * writes only the nodes whose copy is out of step, and recording again is harmless. The graph engines always named it
+     * right.
+     */
+    private fun healed(property: String): Boolean = statements !is CypherLowerCopies && property.startsWith('$')
 
     /** [fillIn] of the copies not recorded already. */
     fun fillIn(label: String, properties: List<String>) = fillIn(label, properties, again = false)
@@ -225,7 +247,7 @@ internal class LowerCopyCatalog(
     }
 
     private fun fetch(): Set<Pair<String, String>>? = try {
-        stored()
+        recordedInStore()
     } catch (e: Exception) {
         // A store whose record cannot be read is compared without the copies: slower, and the same answers.
         logger.debug("The record of lowercased copies could not be read, so they are not compared with: {}", e.message)

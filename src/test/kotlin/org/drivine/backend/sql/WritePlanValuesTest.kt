@@ -15,6 +15,7 @@ import java.time.LocalDate
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 
 /**
@@ -99,6 +100,22 @@ class WritePlanValuesTest {
             assertContains(text, "\"unset\":[\"\$\$score\"]", message = "${blocks.store}: the patch")
             assertContains(text, "\"clear\":[\"\$\$until\",\"plain\"]", message = "${blocks.store}: the link")
             assertContains(text, "\"\$\$keep\"", message = "${blocks.store}: as the keys it sets are")
+        }
+    }
+
+    @Test
+    fun `a node step and a patch name the properties they copy lowercased as the store holds them, a dollar-named property with one more dollar (#950)`() {
+        for (blocks in listOf(postgres, oracle, sqlite)) {
+            val plan = WritePlan(blocks)
+            val shape = plan.shape(listOf("P"), "id")
+            plan.node(shape, "id", "p1", "p1", listOf("P"), NodeWrites(set = mapOf("\$mail" to "A@X"), lower = listOf("\$mail", "email")))
+            plan.node(shape, "id", "p2", "p2", listOf("P"), NodeWrites())
+            plan.patch(shape, "p3", "p3", "0", mapOf("\$mail" to "B@X"), emptyList(), lower = listOf("\$mail"))
+            val steps = plan.added
+            assertEquals(listOf("\$\$mail", "email"), steps[0]["lower"], "${blocks.store}: the node step")
+            // A step that copies nothing names nothing, as before.
+            assertFalse("lower" in steps[1], "${blocks.store}: a node step with no copy")
+            assertEquals(listOf("\$\$mail"), steps[2]["lower"], "${blocks.store}: the patch")
         }
     }
 

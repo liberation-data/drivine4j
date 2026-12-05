@@ -7,6 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.drivine.DrivineException
 import org.drivine.backend.GraphBackend
 import org.drivine.backend.GraphBackends
@@ -27,6 +28,8 @@ import org.drivine.postgres.PostgresTestDatabase
 import org.drivine.postgres.PostgresTests
 import org.drivine.backend.sqlite.SqliteGraph
 import org.drivine.backend.sqlite.SqliteLowerCopies
+import org.drivine.backend.sqlite.SqliteSql
+import org.drivine.backend.postgres.PostgresSql
 import org.drivine.query.sqlStatement
 import org.drivine.sqlite.SqliteTestDatabase
 import org.drivine.query.QuerySpecification
@@ -44,6 +47,7 @@ import org.drivine.test.SharedMemgraph
 import org.drivine.test.SharedNeo4j
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assumptions.assumeFalse
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -59,6 +63,9 @@ import sample.caseinsensitive.CiAccount
 import sample.caseinsensitive.CiAccountQueryDsl
 import sample.caseinsensitive.CiAccountView
 import sample.caseinsensitive.CiAccountViewQueryDsl
+import sample.caseinsensitive.CiDollar
+import sample.caseinsensitive.CiDollarMember
+import sample.caseinsensitive.CiDollarQueryDsl
 import sample.caseinsensitive.CiEmailQueryDsl
 import sample.caseinsensitive.CiLate
 import sample.caseinsensitive.CiLong
@@ -554,6 +561,85 @@ abstract class CaseInsensitiveContract {
         assertEquals("c@x.com", copy("CiMember", "m5"))
     }
 
+    // ----- A property named with a dollar (#950) -----
+
+    /** The copy of the `$mail` the [CiDollar] of [id] keeps under [name]; null when it keeps none. */
+    private fun dollarCopy(id: String, name: String = LowerCopies.of("\$mail")): String? =
+        pm.query(QuerySpecification.withStatement("MATCH (n:CiDollar {id: '$id'}) RETURN n.`$name`").transform(String::class.java)).singleOrNull()
+
+    /** The ids of the [CiDollar]s whose `$mail` equals [mail], whatever its case. */
+    private fun dollarsNamed(mail: String): Set<String> =
+        stateless.loadAll(CiDollar::class.java, CiDollarQueryDsl.INSTANCE) { where { query.mail eqIgnoreCase mail } }.map { it.id }.toSet()
+
+    /**
+     * Writes a [CiDollar] of [id] as a version before #950 saved one where its index was ensured, on a store that holds
+     * `$mail` as `$$mail`: the property held so, and its copy under the held name, `__drivine.lower.$$mail`, which no
+     * lookup reads. False, writing nothing, on a store that holds the property as it is named.
+     */
+    open fun seededAsBefore950(id: String, mail: String): Boolean = false
+
+    @Test
+    fun `a dollar-named property's copy is named for the user's name, and a node saved before its index and one after are found ignoring case (#950)`() {
+        assumeFalse(this is CaseInsensitiveNeo4jTest || this is CaseInsensitiveMemgraphTest || this is CaseInsensitiveFalkorDbTest, "a dollar-named property is saved on the SQL stores alone (liberation-data/drivine4j#951)")
+        val spec = RangeIndexSpec("CiDollar", "\$mail", ignoreCase = true)
+        pm.indexes.drop(spec)
+        stateless.save(CiDollar("d1", "Ann@X.com"))
+        assertEquals("ann@x.com", dollarCopy("d1"))
+        assertEquals(setOf("d1"), dollarsNamed("ANN@x.com"))
+
+        assertTrue(pm.indexes.ensure(spec) is EnsureResult.Created)
+        stateless.save(CiDollar("d2", "Bob@X.com"))
+        assertEquals("ann@x.com", dollarCopy("d1"))
+        assertEquals("bob@x.com", dollarCopy("d2"))
+        // No copy under the name a SQL store holds the property by, which no lookup reads.
+        assertNull(dollarCopy("d2", LowerCopies.of("\$\$mail")))
+        assertEquals("Bob@X.com", assertNotNull(stateless.load("d2", CiDollar::class.java)).mail)
+
+        // Recorded under the user's name. What the schema planner reads of a SQL store leaves it out, to fill it in again.
+        assertTrue(assertNotNull(pm.indexes.lowerCopies).filledIn("CiDollar", "\$mail"))
+        assertContains(
+            backend().loadAll(CiDollar::class.java, GraphQuerySpec(CiDollarQueryDsl.INSTANCE).apply { where { query.mail eqIgnoreCase "ann@x.com" } }).statement.statement,
+            LowerCopies.of("\$mail"),
+        )
+        assertEquals(setOf("d1"), dollarsNamed("ANN@x.com"))
+        assertEquals(setOf("d2"), dollarsNamed("bob@X.COM"))
+        stateless.save(CiDollar("d2", "Cat@X.com"))
+        assertEquals(setOf("d2"), dollarsNamed("cat@x.com"))
+        assertEquals(emptySet(), dollarsNamed("bob@x.com"))
+    }
+
+    @Test
+    fun `a node a version before the fix saved with its dollar-named copy misnamed is missed, and found once the index is ensured again (#950)`() {
+        assumeFalse(this is CaseInsensitiveNeo4jTest || this is CaseInsensitiveMemgraphTest || this is CaseInsensitiveFalkorDbTest, "a dollar-named property is saved on the SQL stores alone (liberation-data/drivine4j#951)")
+        val spec = RangeIndexSpec("CiDollar", "\$mail", ignoreCase = true)
+        pm.indexes.drop(spec)
+        stateless.save(CiDollar("d1", "Ann@X.com"))
+        pm.indexes.ensure(spec)
+        assumeTrue(seededAsBefore950("h1", "Cat@X.com"), "the graph engines hold \$mail as it is named, and always named its copy so")
+        assertNull(dollarCopy("h1"))
+        assertEquals(emptySet(), dollarsNamed("cat@x.com"))
+
+        // Recorded already, the copy of a dollar-named property is filled in again on every ensure of a SQL store.
+        assertTrue(pm.indexes.ensure(spec) is EnsureResult.AlreadyMatching)
+        assertEquals("cat@x.com", dollarCopy("h1"))
+        assertEquals(setOf("h1"), dollarsNamed("CAT@x.com"))
+        assertEquals(setOf("d1"), dollarsNamed("ann@X.com"))
+    }
+
+    @Test
+    fun `a uniqueness constraint that ignores case over a dollar-named property refuses one that differs only in case (#950)`() {
+        assumeFalse(this is CaseInsensitiveNeo4jTest || this is CaseInsensitiveMemgraphTest || this is CaseInsensitiveFalkorDbTest, "a dollar-named property is saved on the SQL stores alone (liberation-data/drivine4j#951)")
+        val spec = UniquenessConstraintSpec("CiDollarMember", "\$mail", ignoreCase = true)
+        pm.constraints.drop(spec)
+        assertTrue(pm.constraints.ensure(spec) is EnsureResult.Created)
+        stateless.save(CiDollarMember("m1", "a@x.com"))
+
+        assertFailsWith<Exception> { stateless.save(CiDollarMember("m2", "A@X.COM")) }
+        assertEquals(setOf("m1"), stateless.loadAll(CiDollarMember::class.java).map { it.id }.toSet())
+        stateless.save(CiDollarMember("m3", "b@x.com"))
+        assertEquals(setOf("m1", "m3"), stateless.loadAll(CiDollarMember::class.java).map { it.id }.toSet())
+    }
+
     companion object {
         const val PLANNED = 2000
 
@@ -724,6 +810,18 @@ class CaseInsensitiveOracleTest : CaseInsensitiveContract() {
         OracleTestDatabase.run("DELETE FROM ${graph.catalog} WHERE kind = 'LOWER_COPY'")
         listOf("CiLate", "CiAccount", "CiPlanned", "CiRedone", "CiLong", "CiLongLate").forEach { pm.indexes.drop(RangeIndexSpec(it, "email", ignoreCase = true)) }
         pm.constraints.drop(UniquenessConstraintSpec("CiMember", "email", ignoreCase = true))
+        pm.indexes.drop(RangeIndexSpec("CiDollar", "\$mail", ignoreCase = true))
+        pm.constraints.drop(UniquenessConstraintSpec("CiDollarMember", "\$mail", ignoreCase = true))
+    }
+
+    override fun seededAsBefore950(id: String, mail: String): Boolean {
+        OracleTestDatabase.run(
+            """
+            INSERT INTO ${graph.nodes} (labels, props)
+            VALUES (JSON('["CiDollar"]'), JSON_OBJECT('id' VALUE ${OracleSql.literal(id)}, '${'$'}${'$'}mail' VALUE ${OracleSql.literal(mail)}, '${LowerCopies.of("${'$'}${'$'}mail")}' VALUE ${OracleSql.literal(mail.lowercase())} RETURNING JSON))
+            """,
+        )
+        return true
     }
 
     /** Written by Oracle itself: a few thousand nodes are slow to save one block at a time. */
@@ -765,10 +863,18 @@ class CaseInsensitiveOracleTest : CaseInsensitiveContract() {
 class CaseInsensitivePostgresTest : CaseInsensitiveContract() {
     override val pm: PersistenceManager = PostgresTestDatabase.fixtures(PostgresTestDatabase.graphManager("contracts"))
 
+    override fun seededAsBefore950(id: String, mail: String): Boolean {
+        val props = mapOf("id" to id, "${'$'}${'$'}mail" to mail, LowerCopies.of("${'$'}${'$'}mail") to mail.lowercase())
+        PostgresTestDatabase.run("INSERT INTO contracts_node (labels, props) VALUES ('[\"CiDollar\"]'::jsonb, ${PostgresSql.literal(ObjectMapper().writeValueAsString(props))}::jsonb)")
+        return true
+    }
+
     override fun forgetCopies() {
         PostgresTestDatabase.run("DELETE FROM contracts_schema WHERE kind = 'LOWER_COPY'")
         listOf("CiLate", "CiAccount", "CiPlanned", "CiRedone", "CiLong", "CiLongLate").forEach { pm.indexes.drop(RangeIndexSpec(it, "email", ignoreCase = true)) }
         pm.constraints.drop(UniquenessConstraintSpec("CiMember", "email", ignoreCase = true))
+        pm.indexes.drop(RangeIndexSpec("CiDollar", "\$mail", ignoreCase = true))
+        pm.constraints.drop(UniquenessConstraintSpec("CiDollarMember", "\$mail", ignoreCase = true))
     }
 
     /** The plan Postgres makes for [statement], with a scan of the whole table ruled out: it names an index only where one answers. */
@@ -790,10 +896,18 @@ class CaseInsensitiveSqliteTest : CaseInsensitiveContract() {
     private val graph = SqliteGraph("contracts")
     override val pm: PersistenceManager = SqliteTestDatabase.fixtures(SqliteTestDatabase.graphManager("contracts"))
 
+    override fun seededAsBefore950(id: String, mail: String): Boolean {
+        val props = mapOf("id" to id, "${'$'}${'$'}mail" to mail, LowerCopies.of("${'$'}${'$'}mail") to mail.lowercase())
+        SqliteTestDatabase.run("INSERT INTO ${graph.nodes} (labels, props) VALUES ('[\"CiDollar\"]', ${SqliteSql.literal(ObjectMapper().writeValueAsString(props))})")
+        return true
+    }
+
     override fun forgetCopies() {
         SqliteTestDatabase.run("DELETE FROM ${graph.catalog} WHERE kind = 'LOWER_COPY'")
         listOf("CiLate", "CiAccount", "CiPlanned", "CiRedone", "CiLong", "CiLongLate").forEach { pm.indexes.drop(RangeIndexSpec(it, "email", ignoreCase = true)) }
         pm.constraints.drop(UniquenessConstraintSpec("CiMember", "email", ignoreCase = true))
+        pm.indexes.drop(RangeIndexSpec("CiDollar", "\$mail", ignoreCase = true))
+        pm.constraints.drop(UniquenessConstraintSpec("CiDollarMember", "\$mail", ignoreCase = true))
     }
 
     /** The plan SQLite makes for [statement]: it names the partial index over the copy where that answers. */

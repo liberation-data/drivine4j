@@ -19,6 +19,7 @@ import org.springframework.jdbc.datasource.ConnectionHolder
 import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import sample.caseinsensitive.CiAccount
+import sample.caseinsensitive.CiDollar
 import sample.graphproperty.ChunkNode
 import java.time.LocalDate
 import kotlin.test.assertEquals
@@ -90,6 +91,17 @@ class BulkImportPostgresTest {
         assertEquals(savedManager.load("ada", CiAccount::class.java)!!.copy(stamp = null), loaded.copy(stamp = null))
         assertEquals(stamp, loaded.stamp)
         assertEquals(note, loaded.extra["note"])
+    }
+
+    @Test
+    fun `an imported node's dollar-named property has its copy under the user's name, as a save writes it (#950)`() {
+        savedManager.save(CiDollar("d1", "Ann@X.com"))
+        BulkImport(provider).run {
+            nodes("CiDollar", key = "id", rows = sequenceOf(mapOf("id" to "d1", "\$mail" to "Ann@X.com")), lowercased = listOf("\$mail"))
+        }
+        val row = { g: String -> column("SELECT labels::text || ' ' || props::text FROM ${g}_node WHERE labels @> '[\"CiDollar\"]'").single() }
+        assertEquals(row(saved), row(graph))
+        assertEquals(listOf<String?>("ann@x.com"), column("SELECT props ->> '__drivine.lower.\$mail' FROM ${graph}_node WHERE labels @> '[\"CiDollar\"]'"))
     }
 
     @Test
