@@ -90,6 +90,8 @@ class CliCases(
             (case["os"] as List<*>?)?.contains(os()) == false -> "not a case for ${os()}"
             commands(case, args).isNotEmpty() -> "${commands(case, args).first()} comes later"
             args.any { it in Args.LATER } -> "${args.first { it in Args.LATER }} comes later"
+            // A case's before runs, which seed the store it reads, come with the export (liberation-data/drivine4j#710).
+            case["before"] != null -> "a case's before runs come later"
             else -> null
         }
     }

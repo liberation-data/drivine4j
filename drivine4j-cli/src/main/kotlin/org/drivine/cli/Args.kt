@@ -290,6 +290,8 @@ object Args {
     internal val LATER = setOf(
         "--idle-timeout", "--transaction-timeout", "--log",
         "--driver-version",
+        // The export, liberation-data/drivine4j#710: the contract has it from the spec's v0.56.0.
+        "--export", "--export-where", "-o", "--output",
     )
 
     fun parse(args: List<String>): Parsed {
