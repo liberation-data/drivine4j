@@ -53,6 +53,8 @@ dependencies {
     implementation 'org.xerial:sqlite-jdbc:3.53.2.1'
     // The Neo4j driver, which the core brings at run time, at the core's version: Store.close closes it without waiting.
     compileOnly "org.neo4j.driver:neo4j-java-driver:${rootProject.configurations.implementation.dependencies.find { it.group == 'org.neo4j.driver' && it.name == 'neo4j-java-driver' }.version}"
+    // HikariCP, which the core brings at run time, at the core's version: Store.renewSessions closes a pool's sessions (#955).
+    compileOnly "com.zaxxer:HikariCP:${rootProject.configurations.implementation.dependencies.find { it.group == 'com.zaxxer' && it.name == 'HikariCP' }.version}"
 
     testImplementation platform('org.junit:junit-bom:5.12.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'

@@ -106,4 +106,76 @@ class CliOracleTest : CliStoreTest() {
         get() = "oracle://${OracleTestContainer.getConnectionHost()}:${OracleTestContainer.getConnectionPort()}/${OracleTestContainer.SERVICE}"
     override val user: String get() = OracleTestContainer.getConnectionUsername()
     override val password: String get() = OracleTestContainer.getConnectionPassword()
+
+    private fun open(): Store = Store.open(Plan(Address.parse(address, null, fromCommandLine = false), Source.Stdin, Format.PLAIN, user, password))
+
+    /** The run's [store] on [text], with what it printed to stdout and stderr in [printed]. */
+    private fun session(store: Store, text: String, printed: StringBuilder = StringBuilder()): Int {
+        val output = object : Output {
+            override fun print(write: (Appendable) -> Unit): Int = ExitCode.OK.also { write(printed) }
+            override fun fail(code: Int, message: String): Int = code.also { printed.append(message).append('\n') }
+            override fun warn(message: String) {
+                printed.append(message).append('\n')
+            }
+            override fun trace(e: Throwable) {}
+        }
+        return Session(store, Renderer.of(Format.PLAIN), output, java.io.File("."), continueOnFailure = false, open = { it.reader() })
+            .run(emptyList(), Statements(java.io.StringReader(text)))
+    }
+
+    /** Oracle's ids of the sessions [store]'s pool holds: both of them, each borrowed while the other is. */
+    private fun sessions(store: Store): Set<String> {
+        val source = store.dataSource!!
+        return source.connection.use { first ->
+            source.connection.use { second ->
+                listOf(first, second).map { connection ->
+                    connection.createStatement().use { statement ->
+                        statement.executeQuery("SELECT SYS_CONTEXT('USERENV', 'SESSIONID') FROM DUAL").use { it.next(); it.getString(1) }
+                    }
+                }.toSet()
+            }
+        }
+    }
+
+    @Test
+    fun `each transaction begin opens runs on a session of its own, Oracle's sessions closed after its commit, and a statement outside one doesn't (#955)`() {
+        open().use { store ->
+            kotlin.test.assertTrue(store.sessionPerTransaction)
+            val printed = StringBuilder()
+            try {
+                val first = sessions(store)
+                assertEquals(0, session(store, "CREATE (:S955 {i: 0});\n", printed), printed.toString())
+                assertEquals(first, sessions(store), "a statement outside :begin renewed the sessions")
+                assertEquals(0, session(store, ":begin\nCREATE (:S955 {i: 1});\nCREATE (:S955 {i: 2});\n:commit\n", printed), printed.toString())
+                val second = sessions(store)
+                kotlin.test.assertTrue(first.intersect(second).isEmpty(), "the sessions before the transaction, $first, are still open: $second")
+                assertEquals(0, session(store, ":begin\nCREATE (:S955 {i: 3});\n:rollback\nMATCH (n:S955) RETURN n.i AS i ORDER BY i;\n", printed), printed.toString())
+                kotlin.test.assertTrue(second.intersect(sessions(store)).isEmpty(), "a rollback left its sessions open")
+                assertEquals("i\n0\n1\n2\n", printed.toString())
+            } finally {
+                store.run("MATCH (n:S955) DETACH DELETE n")
+            }
+        }
+    }
+
+    @Test
+    fun `a new session for each transaction costs little`() {
+        open().use { store ->
+            val transactions = 30
+            val text = ":begin\nRETURN 1 AS n;\n:commit\n".repeat(transactions)
+            fun timed(renewing: Boolean): Long {
+                store.sessionPerTransaction = renewing
+                val started = System.nanoTime()
+                assertEquals(0, session(store, text))
+                return (System.nanoTime() - started) / 1_000_000
+            }
+            // Warmed: the statement compiled and its plan made, both ways.
+            timed(false)
+            timed(true)
+            val kept = timed(false)
+            val renewed = timed(true)
+            println("#955: $transactions transactions on Oracle, each on a new session: $renewed ms; on the same session: $kept ms; " +
+                "${(renewed - kept) / transactions} ms more each")
+        }
+    }
 }

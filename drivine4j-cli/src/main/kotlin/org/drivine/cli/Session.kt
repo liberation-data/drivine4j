@@ -225,9 +225,19 @@ internal class Session(
     /**
      * Runs [inputs] in a transaction until `:commit`, which commits it, or `:rollback`, the input's end, or a failure,
      * which roll it back. Null where the run goes on after it: after `:commit` or `:rollback`, and, under `--continue`,
-     * after a failure, with the statements after it run on their own, as no transaction is open then.
+     * after a failure, with the statements after it run on their own, as no transaction is open then. On Oracle the
+     * sessions it ran on are closed as it ends ([Store.renewSessions]), so each transaction runs on a session of its own;
+     * the parameters are the run's, and go on to the next.
      */
     private fun begin(inputs: Sources): Outcome? = try {
+        transaction(inputs)
+    } finally {
+        // On Oracle, the next transaction runs on a new session, whatever ended this one: see Store.sessionPerTransaction.
+        if (store.sessionPerTransaction) store.renewSessions()
+    }
+
+    /** [begin]'s transaction, from its first input to how it ended. */
+    private fun transaction(inputs: Sources): Outcome? = try {
         ranInTransaction = false
         store.transaction {
             inTransaction = true
