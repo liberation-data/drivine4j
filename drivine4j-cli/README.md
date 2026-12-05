@@ -4,8 +4,8 @@ The `drivine` command line: Cypher statements, from the argument, a file or stdi
 Neo4j, Memgraph, FalkorDB, Postgres, Oracle or SQLite, printed as `table`, `plain`, `json` or `csv`. On Postgres, Oracle and SQLite,
 Drivine compiles the Cypher to SQL, as it does in an application. Its contract is drivine-cypher-spec's
 [`cli/README.md`](https://github.com/liberation-data/drivine-cypher-spec/tree/main/cli) (liberation-data/drivine-cypher-spec#99).
-This build has part of it, for liberation-data/drivine4j#706 and #709: `--idle-timeout`, `--transaction-timeout`, `--log`,
-`--driver-version` and the export, `--export`, `--export-where` and `-o`/`--output` (liberation-data/drivine4j#710), come later.
+This build has part of it, for liberation-data/drivine4j#706 and #709: `--idle-timeout`, `--transaction-timeout`, `--log`
+and `--driver-version` come later.
 
 ## Build
 
@@ -145,9 +145,40 @@ run, while the statements around it run. The SQL is what an application's query 
 typed reads, so its SQL differs a little. A `:source` file's statements are explained in place. `-P` and `:param` still
 run, as the store evaluates their expressions, and `:begin`, `:commit` and `:rollback` open and close nothing.
 
+**`--export`** writes the graph as Cypher, in the shape `apoc.export.cypher` writes with `format: 'cypher-shell'`,
+`batchSize: 1000` and `UNWIND_BATCH` of 100, so `drivine -f` replays it onto any store, and cypher-shell onto Neo4j, as
+the contract's "Exporting" says. It runs no statement:
+
+```
+drivine -a postgresql://localhost:5432/graphs -u drivine --export -o graph.cypher
+drivine -a sqlite:copy.db -f graph.cypher
+drivine -a bolt://localhost:7687 --export --export-where "n.managedBy = \$owner" -P "owner => 'embabel'"
+```
+
+The text is the same, byte for byte, from every store that holds the graph: the nodes are ordered by their labels, then
+their properties' text, each written by its place in that order (`_id`), or by its key where a uniqueness constraint
+on one property of a label gives it one; their properties are sorted by key; and the indexes and constraints are
+written by the names their statements gave them (on Postgres, Oracle and SQLite, the aliases Drivine's catalog keeps),
+or the schema API's where they were made with none. Range indexes and uniqueness constraints on one property of a label
+are written; a full-text or a vector index is named in a comment, to be made again after the import. Drivine's own
+nodes, the schema marker and the store's stamp, aren't written. `--export-where PREDICATE` writes the nodes `n` the
+Cypher predicate holds and the relationships between them, and the indexes and constraints on their labels; `-P` binds a
+`$name` in it. `-o FILE` (`--output FILE`) writes the file in place of stdout, made or replaced only once the export is
+whole, so a failure leaves it as it was. `--export` with a statement, `-c`, `-f`, `--explain`, `--format` or
+`--continue`, and `--export-where` or `-o` without it, are bad invocations, and so is an `-o` file that can't be written,
+checked before the CLI connects.
+
+It's read through Drivine as a statement is, compiled to SQL on Postgres, Oracle and SQLite, in pages of 1000 by the
+store's id (`elementId` on Neo4j, `id` elsewhere), all of it before a line is written, and the indexes and constraints
+through Drivine's schema API. It streams: the nodes and relationships are sorted by `ExternalSort`, which keeps 64 MB of
+them in memory and spills the rest, sorted, to files in the temp directory, merged as the text is written and deleted
+when the export ends, however it ends but `kill -9`, as `-o`'s file in the making is. What is held
+for the whole export is each node's store id, its place, its labels (one list for each set of labels) and, for a node
+written by its key, the key; and while it's written, one transaction's nodes or relationships, up to 1000.
+
 **cypher-shell's flags that `drivine` takes:** `-a`/`--address`, `-u`/`--username`, `-d`/`--database`, `-f`/`--file`, `--format` (`auto`,
 `table`, `plain`, `json` and `csv`), `--sample-rows`, `--wrap`, `-P`/`--param`, `--non-interactive`, `--history`, `-v`/`--version` and `-h`/`--help`. `-c`, `--continue` (cypher-shell's
-`--fail-at-end`), `-g`/`--graph`, `--profile`, `--type` and `--explain` are drivine's own. cypher-shell's `-p`/`--password`
+`--fail-at-end`), `-g`/`--graph`, `--profile`, `--type`, `--explain`, `--export`, `--export-where` and `-o`/`--output` are drivine's own. cypher-shell's `-p`/`--password`
 is refused: the password is `DRIVINE_PASSWORD`'s, a profile's or the prompt's.
 The rest of the contract's flags come later, and are refused, said so, as are cypher-shell's that the contract doesn't
 take, as unknown flags.
@@ -236,7 +267,10 @@ cases (`src/test/resources/cli/cli.yaml`, the spec's `cli/cli.yaml`, which `scri
 tag the root module's `src/test/resources/cypher/VERSION` names) that this build can run, and the Cypher spec's
 `queries.yaml`, `writes.yaml`, `temporal.yaml` and `results.yaml` through the CLI with `--format json` (`CliSpec.kt`),
 one run of the CLI a case, so each step gives the rows or the failure the spec says, with the root module's holds and
-the CLI's own (`HELD_HERE`). The tests against the other stores start containers and are opt-in: `CLI_STORE_TESTS=true`
+the CLI's own (`HELD_HERE`). A contract case's `before` runs seed the store it reads, and its `written` files are
+checked once it has run; the graph is emptied before each case, and its indexes and constraints dropped through
+Drivine's schema API (`StoreSchema`), and on SQLite each case has a file of its own. `ExportTest` checks `--export`'s
+writing of values and names, its order, its spilled sort, and its transactions and `UNWIND`s past one of each, on SQLite. The tests against the other stores start containers and are opt-in: `CLI_STORE_TESTS=true`
 runs them on Neo4j, Memgraph, FalkorDB and Postgres, and `ORACLE_TESTS=true` with it on Oracle. The Cypher spec's
 cases run on Neo4j, Postgres, Oracle and SQLite, the stores the root module runs them on, and not on Memgraph or
 FalkorDB, which it holds to no spec. One store's:

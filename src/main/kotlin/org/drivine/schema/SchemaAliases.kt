@@ -18,8 +18,12 @@ internal interface SchemaAliases {
     fun aliased(item: SchemaItemInfo, aliases: List<String>): SchemaStatement
 }
 
-/** An item as introspection found it, with the aliases its record keeps. */
-internal data class RecordedItem(val info: SchemaItemInfo, val aliases: List<String>)
+/**
+ * An item as introspection found it, with the aliases its record keeps: the names Neo4j schema DDL gave it where the
+ * schema API names it otherwise, on a store that keeps them (the SQL stores), and none elsewhere. The drivine CLI's
+ * `--export` writes an item by the name its statement gave it.
+ */
+data class RecordedItem(val info: SchemaItemInfo, val aliases: List<String>)
 
 /** The aliases a catalog row's `details` keep: none, where there are none, or the store keeps none. */
 internal fun aliasesIn(row: Any?): List<String> =

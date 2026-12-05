@@ -105,6 +105,24 @@ class Store private constructor(private val drivine: Drivine, private val scratc
     fun runAlone(cypher: String, parameters: Map<String, Any?> = emptyMap()): Result =
         drivine.transaction(Propagation.NOT_SUPPORTED) { run(cypher, parameters) }
 
+    /**
+     * The function that gives a node's or a relationship's id in Cypher here: `elementId` on Neo4j, where `id` is
+     * deprecated, and `id` on the others, which have no `elementId` or give it as `id` does. `--export` reads the graph
+     * in pages by it, and tells nodes apart by it.
+     */
+    val idFunction: String get() = if (type == StoreType.NEO4J) "elementId" else "id"
+
+    /**
+     * The store's indexes and its constraints, as Drivine's schema API lists them, each with the aliases its record
+     * keeps, the names a statement gave it, on the SQL stores: see [org.drivine.schema.RecordedItem]. Read on connections
+     * of the schema API's own, outside any transaction.
+     */
+    fun schema(): List<org.drivine.schema.RecordedItem> = try {
+        manager.indexes.recorded() + manager.constraints.recorded()
+    } catch (e: Exception) {
+        throw if (Failures.unreachable(e)) Unreachable(e) else e
+    }
+
     /** The store's name, as a message names it: `Postgres`, `SQLite`. */
     val displayName: String get() = when (type) {
         StoreType.NEO4J -> "Neo4j"
