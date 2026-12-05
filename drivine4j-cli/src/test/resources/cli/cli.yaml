@@ -1132,7 +1132,8 @@ cases:
     exit: 0
 
   - name: "--export orders nodes by their labels as lists, then by the text of their properties, and quotes names as APOC does"
-    note: "A node with no labels comes first, and `Has Space`:X:Y before X, as the labels compare name by name; of the two X nodes, the one whose written properties start with a backtick comes first. The values and names are those apoc.export.cypher.all wrote from APOC 2026.10.1 on Neo4j 2026.10.1, ordered as the README's 'Where it differs from APOC' says."
+    except: [falkordb]
+    note: "FalkorDB 6.0.3 refuses the seed's key with a backtick in it, `back``tick`, as an inlined property (Encountered unhandled type in inlined properties), so the case isn't FalkorDB's. A node with no labels comes first, and `Has Space`:X:Y before X, as the labels compare name by name; of the two X nodes, the one whose written properties start with a backtick comes first. The values and names are those apoc.export.cypher.all wrote from APOC 2026.10.1 on Neo4j 2026.10.1, ordered as the README's 'Where it differs from APOC' says."
     files:
       "seed.cypher": "CREATE ({x: 1});\nCREATE (:X {k: 'texts', es: '', uni: 'é😀', cr: 'a\\rb', bs: 'a\\\\b', sq: 'it\\'s', dq: 'say \"x\"', bt: 'a`b'});\nCREATE (:X {k: 'order', b: 1, a: 2, aa: 3, `back``tick`: 4, `1digit`: 5, `with-dash`: 6, Upper: 7, `_under`: 8, `ünï`: 9});\nCREATE (:X:Y:`Has Space` {k: 'labels'});\n"
     before: [["-f", "seed.cypher"]]
