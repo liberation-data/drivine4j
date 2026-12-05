@@ -171,7 +171,8 @@ checked before the CLI connects.
 It's read through Drivine as a statement is, compiled to SQL on Postgres, Oracle and SQLite, in pages of 1000 by the
 store's id (`elementId` on Neo4j, `id` elsewhere), all of it before a line is written, and the indexes and constraints
 through Drivine's schema API. It streams: the nodes and relationships are sorted by `ExternalSort`, which keeps 64 MB of
-them in memory and spills the rest, sorted, to files in the temp directory, merged as the text is written. What is held
+them in memory and spills the rest, sorted, to files in the temp directory, merged as the text is written and deleted
+when the export ends, however it ends but `kill -9`, as `-o`'s file in the making is. What is held
 for the whole export is each node's store id, its place, its labels (one list for each set of labels) and, for a node
 written by its key, the key; and while it's written, one transaction's nodes or relationships, up to 1000.
 

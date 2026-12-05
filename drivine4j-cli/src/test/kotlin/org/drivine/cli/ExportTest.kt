@@ -139,6 +139,53 @@ class ExportTest {
     }
 
     @Test
+    fun `a sort's spill files are deleted on close, where a read was left part way too`() {
+        val codec = object : ExternalSort.Codec<String> {
+            override fun write(item: String, out: DataOutputStream) = out.writeUTF(item)
+            override fun read(input: DataInputStream): String = input.readUTF()
+        }
+        val sort = ExternalSort(naturalOrder(), codec, budget = 100) { it.length.toLong() }
+        val dir = sort.use {
+            (0 until 500).forEach { i -> sort.add("item $i") }
+            assertEquals("item 0", sort.sorted().first())
+            sort.spillDir!!.also { assertTrue(java.nio.file.Files.isDirectory(it)) }
+        }
+        assertTrue(!java.nio.file.Files.exists(dir), "$dir is left")
+    }
+
+    @Test
+    fun `of two uniqueness constraints on one label, the one on the first property, sorted, gives the key`() {
+        val dir = createTempDirectory("drivine-export-").toFile()
+        try {
+            val store = "sqlite:${File(dir, "a.db")}"
+            listOf(
+                "CREATE CONSTRAINT a_person_name FOR (n:Person) REQUIRE n.name IS UNIQUE",
+                "CREATE CONSTRAINT b_person_email FOR (n:Person) REQUIRE n.email IS UNIQUE",
+                "CREATE (:Person {name: 'Ada', email: 'ada@example.com'})",
+            ).forEach { assertEquals(0, runCli(listOf("-a", store, it)).exit) }
+            val exported = runCli(listOf("-a", store, "--export"))
+            assertEquals(0, exported.exit, exported.stderr)
+            assertTrue("UNWIND [{email:\"ada@example.com\", properties:{name:\"Ada\"}}] AS row\nCREATE (n:Person{email: row.email})" in exported.stdout, exported.stdout)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `an export-where predicate ending in a comment is read to its line's end, and pages after it`() {
+        val dir = createTempDirectory("drivine-export-").toFile()
+        try {
+            val store = "sqlite:${File(dir, "a.db")}"
+            assertEquals(0, runCli(listOf("-a", store, "UNWIND range(0, 1204) AS i CREATE (:P {i: i, odd: i % 2 = 1})")).exit)
+            val exported = runCli(listOf("-a", store, "--export", "--export-where", "n.odd // the odd ones"))
+            assertEquals(0, exported.exit, exported.stderr)
+            assertEquals(602, Regex("\\{_id:").findAll(exported.stdout).count())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `an export past 1000 nodes and relationships is written in transactions of 1000 and UNWINDs of 100, and replays`() {
         val dir = createTempDirectory("drivine-export-").toFile()
         try {
