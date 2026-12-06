@@ -4226,8 +4226,60 @@ cases:
         cypher: "MATCH (n:CyWrite) WHERE n.seen = 1 RETURN n.i"
         rows: [2]
 
+  - name: "Arithmetic and date() of a property that holds a number or a date on some nodes and a truth value, a text, a date or a list on others"
+    description: "A statement whose other conditions leave only nodes whose value arithmetic or date() takes runs, on Neo4j and on the SQL stores, whichever condition is written first, and in a statement that writes as in one that only reads: a SQL engine may work the value out for a node another condition excludes, and must not fail for it, as Oracle did (#455; #453 for a predicate). A node the statement keeps whose value they take none of fails a statement that writes, as on Neo4j, and is null in one that only reads."
+    steps:
+      - only: [neo4j, sql]
+        cypher: "CREATE (:CyWrite {i: 1, kind: 'num', value: 5}), (:CyWrite {i: 2, kind: 'num', value: 1}), (:CyWrite {i: 3, kind: 'text', value: 'x'}), (:CyWrite {i: 4, kind: 'flag', value: true}), (:CyWrite {i: 5, kind: 'dt', value: date('2024-01-01')}), (:CyWrite {i: 6, kind: 'dt', value: date('1990-01-01')}), (:CyWrite {i: 7, kind: 'moment', value: datetime('2024-01-01T10:00:00Z')}), (:CyWrite {i: 8, kind: 'list', value: [1, 2]})"
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE toLower(n.kind) = 'num' AND n.value + 1 > 2 RETURN n.i"
+        rows: [1]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE n.value + 1 > 2 AND toLower(n.kind) = 'num' RETURN n.i"
+        rows: [1]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE toLower(n.kind) = 'num' AND n.value - 1 > 2 RETURN n.i"
+        rows: [1]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE n.value - 1 > 2 AND toLower(n.kind) = 'num' RETURN n.i"
+        rows: [1]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE toLower(n.kind) = 'dt' AND date(n.value).year > 2000 RETURN n.i"
+        rows: [5]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE date(n.value).year > 2000 AND toLower(n.kind) = 'dt' RETURN n.i"
+        rows: [5]
+      - note: "In a statement that writes, the same: a node the other condition excludes doesn't fail it."
+        only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE n.value - 1 > 2 AND toLower(n.kind) = 'num' SET n.seen = 1"
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE date(n.value).year > 2000 AND toLower(n.kind) = 'dt' SET n.seen = 2"
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE n.seen IS NOT NULL RETURN [n.i, n.seen] ORDER BY n.i"
+        rows: [[1, 1], [5, 2]]
+      - note: "A node it keeps whose value arithmetic or date() takes none of fails it, as Neo4j fails it, and nothing is written."
+        only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE toLower(n.kind) = 'flag' SET n.seen = n.value + 1"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE toLower(n.kind) = 'list' SET n.seen = date(n.value)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE toLower(n.kind) = 'dt' SET n.seen = n.value - 1"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE toLower(n.kind) = 'dt' SET n.seen = n.value - n.i"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE n.seen IS NOT NULL RETURN [n.i, n.seen] ORDER BY n.i"
+        rows: [[1, 1], [5, 2]]
+      - note: "In a statement that only reads, a SQL store gives null for it, where Neo4j fails it."
+        only: [sql]
+        cypher: "MATCH (n:CyWrite) WHERE toLower(n.kind) IN ['flag', 'list', 'moment'] RETURN [n.i, n.value + 1 IS NULL, date(n.value) IS NULL, n.value - 1 IS NULL] ORDER BY n.i"
+        rows: [[4, true, true, true], [7, true, false, true], [8, false, true, true]]
+
   - name: "A stored truth value beside a number"
-    description: "Arithmetic of a truth value a node holds and a number fails the statement as it runs, on Neo4j 2026.10.2 (Cannot add `Boolean` and `Long`) and on the SQL stores, where it gave null (liberation-data/drivine-cypher-spec#345). A number stored beside it is added as before. The graph engines other than Neo4j are not pinned here."
+    description: "Arithmetic of a truth value a node holds and a number fails the statement as it runs, on Neo4j 2026.10.2 (Cannot add `Boolean` and `Long`), and on the SQL stores in a statement that writes, which writes nothing (liberation-data/drivine-cypher-spec#345). In a statement that only reads a SQL store gives null, as Neo4j fails it only for a row its other conditions leave, where a SQL engine orders conditions as it likes, so a failure failed statements Neo4j runs for rows they exclude (#455). A number stored beside it is added as before. The graph engines other than Neo4j are not pinned here."
     steps:
       - only: [neo4j, sql]
         cypher: "CREATE (n:CyWrite {flag: true}) WITH n RETURN n.flag + 1"
@@ -4237,10 +4289,13 @@ cases:
         rows: []
       - only: [sql]
         cypher: "MATCH (n:CyWrite {i: 1}) RETURN n.flag - 1"
+        rows: [null]
+      - only: [sql]
+        cypher: "MATCH (n:CyWrite {i: 1}) SET n.x = n.flag - 1"
         error: true
       - only: [sql]
-        cypher: "MATCH (n:CyWrite {i: 1}) RETURN n.i + 1, 2 * n.i"
-        rows: [[2, 2]]
+        cypher: "MATCH (n:CyWrite {i: 1}) RETURN n.i + 1, 2 * n.i, n.x IS NULL"
+        rows: [[2, 2, true]]
 
   - name: "Arithmetic of a stored value in the properties of a relationship matched"
     description: "A relationship's properties matched, in a MERGE or an OPTIONAL MATCH, worked out of a value a node holds, are worked out for each row, and fail only where the row's value does: on Postgres every such statement failed as a truth value beside a number, whatever the values, as its planner worked out the failure of constants in the CASE before any row (liberation-data/drivine-cypher-spec#399)."

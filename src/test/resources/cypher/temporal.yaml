@@ -1286,7 +1286,7 @@ cases:
         rows: [{day: 3, year: 2020, hours: 4, timezone: "x"}]
 
   - name: "Arithmetic on temporal values read from the store"
-    description: "+, -, * and / of a temporal value read from the store, where the statement doesn't know its kind: Neo4j works it out, and so does each SQL store: Postgres and Oracle by the function of temporal arithmetic each keeps, whose body is its own arithmetic of values the statement knows to be temporal, and SQLite by the host function each library registers (drivine4j#418). Before, the SQL stores gave null."
+    description: "+, -, * and / of a temporal value read from the store, where the statement doesn't know its kind: Neo4j works it out, and so does each SQL store: Postgres and Oracle by the function of temporal arithmetic each keeps, whose body is its own arithmetic of values the statement knows to be temporal, and SQLite by the host function each library registers (drivine4j#418). Before, the SQL stores gave null. Arithmetic Cypher has none of, `n.d - 1` of a date or two moments added, which Neo4j fails as it runs, reaches no such function: a SQL store gives null in a statement that only reads, as it may work it out for a row another condition excludes, and fails one that writes (#455)."
     steps:
       - only: [neo4j, sql]
         cypher: |
@@ -1319,8 +1319,8 @@ cases:
         only: [neo4j, sql]
         cypher: "MATCH (n:CyTemporal) RETURN [n.d1 + n.missing, n.missing - n.d1, n.d1 * n.missing]"
         rows: [[null, null, null]]
-      - note: "Two moments added, as no kind is: refused, as Neo4j refuses it."
-        only: [neo4j, sql]
+      - note: "Two moments added, as no kind is: Neo4j fails it as it runs. A SQL store gives null in a statement that only reads, as it may work it out for a row another condition excludes (#455)."
+        only: [neo4j]
         cypher: "MATCH (n:CyTemporal) RETURN n.at + n.at"
         error: true
       - note: "A duration divided by a float: Neo4j works it out in binary floating point (liberation-data/drivine-cypher-spec#254)."
@@ -1331,6 +1331,10 @@ cases:
         only: [sql]
         cypher: "MATCH (n:CyTemporal) RETURN toString(n.month / n.ratio)"
         rows: ["P12DT4H11M38.4S"]
+      - note: "Arithmetic Cypher has none of, of values read from the store: Neo4j fails it as it runs (two moments added, above). A SQL store gives null in a statement that only reads, as it may work it out for a row another condition excludes (#455)."
+        only: [sql]
+        cypher: "MATCH (n:CyTemporal) RETURN [n.at + n.at, n.newYear - 1, 1 + n.newYear, n.at * 2, n.newYear - n.at, n.month * n.month]"
+        rows: [[null, null, null, null, null, null]]
 
   - name: "A year past 9999 or before -9999"
     description: "A date or a moment worked out as a statement runs whose year is past 9999, or before the first year the store holds, fails on the SQL stores, where Neo4j gives it (#263). Postgres holds years from -4712 (4713 BC), Oracle from -4711, SQLite from -9999, each up to 9999. A value made of fields of a year the store doesn't hold fails by name; so does one worked out on Postgres or SQLite whose year is past 9999, where their texts wrote it wrong (####, or unsigned), or on SQLite before -9999; Oracle fails on such a year as it works it out, and Postgres and Oracle on one before their first. Working such years out is #264. A text written in the statement is read as it is."
@@ -2285,7 +2289,7 @@ cases:
         error: true
 
   - name: "A temporal value of a list, a number or a truth value"
-    description: "Neo4j fails a temporal function of a list, a number or a truth value as the statement runs, as no text and no map of its fields. The SQL stores gave null (drivine-cypher-spec#331); they refuse one the compiler knows by name (refusals.yaml, \"A temporal value of a list, a number or a truth value\"), and any other fails it by name as it runs, or gives null where it is null. Captured from Neo4j 2026.10.2."
+    description: "Neo4j fails a temporal function of a list, a number or a truth value as the statement runs, as no text and no map of its fields. The SQL stores gave null (drivine-cypher-spec#331); they refuse one the compiler knows by name (refusals.yaml, \"A temporal value of a list, a number or a truth value\"). One only read as the statement runs gives null in a statement that only reads, as Neo4j fails it only for a row its other conditions leave, where a SQL engine orders conditions as it likes, so a failure failed statements Neo4j runs for rows they exclude (#455); in a statement that writes it fails the statement, as Neo4j fails it. Captured from Neo4j 2026.10.2."
     steps:
       - only: [neo4j]
         cypher: "WITH collect([1]) AS l RETURN toString(localtime(l[0]))"
@@ -2321,26 +2325,34 @@ cases:
       - only: [neo4j]
         cypher: "RETURN toString(date(true))"
         error: true
-      - note: "One only read as the statement runs, an item of a list, fails the statement on the SQL stores, where it gave null."
+      - note: "One only read as the statement runs, an item of a list, is null on the SQL stores in a statement that only reads (#455)."
         only: [sql]
         cypher: "WITH collect([1]) AS l RETURN localtime(l[0])"
-        error: true
+        rows: [null]
       - only: [sql]
         cypher: "WITH [[1]] AS ls RETURN duration(ls[0])"
-        error: true
+        rows: [null]
       - only: [sql]
         cypher: "UNWIND [[1], [2]] AS l RETURN localtime(l)"
-        error: true
+        rows: [null, null]
       - only: [sql]
         cypher: "WITH collect(true) AS l RETURN date(l[0])"
-        error: true
+        rows: [null]
       - only: [sql]
         cypher: "WITH collect(5) AS l RETURN date(l[0])"
-        error: true
+        rows: [null]
       - only: [sql]
         cypher: "UNWIND $l AS m RETURN datetime(m)"
         parameters: {l: [2.5]}
+        rows: [null]
+      - note: "In a statement that writes it fails the statement on each, and nothing is written."
+        only: [neo4j, sql]
+        cypher: "UNWIND $l AS m CREATE (:CyTemporalKind {d: date(m)})"
+        parameters: {l: [5]}
         error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyTemporalKind) RETURN count(n)"
+        rows: [0]
       - note: "A function's null is null, as of a function that gives a number where it gives one."
         only: [sql]
         cypher: "RETURN date(toFloat($x))"

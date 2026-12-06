@@ -8124,7 +8124,7 @@ cases:
         rows: [["NaN", "Infinity", "-Infinity"]]
 
   - name: "A truth value put together with a text or a list"
-    description: "+ puts a truth value together with a text, as its text, and with a list, as an item, as Neo4j 2026.10.2 gives each; with null it is null. The SQL stores gave null for a truth value beside a text (liberation-data/drivine-cypher-spec#341). Beside a number, a truth value or a map Neo4j refuses it as it plans the statement where it knows both kinds, as the SQL stores now do (refusals.yaml's \"Arithmetic of a value that isn't a number\"), and fails as it runs otherwise, as the SQL stores now do where a truth value is read beside a number the statement makes or gives (liberation-data/drivine-cypher-spec#345): they gave null. Read beside a value of a kind left open as well, a truth value still gives null on the SQL stores. The graph engines other than Neo4j are not pinned here."
+    description: "+ puts a truth value together with a text, as its text, and with a list, as an item, as Neo4j 2026.10.2 gives each; with null it is null. The SQL stores gave null for a truth value beside a text (liberation-data/drivine-cypher-spec#341). Beside a number, a truth value or a map Neo4j refuses it as it plans the statement where it knows both kinds, as the SQL stores now do (refusals.yaml's \"Arithmetic of a value that isn't a number\"), and fails as it runs otherwise. A truth value read beside a number the statement makes or gives is null on the SQL stores in a statement that only reads, as Neo4j fails it only for a row its other conditions leave, where a SQL engine orders conditions as it likes, so a failure failed statements Neo4j runs for rows they exclude (#455); in a statement that writes it fails the statement, as Neo4j fails it (writes.yaml, \"A stored truth value beside a number\"; #345). Read beside a value of a kind left open as well, a truth value gives null on the SQL stores. The graph engines other than Neo4j are not pinned here."
     steps:
       - only: [neo4j, sql]
         cypher: "RETURN 'a' + true"
@@ -8151,18 +8151,28 @@ cases:
         cypher: "UNWIND $l AS b RETURN 'a' + b"
         parameters: {l: [true]}
         rows: ["atrue"]
-      - note: "Read beside a number, a truth value fails the statement, on Neo4j as it plans it or as it runs, and on the SQL stores as it runs, where they gave null (liberation-data/drivine-cypher-spec#345). They test the side read alone: #341's test of each side's kind in every + made a sum of sums too long."
-        only: [neo4j, sql]
+      - note: "Read beside a number, a truth value fails the statement on Neo4j, as it plans it or as it runs. The SQL stores give null in a statement that only reads (#455). They test the side read alone: #341's test of each side's kind in every + made a sum of sums too long."
+        only: [neo4j]
         cypher: "UNWIND $l AS b RETURN b + 1"
         parameters: {l: [true]}
         error: true
-      - only: [neo4j, sql]
+      - only: [sql]
+        cypher: "UNWIND $l AS b RETURN b + 1"
+        parameters: {l: [true]}
+        rows: [null]
+      - only: [neo4j]
         cypher: "WITH collect(true) AS l RETURN l[0] - 1"
         error: true
+      - only: [sql]
+        cypher: "WITH collect(true) AS l RETURN l[0] - 1"
+        rows: [null]
       - note: "Of items of two kinds, Neo4j fails as it runs: Cannot add `Boolean` and `Long`."
-        only: [neo4j, sql]
+        only: [neo4j]
         cypher: "UNWIND [1, true] AS b RETURN b + 1"
         error: true
+      - only: [sql]
+        cypher: "UNWIND [1, true] AS b RETURN b + 1"
+        rows: [2, null]
       - only: [neo4j, sql]
         cypher: "UNWIND [null] AS b RETURN b + 1"
         rows: [null]
@@ -8170,19 +8180,19 @@ cases:
         only: [sql]
         cypher: "UNWIND $l AS b RETURN 1.5 + b"
         parameters: {l: [true]}
-        error: true
+        rows: [null]
       - only: [sql]
         cypher: "UNWIND $l AS b RETURN b * 2"
         parameters: {l: [false]}
-        error: true
+        rows: [null]
       - only: [sql]
         cypher: "UNWIND $l AS b RETURN 2 / b"
         parameters: {l: [true]}
-        error: true
+        rows: [null]
       - only: [sql]
         cypher: "RETURN $m.b + 1"
         parameters: {m: {b: true}}
-        error: true
+        rows: [null]
       - note: "A number or null read beside a number is added as before."
         only: [sql]
         cypher: "UNWIND $l AS b RETURN b + 1"
