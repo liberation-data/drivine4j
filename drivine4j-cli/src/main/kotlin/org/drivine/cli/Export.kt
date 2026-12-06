@@ -171,10 +171,7 @@ internal class Exporter(
             }
             "// not exported: $kind index ${name(item)} on ${item.info.label}(${item.info.properties.joinToString(", ")}); make it again after the import"
         }.distinct().sorted()
-        val indexes = held.filter {
-            it.info.kind == SchemaItemKind.RANGE_INDEX && it.info.properties.size == 1 && (it.info.label to it.info.properties) !in constrained
-        }.map { "CREATE RANGE INDEX FOR (n:${ExportText.name(it.info.label)}) ON (n.${ExportText.name(it.info.properties.single())});" }
-            .distinct().sorted()
+        val indexes = rangeIndexes(held, constrained, perLabel = store.type == StoreType.FALKORDB)
         val constraints = unique.map {
             "CREATE CONSTRAINT ${ExportText.name(name(it))} FOR (node:${ExportText.name(it.info.label)}) " +
                 "REQUIRE (node.${ExportText.name(it.info.properties.single())}) IS UNIQUE;"
@@ -375,6 +372,30 @@ internal class Exporter(
         private const val CLEANUP =
             "MATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;"
         private const val DROP_IMPORT_CONSTRAINT = "DROP CONSTRAINT UNIQUE_IMPORT_NAME;"
+
+        /**
+         * The schema part's range indexes, each on one property of a label, sorted, but for one on the label and property
+         * of a uniqueness constraint in [constrained]. Where [perLabel], as on FalkorDB, a range item is the label's bundle
+         * of its indexes, one on each property it lists, so each is written; elsewhere one on two properties or more is one
+         * composite index, which the contract's "The schema" leaves out (#960).
+         */
+        internal fun rangeIndexes(
+            items: List<RecordedItem>,
+            constrained: Set<Pair<String, List<String>>>,
+            perLabel: Boolean,
+        ): List<String> = items.asSequence()
+            .filter { it.info.kind == SchemaItemKind.RANGE_INDEX }
+            .flatMap { item ->
+                val properties = item.info.properties
+                when {
+                    perLabel -> properties.map { item.info.label to it }
+                    properties.size == 1 -> listOf(item.info.label to properties.single())
+                    else -> emptyList()
+                }
+            }
+            .filter { (label, property) -> (label to listOf(property)) !in constrained }
+            .map { (label, property) -> "CREATE RANGE INDEX FOR (n:${ExportText.name(label)}) ON (n.${ExportText.name(property)});" }
+            .distinct().sorted().toList()
 
         /** A store's id, as the CLI compares and binds it: a whole number as a [Long], whatever its type, or a text. */
         internal fun storeId(value: Any?): Any = when (value) {
