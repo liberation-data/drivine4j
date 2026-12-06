@@ -223,11 +223,12 @@ they do elsewhere. To SQL written by hand the graph has one vertex label, `node`
 the `stamp` column, and a load returns it as `__drivine.stamp`. Deleting a node's row deletes its
 relationships with it. A third table, `<graph>_schema`, records the indexes and constraints Drivine
 made: see [Schema Management](10-schema-management.md#schema-management-indexes--constraints). Beside the tables the graph is made with
-five functions: `<graph>_nulls_equal`, which a compiled Cypher statement compares two lists or maps that may hold a null
+six functions: `<graph>_nulls_equal`, which a compiled Cypher statement compares two lists or maps that may hold a null
 by (see the notes below), `<graph>_era` and `<graph>_era_date`, which renumber a year before 1 between Cypher's
 numbering and Oracle's as a date or a moment is read and written, `<graph>_temporal_key`, which works out the key a
-temporal value sorts by, and `<graph>_temporal_arith`, which works out `+`, `-`, `*` and `/` of a temporal value read
-from the store. Making them takes `CREATE PROCEDURE`, which the `RESOURCE` role grants, as well as the
+temporal value sorts by, `<graph>_temporal_arith`, which works out `+`, `-`, `*` and `/` of a temporal value read
+from the store, and `<graph>_list_text`, which writes `toString()` of a list whose items' kinds the statement doesn't
+know, as a property's, as Neo4j writes it, `[1, a]`. Making them takes `CREATE PROCEDURE`, which the `RESOURCE` role grants, as well as the
 `CREATE TABLE` the tables take. A store an earlier version made gains those it lacks before the datasource's first connection, as a new one gains its tables, and has one made again where it is not of the version this Drivine makes: each function's first line names its version, a digest of what makes it. Where the
 user that makes the graph may not make a function, the graph is made without them, and Drivine logs a warning once
 for the graph when a statement would call one, and looks for it again a minute later. Without `<graph>_nulls_equal`, a statement that writes, or the step of a `reduce`, compares two
@@ -236,7 +237,8 @@ declares the function itself. Without the era functions or `<graph>_temporal_key
 and gives the same rows, renumbering a year and working out a key inline, but Oracle takes longer to plan one of temporal
 arithmetic: seconds, and over a minute for a moment two `CALL`s deep. Without `<graph>_temporal_arith`, which calls the
 other three and so is not valid without them, `+`, `-`, `*` or `/` of a temporal value read from the store fails by name
-as the statement runs.
+as the statement runs. `<graph>_list_text` is asked of with it, as the compiler calls both or neither: without either, a
+statement writes a list's text inline, the same text.
 
 **A graph an earlier Drivine wrote.** Oracle, Postgres and SQLite hold each value in store layout 2, as the shared
 compiler writes it: a temporal value as a tagged map of its ISO 8601 text and the key it orders by, and a property whose
@@ -750,7 +752,9 @@ datasource's first connection:
 `<graph>_node (nid, labels, props, stamp)` and `<graph>_edge (eid, src, dst, type, props)`, with
 `labels` (a JSON array) and `props` as `jsonb`, and `<graph>_schema` for what schema management made.
 A GIN index over `labels` answers whether a node carries a label. Beside them are three functions,
-`<graph>_write`, `<graph>_find` and `<graph>_owns`, which a save is carried out by. A save and a `CREATE` hold a
+`<graph>_write`, `<graph>_find` and `<graph>_owns`, which a save is carried out by, and those a compiled Cypher
+statement calls, as `<graph>_list_text`, which writes `toString()` of a list whose items' kinds the statement doesn't
+know as Neo4j writes it, `[1, a]`. A save and a `CREATE` hold a
 `ByteArray` alike, as the list of its signed bytes, `[1, 2, -1]` (a release before this one saved it as base64 text;
 such a node loads as before). A store that an
 earlier version of Drivine made in this store layout is brought up to date on first use, and keeps its rows; one

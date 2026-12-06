@@ -2,14 +2,25 @@ package org.drivine.postgres
 
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import org.drivine.DrivineException
+import org.drivine.backend.postgres.PostgresGraph
 import org.drivine.connection.DatabaseType
 import org.drivine.connection.JdbcConnectionProvider
 import org.drivine.connection.TablesOnFirstConnectionContract
+import org.drivine.manager.NonTransactionalPersistenceManager
+import org.drivine.mapper.SubtypeRegistry
+import org.drivine.query.CypherStatement
+import org.drivine.query.QuerySpecification
 import org.drivine.test.PostgresTestContainer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
 import java.sql.DriverManager
+import java.sql.SQLException
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** The graph's tables made on a Postgres provider's first connection, in a database made for each test. */
 @PostgresTests
@@ -61,6 +72,53 @@ class PostgresTablesOnFirstConnectionTest : TablesOnFirstConnectionContract() {
             }
         }
         return JdbcConnectionProvider.pooled("fresh", DatabaseType.POSTGRES, url(), reader, "reader", graphName = graph)
+    }
+
+    /**
+     * A store made before the store layout drivine:17, used by a user who may read it and not ensure it: ensuring it, as an
+     * object manager's backend does, fails saying the graph needs ensuring by a user with DDL rights, and so does a
+     * statement that calls the function the layout brought, `<graph>_list_text` (drivine-cypher-spec#346, #961). Each
+     * keeps the store's error as its cause.
+     */
+    @Test
+    fun `a user who may not ensure a store of an earlier layout is told it needs ensuring by a user with DDL rights`() {
+        val graph = "drivine"
+        JdbcConnectionProvider.pooled("fresh", DatabaseType.POSTGRES, url(), PostgresTestContainer.getConnectionUsername(), PostgresTestContainer.getConnectionPassword(), graphName = graph).let { owner ->
+            try {
+                NonTransactionalPersistenceManager(owner, owner.name, owner.type, SubtypeRegistry())
+                    .execute(QuerySpecification.withStatement(CypherStatement("CREATE (:Box {l: [1, 2]})")))
+            } finally {
+                owner.end()
+            }
+        }
+        // As drivine:16 left it: no function for a list's text, and the node table's mark the earlier layout's.
+        owner().use { c ->
+            c.createStatement().use {
+                it.execute("DROP FUNCTION ${graph}_list_text(jsonb)")
+                it.execute("COMMENT ON TABLE ${graph}_node IS 'drivine:16'")
+            }
+        }
+        val provider = readOnly(graph)
+        try {
+            val reader = NonTransactionalPersistenceManager(provider, provider.name, provider.type, SubtypeRegistry())
+            val page = "see https://drivine.org/store-layout/17/"
+            val ensuring = assertFailsWith<DrivineException> { PostgresGraph.ensured(reader) }
+            assertTrue(ensuring.message!!.startsWith("The graph 'drivine' needs ensuring by a user with DDL rights:"), ensuring.message)
+            assertTrue("drivine_list_text" in ensuring.message!! && ensuring.message!!.endsWith(page), ensuring.message)
+            assertEquals("42501", generateSequence<Throwable>(ensuring) { it.cause }.filterIsInstance<SQLException>().first().sqlState)
+
+            val statement = assertFailsWith<DrivineException> {
+                reader.query(QuerySpecification.withStatement(CypherStatement("MATCH (n:Box) RETURN toString(n.l)")))
+            }
+            assertEquals(
+                "The graph 'drivine' needs ensuring by a user with DDL rights: its function drivine_list_text, which toString() of a " +
+                    "list calls, is missing (it came with the store layout drivine:17) - $page",
+                statement.message,
+            )
+            assertEquals("42883", generateSequence<Throwable>(statement) { it.cause }.filterIsInstance<SQLException>().first().sqlState)
+        } finally {
+            provider.end()
+        }
     }
 
     override fun tables(graph: String): List<String> = owner().use { c ->

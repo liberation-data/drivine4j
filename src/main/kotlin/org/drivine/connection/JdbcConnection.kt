@@ -5,10 +5,13 @@ import org.drivine.backend.oracle.OracleGraph
 import org.drivine.backend.oracle.OracleIndexedProperties
 import org.drivine.backend.oracle.OracleStoredFunctions
 import org.drivine.backend.postgres.PostgresGraph
+import org.drivine.backend.sql.NeedsEnsuring
 import org.drivine.backend.sqlite.SqliteGraph
 import org.drivine.backend.sqlite.SqliteSql
 import org.drivine.backend.sqlite.SqliteVersion
 import org.drivine.cypher.sql.CompiledCypher
+import org.drivine.cypher.sql.OracleCypherCompiler
+import org.drivine.cypher.store.ddl.PostgresDdl
 import org.drivine.logger.StatementLogger
 import org.drivine.mapper.JdbcResultMapper
 import org.drivine.mapper.JdbcRow
@@ -295,6 +298,7 @@ class JdbcConnection(
         } catch (e: Exception) {
             statementLogger.log(spec, startTime, e)
             tablesPending?.takeIf { compiledFromCypher && missingTable(e) }?.let { throw DrivineException("$it ${e.message}", e, spec) }
+            if (compiledFromCypher) missingListText(e)?.let { throw DrivineException(it, e, spec) }
             throw e
         }
     }
@@ -308,6 +312,22 @@ class JdbcConnection(
             DatabaseType.SQLITE -> e.message.orEmpty().contains("no such table")
             else -> false
         }
+
+    /**
+     * Why a compiled statement failed where it called the graph's `<graph>_list_text` on a store made before it, by a user
+     * who may not ensure the graph ([NeedsEnsuring.missing]): Postgres's undefined function (`42883`), or Oracle's
+     * `ORA-00904`, which a session's probe ([OracleStoredFunctions]) leaves only where the function went after the probe
+     * found it. Null for any other failure.
+     */
+    private fun missingListText(e: Exception): String? {
+        if (e !is java.sql.SQLException) return null
+        val function = when (type) {
+            DatabaseType.POSTGRES -> PostgresDdl.listTextName(graphName).takeIf { e.sqlState == "42883" }
+            DatabaseType.ORACLE -> OracleCypherCompiler.listTextName(graphName).takeIf { e.errorCode == 904 || "ORA-00904" in e.message.orEmpty() }
+            else -> null
+        } ?: return null
+        return NeedsEnsuring.missing(graphName, function).takeIf { e.message.orEmpty().contains(function, ignoreCase = true) }
+    }
 
     /**
      * A Cypher statement compiled to the store's SQL over the graph's tables, so a statement written for a
