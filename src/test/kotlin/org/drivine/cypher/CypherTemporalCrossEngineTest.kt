@@ -580,10 +580,12 @@ class CypherTemporalOracleWithoutEraTest : CypherTemporalContract() {
 
     /**
      * The function of temporal arithmetic calls the era functions, so on this store it is not valid, and arithmetic of a
-     * temporal value read from the store fails by name, as on a store made before the function (drivine4j#418, #811).
+     * temporal value read from the store fails by name, as on a store made before the function (drivine4j#418, #811). A
+     * statement that only reads calls it only where both sides may be temporal values: beside null, or a pair of kinds
+     * Cypher has no arithmetic of, it gives null without the function (drivine-cypher-spec#455), as on every store.
      */
     override val held = mapOf(
-        "Arithmetic on temporal values read from the store" to listOf(CypherSpec.Hold("liberation-data/drivine4j#418", listOf("oracle"), steps = listOf(3, 4, 5, 6, 7, 10))),
+        "Arithmetic on temporal values read from the store" to listOf(CypherSpec.Hold("liberation-data/drivine4j#418", listOf("oracle"), steps = listOf(3, 4, 5, 6, 10))),
         "A duration divided, and its seconds written" to listOf(CypherSpec.Hold("liberation-data/drivine4j#418", listOf("oracle"), steps = listOf(5))),
         // Two values read from the store, of a nanosecond past the microsecond, worked out by the arithmetic function.
         "A nanosecond past the microsecond" to listOf(CypherSpec.Hold("liberation-data/drivine4j#418", listOf("oracle"), steps = listOf(16))),
