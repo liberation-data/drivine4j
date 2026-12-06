@@ -757,7 +757,10 @@ statement calls, as `<graph>_list_text`, which writes `toString()` of a list who
 know as Neo4j writes it, `[1, a]`. A save and a `CREATE` hold a
 `ByteArray` alike, as the list of its signed bytes, `[1, 2, -1]` (a release before this one saved it as base64 text;
 such a node loads as before). A store that an
-earlier version of Drivine made in this store layout is brought up to date on first use, and keeps its rows; one
+earlier version of Drivine made in this store layout is brought up to date on first use, and keeps its rows. Where the
+datasource's user may not alter it, ensuring the graph fails saying it needs ensuring by a user with DDL rights, and so
+does a statement that calls `<graph>_list_text` on it, both naming the
+[layout's page](https://drivine.org/store-layout/17/); ensure it once as its owner. One
 in an earlier layout is judged as on [Oracle](#oracle). A node's stamp
 is the `stamp` column, returned by a load as `__drivine.stamp`. Deleting a node's row deletes its
 relationships with it.
