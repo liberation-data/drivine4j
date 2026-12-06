@@ -167,7 +167,7 @@ their properties' text, each written by its place in that order (`_id`), or by i
 on one property of a label gives it one; their properties are sorted by key; and the indexes and constraints are
 written by the names their statements gave them (on Postgres, Oracle and SQLite, the aliases Drivine's catalog keeps),
 or the schema API's where they were made with none. Range indexes and uniqueness constraints on one property of a label
-are written; a full-text or a vector index is named in a comment, to be made again after the import. Drivine's own
+are written (on FalkorDB, which lists a label's range indexes as one item, each of them); a composite index isn't; a full-text or a vector index is named in a comment, to be made again after the import. Drivine's own
 nodes, the schema marker and the store's stamp, aren't written. `--export-where PREDICATE` writes the nodes `n` the
 Cypher predicate holds and the relationships between them, and the indexes and constraints on their labels; `-P` binds a
 `$name` in it. `-o FILE` (`--output FILE`) writes the file in place of stdout, made or replaced only once the export is

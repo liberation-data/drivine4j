@@ -87,6 +87,54 @@ class CliFalkorDbTest : CliStoreTest() {
     override val store = "falkordb"
     override val spec = false
     override val address: String get() = "falkordb://${FalkorDbTestContainer.getConnectionHost()}:${FalkorDbTestContainer.getConnectionPort()}"
+
+    private fun empty() {
+        assertEquals(0, runCli(listOf("-a", address, "MATCH (n) DETACH DELETE n")).exit)
+        StoreSchema.drop(address, emptyMap())
+    }
+
+    @Test
+    fun `--export writes each of a label's range indexes, which FalkorDB lists as one item, and the export replays (#960)`() {
+        val dir = kotlin.io.path.createTempDirectory("drivine-export-960-").toFile()
+        try {
+            empty()
+            listOf(
+                "CREATE INDEX FOR (n:Person) ON (n.name)",
+                "CREATE INDEX FOR (n:Person) ON (n.born)",
+                "CREATE INDEX FOR (n:Movie) ON (n.title)",
+                "CREATE (:Person {name: 'Ada', born: 1815})-[:WATCHED]->(:Movie {title: 'M'})",
+            ).forEach { assertEquals(0, runCli(listOf("-a", address, it)).exit, it) }
+            val exported = runCli(listOf("-a", address, "--export"))
+            assertEquals(0, exported.exit, exported.stderr)
+            val schema = exported.stdout.lines().filter { it.startsWith("CREATE RANGE INDEX") }
+            assertEquals(
+                listOf(
+                    "CREATE RANGE INDEX FOR (n:Movie) ON (n.title);",
+                    "CREATE RANGE INDEX FOR (n:Person) ON (n.born);",
+                    "CREATE RANGE INDEX FOR (n:Person) ON (n.name);",
+                ),
+                schema,
+                exported.stdout,
+            )
+
+            // Replayed onto the emptied store, it exports the same text again. Until the CLI translates Neo4j's schema
+            // commands for FalkorDB (#928), FalkorDB refuses `CREATE RANGE INDEX`, which the replay skips with a warning,
+            // and the graph comes back without the indexes; once it does, the indexes come back too.
+            java.io.File(dir, "export.cypher").writeText(exported.stdout)
+            empty()
+            val replayed = runCli(listOf("-a", address, "-f", "export.cypher"), dir = dir)
+            assertEquals(0, replayed.exit, replayed.stderr)
+            val skipped = schema.filter { "refused a schema command, which is skipped" in replayed.stderr && "errCtx: ${it.removeSuffix(";")}" in replayed.stderr }
+            assertEquals(
+                exported.stdout.lines().filter { it !in skipped }.joinToString("\n"),
+                runCli(listOf("-a", address, "--export")).stdout,
+                replayed.stderr,
+            )
+        } finally {
+            empty()
+            dir.deleteRecursively()
+        }
+    }
 }
 
 @EnabledIfEnvironmentVariable(named = "CLI_STORE_TESTS", matches = "true")

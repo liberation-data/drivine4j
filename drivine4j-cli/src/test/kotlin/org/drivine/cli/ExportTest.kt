@@ -1,5 +1,8 @@
 package org.drivine.cli
 
+import org.drivine.schema.RecordedItem
+import org.drivine.schema.SchemaItemInfo
+import org.drivine.schema.SchemaItemKind
 import org.junit.jupiter.api.Test
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -151,6 +154,37 @@ class ExportTest {
             sort.spillDir!!.also { assertTrue(java.nio.file.Files.isDirectory(it)) }
         }
         assertTrue(!java.nio.file.Files.exists(dir), "$dir is left")
+    }
+
+    @Test
+    fun `a range item on two properties is one index on each where the store bundles a label's indexes, and not written where it is a composite (#960)`() {
+        fun item(kind: SchemaItemKind, label: String, vararg properties: String) =
+            RecordedItem(SchemaItemInfo(kind = kind, label = label, properties = properties.toList(), name = null), emptyList())
+        val items = listOf(
+            item(SchemaItemKind.RANGE_INDEX, "Person", "name", "born", "email"),
+            item(SchemaItemKind.RANGE_INDEX, "Movie", "title"),
+            // The same property listed again, as a second row for the label could: written once.
+            item(SchemaItemKind.RANGE_INDEX, "Person", "born"),
+            item(SchemaItemKind.FULLTEXT_INDEX, "Doc", "text"),
+        )
+        val constrained = setOf("Person" to listOf("email"))
+        assertEquals(
+            listOf(
+                "CREATE RANGE INDEX FOR (n:Movie) ON (n.title);",
+                "CREATE RANGE INDEX FOR (n:Person) ON (n.born);",
+                "CREATE RANGE INDEX FOR (n:Person) ON (n.name);",
+            ),
+            Exporter.rangeIndexes(items, constrained, perLabel = true),
+        )
+        // Elsewhere Person(name, born, email) is one composite index, which the contract's "The schema" doesn't write.
+        assertEquals(
+            listOf("CREATE RANGE INDEX FOR (n:Movie) ON (n.title);", "CREATE RANGE INDEX FOR (n:Person) ON (n.born);"),
+            Exporter.rangeIndexes(items, constrained, perLabel = false),
+        )
+        assertEquals(
+            listOf("CREATE RANGE INDEX FOR (n:`Odd Label`) ON (n.`a key`);"),
+            Exporter.rangeIndexes(listOf(item(SchemaItemKind.RANGE_INDEX, "Odd Label", "a key", "b")), setOf("Odd Label" to listOf("b")), perLabel = true),
+        )
     }
 
     @Test
