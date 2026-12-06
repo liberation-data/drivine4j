@@ -423,7 +423,8 @@ internal class Session(
     /**
      * Runs one statement, [cypher], with [run], in the transaction open or its own unless [run] says otherwise, and prints
      * what it gives: [ExitCode.OK], or the code it failed with, or [Cli.DONE] where stdout was closed. A schema command in
-     * Neo4j's form that Memgraph or FalkorDB refuses is skipped with a warning, and gives [ExitCode.OK].
+     * Neo4j's form that Memgraph or FalkorDB refuses, one the CLI doesn't translate for it ([GraphSchema]), is skipped
+     * with a warning, and gives [ExitCode.OK].
      */
     private fun statement(cypher: String, run: () -> Result = { store.run(cypher, parameters) }): Int {
         val result = try {
@@ -433,7 +434,7 @@ internal class Session(
         } catch (e: Exception) {
             out.trace(e)
             val message = e.message ?: e.javaClass.name
-            if (store.skipsRefusedSchemaCommand(cypher) && !Failures.forbidden(e)) {
+            if (e !is SchemaCommandFailed && store.skipsRefusedSchemaCommand(cypher) && !Failures.forbidden(e)) {
                 // An export's index or constraint, in Neo4j's form, that Memgraph or FalkorDB refuses: skipped, so its data still replays.
                 out.warn("${store.displayName} $SCHEMA_SKIPPED${message.lineSequence().first().trim()}")
                 return ExitCode.OK
@@ -441,6 +442,7 @@ internal class Session(
             // The store's message, or the compiler's refusal: a statement that failed prints nothing to stdout.
             return out.fail(ExitCode.STATEMENT_FAILED, message)
         }
+        result.warnings.forEach(out::warn)
         return out.print { renderer.render(result, it) }
     }
 
