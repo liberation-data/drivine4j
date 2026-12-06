@@ -94,14 +94,17 @@ internal object OracleStoredFunctions {
      * Whether [connection] may call the function the graph [graph] works out `+`, `-`, `*` and `/` of a temporal value read
      * from the store by (drivine4j#418), as [era] asks of its own. It calls the era functions and the temporal key function,
      * so a store without those has it, but not valid, and a statement is compiled to call it only where it may be called:
-     * else such arithmetic fails by name as the statement runs (drivine-cypher-spec#250).
+     * else such arithmetic fails by name as the statement runs (drivine-cypher-spec#250). The graph's `<graph>_list_text`,
+     * which a store made before the layout drivine:17 lacks, is asked of with it, as the compiler calls both or neither
+     * (drivine-cypher-spec#346): where it is missing, the warning names it too.
      *
      * @throws SQLException where calling it fails for any reason but there being no function it may call
      */
     fun temporalArithmetic(connection: Connection, graph: String): Boolean {
-        val name = TemporalArithmeticFunction.name(graph)
+        val name = "${TemporalArithmeticFunction.name(graph)} or ${OracleCypherCompiler.listTextName(graph)}"
         return callable(connection, graph, name, probe(graph, "temporalArithmeticStored")) {
-            "Until the graph is ensured by such a user, `+`, `-`, `*` and `/` of a temporal value read from the store fail by name."
+            "Until the graph is ensured by such a user, `+`, `-`, `*` and `/` of a temporal value read from the store fail by " +
+                "name, and toString() of a list whose items' kinds a statement doesn't know is written inline, the same text."
         }
     }
 
