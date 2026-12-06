@@ -2,6 +2,7 @@ package org.drivine.backend.oracle
 
 import org.drivine.cypher.sql.OracleCypherCompiler
 import org.drivine.cypher.sql.TemporalArithmeticFunction
+import org.drivine.cypher.store.ddl.OracleFunctionProbes
 import org.slf4j.LoggerFactory
 import java.sql.Connection
 import java.sql.SQLException
@@ -45,7 +46,15 @@ internal object OracleStoredFunctions {
      * valid, and `ORA-00942` or `ORA-01031` where something it reads is not granted. Any other error, a connection lost
      * among them, is the statement's to report.
      */
-    private val NO_FUNCTION = setOf(904, 942, 1031, 6575)
+    private val NO_FUNCTION = OracleFunctionProbes.NO_FUNCTION.toSet()
+
+    /**
+     * The shared module's statement that calls every function the compiler flag [flag] lets it call, so the session is
+     * asked of exactly the functions a statement compiled under that flag calls, as Drivine for TypeScript and drivine-python
+     * ask (drivine4j#961): the flag `temporalArithmeticStored` gates the list's text function too
+     * (drivine-cypher-spec#346), which a store an earlier version made may lack.
+     */
+    private fun probe(graph: String, flag: String): String = OracleFunctionProbes.probes(graph).getValue(flag)
 
     /**
      * Whether [connection] may call the function the graph [graph] compares two values that may hold a null by. It calls
@@ -56,7 +65,7 @@ internal object OracleStoredFunctions {
      */
     fun nullsEqual(connection: Connection, graph: String): Boolean {
         val name = OracleCypherCompiler.nullsEqualName(graph)
-        return callable(connection, graph, name, "SELECT $name(JSON('[1]'), JSON('[1]')) FROM DUAL") {
+        return callable(connection, graph, name, probe(graph, "nullsEqualStored")) {
             "Until the graph is ensured by such a user, a Cypher statement that writes, or the step of a reduce(), compares two " +
                 "lists or maps that hold a null and differ as JSON as false, where Cypher may give null."
         }
@@ -75,7 +84,7 @@ internal object OracleStoredFunctions {
         val era = OracleCypherCompiler.eraName(graph)
         val eraDate = OracleCypherCompiler.eraDateName(graph)
         val temporalKey = OracleCypherCompiler.temporalKeyName(graph)
-        return callable(connection, graph, "$era, $eraDate and $temporalKey", "SELECT $era('0000-01-01'), $eraDate('-0001-01-01'), $temporalKey('date', '2024-01-01') FROM DUAL") {
+        return callable(connection, graph, "$era, $eraDate and $temporalKey", probe(graph, "eraStored")) {
             "Until the graph is ensured by such a user, Oracle takes longer to plan a Cypher statement that reads or writes " +
                 "a date or a moment whose year may be before 1000; it gives the same rows."
         }
@@ -91,7 +100,7 @@ internal object OracleStoredFunctions {
      */
     fun temporalArithmetic(connection: Connection, graph: String): Boolean {
         val name = TemporalArithmeticFunction.name(graph)
-        return callable(connection, graph, name, "SELECT JSON_SERIALIZE($name('+', JSON('{\"\$t\":\"date\",\"v\":\"2024-01-01\"}'), JSON('{\"\$t\":\"duration\",\"v\":\"P1D\"}'))) FROM DUAL") {
+        return callable(connection, graph, name, probe(graph, "temporalArithmeticStored")) {
             "Until the graph is ensured by such a user, `+`, `-`, `*` and `/` of a temporal value read from the store fail by name."
         }
     }
