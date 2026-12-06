@@ -144,7 +144,7 @@ internal class GraphSchema(
     private fun candidates(name: String): Sequence<SchemaItemSpec> = sequence {
         names[name]?.let { yield(it) }
         if (name == GraphSchemaCommand.IMPORT_NAME) yield(GraphSchemaCommand.IMPORT)
-        yieldAll((constraints.list() + indexes.list()).asSequence().mapNotNull(::specOf).filter { it.defaultName() == name })
+        yieldAll((constraints.list() + indexes.list()).asSequence().flatMap { specsOf(it, falkorDb) }.filter { it.defaultName() == name })
     }
 
     private fun find(spec: SchemaItemSpec): SchemaItemInfo? = when (spec) {
@@ -169,11 +169,16 @@ internal class GraphSchema(
             false
         }
 
-        /** The spec of a range index or a uniqueness constraint the store lists, with no name, as neither store keeps one. */
-        private fun specOf(info: SchemaItemInfo): SchemaItemSpec? = when (info.kind) {
-            SchemaItemKind.RANGE_INDEX -> RangeIndexSpec(info.label, info.properties)
-            SchemaItemKind.UNIQUENESS_CONSTRAINT -> UniquenessConstraintSpec(info.label, info.properties)
-            else -> null
+        /**
+         * The specs of a range index or a uniqueness constraint the store lists, with no name, as neither store keeps
+         * one: on FalkorDB, which lists a label's range indexes as one item over all their properties, as `:L(a, b)`
+         * for an index on `a` and one on `b`, also the index on each property alone, so `L_a_range` finds the one on `a`.
+         */
+        internal fun specsOf(info: SchemaItemInfo, falkorDb: Boolean): List<SchemaItemSpec> = when (info.kind) {
+            SchemaItemKind.RANGE_INDEX -> listOf(RangeIndexSpec(info.label, info.properties)) +
+                if (falkorDb && info.properties.size > 1) info.properties.map { RangeIndexSpec(info.label, listOf(it)) } else emptyList()
+            SchemaItemKind.UNIQUENESS_CONSTRAINT -> listOf(UniquenessConstraintSpec(info.label, info.properties))
+            else -> emptyList()
         }
 
         private fun same(a: SchemaItemSpec, b: SchemaItemSpec) = a.kind == b.kind && a.label == b.label && a.properties == b.properties

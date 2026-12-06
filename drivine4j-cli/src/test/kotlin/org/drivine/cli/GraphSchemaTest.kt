@@ -134,6 +134,22 @@ class GraphSchemaTest {
         )
     }
 
+    @Test
+    fun `a DROP by the schema API's name finds an index FalkorDB lists with the label's other indexed properties`() {
+        val listed = info(SchemaItemKind.RANGE_INDEX, "key", "a")
+        assertEquals(
+            listOf(RangeIndexSpec(label, listOf("key", "a")), RangeIndexSpec(label, listOf("key")), RangeIndexSpec(label, listOf("a"))),
+            GraphSchema.specsOf(listed, falkorDb = true),
+        )
+        assertEquals(listOf("L_key_a_range", "L_key_range", "L_a_range"), GraphSchema.specsOf(listed, falkorDb = true).map { it.defaultName() })
+        // Memgraph lists each index as it is, so an item on two properties is one index on both.
+        assertEquals(listOf(RangeIndexSpec(label, listOf("key", "a"))), GraphSchema.specsOf(listed, falkorDb = false))
+        assertEquals(
+            listOf(UniquenessConstraintSpec(label, listOf("key", "a"))),
+            GraphSchema.specsOf(info(SchemaItemKind.UNIQUENESS_CONSTRAINT, "key", "a"), falkorDb = true),
+        )
+    }
+
     private fun info(kind: SchemaItemKind, vararg properties: String) =
         SchemaItemInfo(kind = kind, label = label, properties = properties.toList(), name = null)
 }
