@@ -134,11 +134,19 @@ Oracle, SQLite and Memgraph can't run a schema command, as `CREATE INDEX`, `CREA
 isn't a schema command (a `:param` and an `EXPLAIN` statement are statements of it), runs and commits on its own, so
 `:rollback` doesn't undo it, and the run's first warns on stderr, `Postgres can't run a schema command in a transaction;
 it runs and commits on its own`, with the store's name; one after another statement of the transaction fails as a
-statement does. Memgraph and FalkorDB take few of Neo4j's schema commands, and the CLI doesn't translate them (#928): one
-in Neo4j's form that the store refuses is skipped, with a warning on stderr that gives the store's message, and the exit
-code isn't changed by it, so an export's data replays without them. A refusal of the user's permission, as Neo4j's
-`Forbidden` or FalkorDB's `NOPERM`, isn't skipped: it fails as a statement does (`Failures.forbidden`). Memgraph doesn't take an export's `DROP CONSTRAINT`
-by name, so APOC's `UNIQUE IMPORT` constraint is still there after a replay.
+statement does. Memgraph and FalkorDB take few of Neo4j's schema commands as Neo4j writes them, so the CLI translates
+those an export writes (#928, `GraphSchema.kt`): a range index and a uniqueness constraint on one label, one property or
+several, are made through Drivine's schema API (`IndexManager`, `ConstraintManager`), which sends each store its own
+form, `CREATE INDEX ON :L(p)` and `CREATE CONSTRAINT ON (n:L) ASSERT n.p IS UNIQUE` on Memgraph, and `CREATE INDEX FOR
+(n:L) ON (n.p)` with `GRAPH.CONSTRAINT CREATE` over it on FalkorDB. Neither store keeps a name, so a `DROP` by name finds
+the item a `CREATE` of the run made under it, APOC's `UNIQUE_IMPORT_NAME`, or one whose schema API name it is, as
+`Person_name_unique`; `CALL db.awaitIndexes` does nothing, as each index is built before its command ends. FalkorDB's
+`GRAPH.CONSTRAINT` names only a plain property name (FalkorDB/FalkorDB#551), so a constraint on another, APOC's on
+`UNIQUE IMPORT ID` among them, is made as its index alone, with a warning but for APOC's. A translated command that fails
+fails as a statement does. Any other schema command in Neo4j's form that the store refuses, as a full-text index, is
+skipped, with a warning on stderr that gives the store's message, and the exit code isn't changed by it, so an export's
+data replays without it. A refusal of the user's permission, as Neo4j's `Forbidden` or FalkorDB's `NOPERM`, isn't
+skipped: it fails as a statement does (`Failures.forbidden`).
 
 **`--explain`** prints for each statement what the store would run, and runs none. On Postgres, Oracle and SQLite
 that's the SQL it compiles to (`PersistenceManager.explain`); `--explain=plan` adds the database's plan of it
