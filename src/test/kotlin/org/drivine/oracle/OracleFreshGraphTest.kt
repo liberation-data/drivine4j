@@ -117,13 +117,13 @@ class OracleFreshGraphTest {
             s.executeQuery("SELECT LISTAGG(object_name, ',') WITHIN GROUP (ORDER BY object_name) FROM user_objects WHERE object_type = 'FUNCTION' AND status = 'VALID' AND object_name LIKE 'FRESH\\_UPGRADE\\_%' ESCAPE '\\'")
                 .use { it.next(); it.getString(1) }
         }
-        // Layout 2's store keeps a temporal value's key function beside them (drivine-cypher-spec#161), and its function of
-        // temporal arithmetic (drivine4j#418).
-        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY", made())
+        // Layout 2's store keeps a temporal value's key function beside them (drivine-cypher-spec#161), its function of
+        // temporal arithmetic (drivine4j#418), and the list's text function (drivine-cypher-spec#346).
+        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY", made())
         // One of the two missing is made on its own; asked of together, the two are callable once both are there.
         OracleTestDatabase.drop("FUNCTION ${OracleGraph(g).eraDate}")
         OracleGraph(g).ensure(ensuring)
-        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY", made())
+        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY", made())
     }
 
     @Test
@@ -172,6 +172,28 @@ class OracleFreshGraphTest {
             OracleGraph(g).ensure(manager)
             assertTrue(OracleStoredFunctions.temporalArithmetic(connection, g))
             assertEquals(listOf("2024-01-01T10:30:00Z"), query("MATCH (n:Moment) RETURN toString(n.at + n.d)"))
+        }
+
+    @Test
+    fun `a store without the list's text function writes a stored list's text inline, and gains the function when ensured`() =
+        withSession("fresh_list_text") { connection ->
+            val g = "fresh_list_text"
+            val manager = NonTransactionalPersistenceManager(
+                JdbcConnectionProvider(g, DatabaseType.ORACLE, OracleTestDatabase.provider.nativeDriver, graphName = g), g, DatabaseType.ORACLE, SubtypeRegistry(),
+            )
+            // As a store drivine:16 made, before the function (drivine-cypher-spec#346): no session has asked of it yet.
+            OracleGraph(g).ensure(manager)
+            OracleTestDatabase.drop("FUNCTION ${OracleGraph(g).store.listText}")
+            fun query(cypher: String) = manager.query(QuerySpecification.withStatement(CypherStatement(cypher)))
+            query("CREATE (:Box {id: 'a', l: [1, 2]}), (:Box {id: 'b', l: ['x', 'y']})")
+            // The flag that gates it gates temporal arithmetic too, and its probe calls both: the statement is compiled to
+            // call neither, and writes the list's text inline, the same text.
+            assertFalse(OracleStoredFunctions.temporalArithmetic(connection, g))
+            assertEquals(listOf("[1, 2]", "[x, y]"), query("MATCH (n:Box) RETURN toString(n.l) ORDER BY n.id"))
+            // Ensured again, the store gains it, and the sessions ask of it again.
+            OracleGraph(g).ensure(manager)
+            assertTrue(OracleStoredFunctions.temporalArithmetic(connection, g))
+            assertEquals(listOf("[1, 2]", "[x, y]"), query("MATCH (n:Box) RETURN toString(n.l) ORDER BY n.id"))
         }
 
     @Test

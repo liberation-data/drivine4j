@@ -1,6 +1,8 @@
 package org.drivine.backend.postgres
 
+import org.drivine.DrivineException
 import org.drivine.backend.sql.DdlContention
+import org.drivine.backend.sql.NeedsEnsuring
 import org.drivine.backend.sql.SqlGraph
 import org.drivine.cypher.store.ddl.PostgresDdl
 import org.drivine.cypher.store.ddl.PostgresWriteFunctions
@@ -40,10 +42,18 @@ internal class PostgresGraph(name: String) : SqlGraph(name) {
     /**
      * Runs [ensuring], again after a pause when Postgres turned it away as a deadlock (`40P01`) with other sessions'
      * writes, as the block's statements over tables already in use may meet (see [DdlContention]). The block runs in one
-     * transaction, so a block turned away made nothing, and run again it makes the store, or finds it made (#450).
+     * transaction, so a block turned away made nothing, and run again it makes the store, or finds it made (#450). Where
+     * the user may not make what the block makes (`42501`), it fails with [NeedsEnsuring.ensuring], the store's error its
+     * cause.
      */
     override fun ensure(run: (String) -> List<Any?>) {
-        DdlContention.whenNotContended { run(ensuring) }
+        try {
+            DdlContention.whenNotContended { run(ensuring) }
+        } catch (e: Exception) {
+            // A store made in an earlier layout, ensured by a user who may not alter it: said so, with what to do (#961).
+            if (!NeedsEnsuring.refusedOnPostgres(e)) throw e
+            throw DrivineException(NeedsEnsuring.ensuring(name, PostgresDdl.listTextName(name)), e)
+        }
     }
 
     companion object {

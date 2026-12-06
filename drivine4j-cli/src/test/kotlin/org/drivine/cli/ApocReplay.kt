@@ -18,17 +18,12 @@ import kotlin.test.assertEquals
  * - the cleanup: the `UNIQUE IMPORT` label and key removed, and its constraint dropped.
  *
  * A replay gives the graph back as Neo4j holds it, and leaves the person's uniqueness constraint in force, and APOC's
- * gone: but on Memgraph and FalkorDB, which skip the export's schema commands they refuse, as the contract's "Files"
- * says (#928), only the graph is checked.
+ * gone, on every store: on Memgraph and FalkorDB, the CLI translates the export's schema commands into their own forms,
+ * as the contract's "Files" says (#928), and skips none.
  */
 class ApocReplay(
     private val address: String,
     private val env: Map<String, String>,
-    /**
-     * Whether the export's schema commands all take, as on Neo4j and the SQL stores. Memgraph and FalkorDB skip those
-     * they refuse: FalkorDB all of them, and Memgraph the `DROP CONSTRAINT` by name, so APOC's constraint stays there.
-     */
-    private val schema: Boolean = true,
 ) {
 
     private fun run(vararg args: String) = runCli(listOf("-a", address) + args, env)
@@ -47,9 +42,9 @@ class ApocReplay(
             val replay = run("-f", file.absolutePath)
             assertEquals(0 to "", replay.exit to replay.stdout, "the replay of the export: ${replay.stderr}")
             // Only the contract's warnings: a schema command run on its own, and a :begin that opens nothing on FalkorDB.
-            // On Memgraph and FalkorDB, also each schema command skipped.
+            // No schema command is skipped, on any store.
             val warnings = replay.stderr.lines().filter {
-                it.isNotEmpty() && !it.endsWith(Session.SCHEMA_ALONE) && it != Session.FALKORDB_BEGIN && !(!schema && Session.SCHEMA_SKIPPED in it)
+                it.isNotEmpty() && !it.endsWith(Session.SCHEMA_ALONE) && it != Session.FALKORDB_BEGIN
             }
             assertEquals(emptyList(), warnings, "what the replay printed to stderr")
 
@@ -58,22 +53,17 @@ class ApocReplay(
             assertEquals(MAPPER.readValue(LEFTOVERS, Any::class.java), json(LEFTOVERS_CYPHER), "what the cleanup left")
 
             // The person's constraint is in force; APOC's own is gone, so two nodes of one import id are no error.
-            if (schema) {
-                assertEquals(1, run("CREATE (:CliApocPerson {name: 'Cy'})").exit, "a second person named Cy")
-                val twice = run("CREATE (:`UNIQUE IMPORT LABEL` {`UNIQUE IMPORT ID`: 1}), (:`UNIQUE IMPORT LABEL` {`UNIQUE IMPORT ID`: 1})")
-                assertEquals(0, twice.exit, "two nodes of one import id, after the cleanup: ${twice.stderr}")
-            }
+            assertEquals(1, run("CREATE (:CliApocPerson {name: 'Cy'})").exit, "a second person named Cy")
+            val twice = run("CREATE (:`UNIQUE IMPORT LABEL` {`UNIQUE IMPORT ID`: 1}), (:`UNIQUE IMPORT LABEL` {`UNIQUE IMPORT ID`: 1})")
+            assertEquals(0, twice.exit, "two nodes of one import id, after the cleanup: ${twice.stderr}")
         } finally {
             file.delete()
             run("MATCH (n) WHERE n:CliApocPerson OR n:CliApocMovie OR n:CliApocTag OR n:`UNIQUE IMPORT LABEL` DETACH DELETE n")
-            if (schema) {
-                run("DROP CONSTRAINT cli_apoc_person_name IF EXISTS")
-                dropMovieIndex()
-            } else {
-                // Memgraph's own forms, for the constraints it took; elsewhere they fail, and nothing is left to drop.
-                run("DROP CONSTRAINT ON (n:CliApocPerson) ASSERT n.name IS UNIQUE")
-                run("DROP CONSTRAINT ON (n:`UNIQUE IMPORT LABEL`) ASSERT n.`UNIQUE IMPORT ID` IS UNIQUE")
-            }
+            run("DROP CONSTRAINT cli_apoc_person_name IF EXISTS")
+            // Memgraph and FalkorDB keep no name, so a later run finds the items by the schema API's names.
+            run("DROP CONSTRAINT CliApocPerson_name_unique IF EXISTS")
+            run("DROP INDEX CliApocMovie_title_range IF EXISTS")
+            dropMovieIndex()
         }
     }
 

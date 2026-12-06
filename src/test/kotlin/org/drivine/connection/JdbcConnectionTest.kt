@@ -164,6 +164,45 @@ class JdbcConnectionTest {
     }
 
     @Test
+    fun `a compiled statement that calls a list's text function the store hasn't says the graph needs ensuring, and keeps the store's error`() {
+        val page = "https://drivine.org/store-layout/17/"
+        val postgres = SQLException("ERROR: function people_list_text(jsonb) does not exist", "42883")
+        `when`(statement.execute()).thenThrow(postgres)
+        val onPostgres = JdbcConnection(jdbc, JdbcResultMapper(), DatabaseType.POSTGRES, "people")
+        val told = assertFailsWith<DrivineException> { onPostgres.query(QuerySpecification.withStatement(cypherStatement("MATCH (n) RETURN toString(n.l)"))) }
+        assertEquals(
+            "The graph 'people' needs ensuring by a user with DDL rights: its function people_list_text, which toString() of a " +
+                "list calls, is missing (it came with the store layout drivine:17) - see $page",
+            told.message,
+        )
+        assertSame(postgres, told.cause)
+        // Plain SQL is the caller's own, and its error is left as the driver gave it.
+        assertSame(postgres, assertFailsWith<SQLException> { onPostgres.query(QuerySpecification.withStatement(sqlStatement("SELECT people_list_text('[]')"))) })
+
+        // Oracle names the function in capitals, and in a compiled write's block among its own errors.
+        val oracle = SQLException("ORA-06550: line 1, column 9:\nPL/SQL: ORA-00904: \"PEOPLE_LIST_TEXT\": invalid identifier", "65000", 6550)
+        Mockito.doThrow(oracle).`when`(statement).execute()
+        val onOracle = JdbcConnection(jdbc, JdbcResultMapper(), DatabaseType.ORACLE, "people")
+        val toldOnOracle = assertFailsWith<DrivineException> { onOracle.query(QuerySpecification.withStatement(cypherStatement("MATCH (n) RETURN n"))) }
+        assertTrue(toldOnOracle.message.orEmpty().startsWith("The graph 'people' needs ensuring by a user with DDL rights:"), toldOnOracle.message)
+        assertSame(oracle, toldOnOracle.cause)
+    }
+
+    @Test
+    fun `a compiled statement's missing function or column that is not the list's text function is left as the driver gave it`() {
+        listOf(
+            DatabaseType.POSTGRES to SQLException("ERROR: function people_era(jsonb) does not exist", "42883"),
+            DatabaseType.ORACLE to SQLException("ORA-00904: \"PEOPLE_ERA\": invalid identifier", "42000", 904),
+            // The name alone, under another error, is not the function missing.
+            DatabaseType.POSTGRES to SQLException("ERROR: permission denied for function people_list_text", "42501"),
+        ).forEach { (type, refusal) ->
+            Mockito.doThrow(refusal).`when`(statement).execute()
+            val connection = JdbcConnection(jdbc, JdbcResultMapper(), type, "people")
+            assertSame(refusal, assertFailsWith<SQLException> { connection.query(QuerySpecification.withStatement(cypherStatement("MATCH (n) RETURN n"))) })
+        }
+    }
+
+    @Test
     fun `a query answers with its result set`() {
         answers(listOf(7L, 8L))
 

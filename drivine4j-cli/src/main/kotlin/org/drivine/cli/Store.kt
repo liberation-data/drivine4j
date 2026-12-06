@@ -19,12 +19,25 @@ import java.util.concurrent.CompletionStage
 
 /**
  * What a statement gave: its columns, by name, and a row of values for each, in the columns' order; what it wrote, as the
- * store [counts] it (see [org.drivine.query.QueryResult.counts]); and how long it took, in milliseconds, which `table` prints.
+ * store [counts] it (see [org.drivine.query.QueryResult.counts]); how long it took, in milliseconds, which `table` prints;
+ * and the lines it has for stderr, as a schema command that FalkorDB makes in part (see [GraphSchema]).
  */
-data class Result(val columns: List<String>, val rows: List<List<Any?>>, val counts: Map<String, Int> = emptyMap(), val millis: Long = 0)
+data class Result(
+    val columns: List<String>,
+    val rows: List<List<Any?>>,
+    val counts: Map<String, Int> = emptyMap(),
+    val millis: Long = 0,
+    val warnings: List<String> = emptyList(),
+)
 
 /** The store couldn't be reached, or it refused the user and password: exit code [ExitCode.UNREACHABLE]. */
 class Unreachable(cause: Throwable) : Exception(cause.message ?: cause.javaClass.name, cause)
+
+/**
+ * A schema command the CLI translated for Memgraph or FalkorDB ([GraphSchema]) failed: it fails as a statement does, and
+ * isn't skipped as a command in Neo4j's form that the store refuses is.
+ */
+class SchemaCommandFailed(cause: Throwable) : Exception(cause.message ?: cause.javaClass.name, cause)
 
 /**
  * One store, reached as an application reaches it: [Drivine] over the [ConnectionProperties] the address gives, and
@@ -47,6 +60,7 @@ class Store private constructor(private val drivine: Drivine, private val scratc
      */
     fun run(cypher: String, parameters: Map<String, Any?> = emptyMap()): Result {
         val started = System.nanoTime()
+        translated(cypher)?.let { return it.copy(millis = (System.nanoTime() - started) / 1_000_000) }
         val result = try {
             manager.queryResult(QuerySpecification.withStatement(CypherStatement(cypher)).bind(parameters))
         } catch (e: Exception) {
@@ -75,7 +89,7 @@ class Store private constructor(private val drivine: Drivine, private val scratc
     /**
      * Whether [cypher] is a schema command this store can't run inside a transaction: on Postgres, Oracle and SQLite,
      * where Drivine applies one on connections of its own, any but `CALL db.awaitIndexes`, which does nothing there; on
-     * Memgraph, any in Neo4j's form.
+     * Memgraph, any in Neo4j's form, which it runs or the CLI translates for it.
      * Inside `:begin`, the session runs it with [runAlone], as the contract's "Files" says.
      */
     fun schemaCommandAlone(cypher: String): Boolean = when {
@@ -91,10 +105,36 @@ class Store private constructor(private val drivine: Drivine, private val scratc
     /**
      * Whether [cypher] is a schema command in Neo4j's form, as an `apoc.export.cypher` file writes them, on Memgraph or
      * FalkorDB, which take few of them: where the store refuses it, the session skips it with a warning, as the
-     * contract's "Files" says. drivine doesn't translate them (#928).
+     * contract's "Files" says. One the CLI translates ([GraphSchema]) is sent as it is, and so skipped, only where
+     * it is a `DROP` of a name nothing goes by; its own failure is a [SchemaCommandFailed], which isn't skipped.
      */
-    fun skipsRefusedSchemaCommand(cypher: String): Boolean =
-        type in setOf(StoreType.MEMGRAPH, StoreType.FALKORDB) && neo4jSchemaCommand(cypher)
+    fun skipsRefusedSchemaCommand(cypher: String): Boolean = graphSchema != null && neo4jSchemaCommand(cypher)
+
+    /**
+     * Neo4j's schema commands that the CLI translates for Memgraph and FalkorDB, through Drivine's schema API, which
+     * knows each one's own form (#928): null on the other stores, which take Neo4j's. Made at the first such command.
+     */
+    private val graphSchema: GraphSchema? by lazy {
+        if (type in setOf(StoreType.MEMGRAPH, StoreType.FALKORDB)) {
+            GraphSchema(displayName, type == StoreType.FALKORDB, manager.indexes, manager.constraints)
+        } else {
+            null
+        }
+    }
+
+    /**
+     * What [cypher] gave, where it is a schema command [graphSchema] translates: null where it isn't one, or is to be
+     * sent to the store as it is. A failure is [Unreachable] or [SchemaCommandFailed].
+     */
+    private fun translated(cypher: String): Result? {
+        val schema = graphSchema ?: return null
+        val command = GraphSchemaCommand.of(cypher) ?: return null
+        return try {
+            schema.run(command)
+        } catch (e: Exception) {
+            throw if (Failures.unreachable(e)) Unreachable(e) else SchemaCommandFailed(e)
+        }
+    }
 
     /**
      * Whether [cypher] reads as one of Neo4j's schema commands, `CALL db.awaitIndexes` among them: inside `:begin`, not a

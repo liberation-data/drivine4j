@@ -55,7 +55,7 @@ abstract class CliStoreTest {
 
     @Test
     fun `an apoc export in cypher-shell format replays, and gives the graph back`() =
-        ApocReplay(address, credentials(), schema = store !in setOf("memgraph", "falkordb")).check()
+        ApocReplay(address, credentials()).check()
 
     @TestFactory
     fun `the contract's cases`(): List<DynamicTest> = CliCases(store, address, user, password).tests()

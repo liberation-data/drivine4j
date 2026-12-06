@@ -1,9 +1,12 @@
 package org.drivine.backend.postgres
 
+import org.drivine.DrivineException
 import org.drivine.backend.oracle.OracleGraph
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.sql.SQLException
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class PostgresGraphTest {
@@ -56,5 +59,22 @@ class PostgresGraphTest {
         assertTrue(ensuring.indexOf(look) < ensuring.indexOf("pg_advisory_xact_lock"), ensuring)
         assertTrue("USING GIN (labels jsonb_path_ops)" in ensuring, ensuring)
         assertTrue(ensuring.indexOf("COMMENT ON TABLE g_node IS '${PostgresGraph.VERSION}'") > ensuring.indexOf("CREATE INDEX IF NOT EXISTS g_node_labels"), ensuring)
+    }
+
+    @Test
+    fun `a user who may not make the store is told the graph needs ensuring by a user with DDL rights, and another failure is left as it is`() {
+        val denied = SQLException("ERROR: must be owner of table g_node", "42501")
+        // The driver's error may be under another, as a block's is.
+        val failure = assertThrows<DrivineException> { PostgresGraph("g").ensure { throw RuntimeException(denied) } }
+        assertEquals(
+            "The graph 'g' needs ensuring by a user with DDL rights: this user may not bring its tables and functions to the " +
+                "store layout ${PostgresGraph.VERSION}, which brought g_list_text, which toString() of a list calls - see " +
+                "https://drivine.org/store-layout/17/",
+            failure.message,
+        )
+        assertSame(denied, failure.cause?.cause)
+
+        val other = SQLException("ERROR: relation \"g_node\" already exists", "42P07")
+        assertSame(other, assertThrows<SQLException> { PostgresGraph("g").ensure { throw other } })
     }
 }

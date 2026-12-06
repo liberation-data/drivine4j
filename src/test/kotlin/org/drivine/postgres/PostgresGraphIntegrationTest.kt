@@ -130,6 +130,25 @@ class PostgresGraphIntegrationTest {
         assertEquals(listOf("a", "b", "d", "c"), fixtures.query(cypher("MATCH (n:Box) RETURN n.id ORDER BY n.l DESC").transform(String::class.java)))
     }
 
+    /**
+     * A store drivine:16 made has no function toString() of a list of open kind calls (drivine-cypher-spec#346). Ensured by
+     * this version, it has it, and a stored list's text is written as Neo4j writes it, where Postgres gave its JSON text.
+     */
+    @Test
+    fun `a store without the function toString of a list calls gains it when it is ensured, and writes a list as Neo4j does`() {
+        PostgresGraph(graph).ensure(manager)
+        // As drivine:16 left it: no function for a list's text.
+        manager.execute(spec("DROP FUNCTION made_list_text(jsonb)"))
+        manager.execute(spec("COMMENT ON TABLE made_node IS 'drivine:16'"))
+
+        PostgresGraph(graph).ensure(manager)
+        assertEquals(listOf(true), manager.query(spec("SELECT to_regprocedure('made_list_text(jsonb)') IS NOT NULL").transform(Boolean::class.java)))
+
+        val fixtures = SqlCypherFixtures.over(manager)
+        fixtures.execute(cypher("CREATE (:Box {id: 'a', l: [1, 2]}), (:Box {id: 'b', l: ['x', 'y']})"))
+        assertEquals(listOf("[1, 2]", "[x, y]"), fixtures.query(cypher("MATCH (n:Box) RETURN toString(n.l) ORDER BY n.id").transform(String::class.java)))
+    }
+
     @Test
     fun `a node carries any number of labels, and the index over labels answers whether it carries one`() {
         PostgresGraph(graph).ensure(manager)

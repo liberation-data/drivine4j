@@ -1,7 +1,11 @@
 package org.drivine.backend.oracle
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import org.drivine.cypher.store.ddl.OracleFunctionProbes
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import java.lang.reflect.Proxy
 import java.sql.Connection
 import java.sql.DatabaseMetaData
@@ -80,5 +84,20 @@ class OracleStoredFunctionsTest {
         assertEquals(3113, failure.errorCode)
         // Nothing is remembered of it: the next session is asked again.
         assertTrue(OracleStoredFunctions.temporalArithmetic(Session().connection, graph))
+    }
+
+    @Test
+    fun `a store without the list's text function is warned of by its name, as the temporal arithmetic function's probe calls it too`() {
+        val logger = LoggerFactory.getLogger(OracleStoredFunctions::class.java) as ch.qos.logback.classic.Logger
+        val appender = ListAppender<ILoggingEvent>().also { it.start() }
+        logger.addAppender(appender)
+        try {
+            assertFalse(OracleStoredFunctions.temporalArithmetic(Session(904).connection, graph))
+        } finally {
+            logger.detachAppender(appender)
+        }
+        val warning = appender.list.single { it.level == Level.WARN }.formattedMessage
+        assertTrue("${graph}_temporal_arith or ${graph}_list_text" in warning, warning)
+        assertTrue("toString() of a list" in warning, warning)
     }
 }

@@ -54,13 +54,6 @@ abstract class PropertyKeyIndexContract {
     /** Whether the store keeps a NaN, where it keeps an infinity: SQLite's JSON holds none, and a write given one is refused. */
     open val storesNaN = true
 
-    /**
-     * Whether an APOC batch's rows, whose keys are written out long, find their nodes through the index: false where the
-     * store's compiled test isn't one its index answers (liberation-data/drivine-cypher-spec#358), so the plan's check is
-     * held, and fails once it is, to have the hold taken out. The batch's rows are checked either way.
-     */
-    open val apocBatchProbesIndex = true
-
     @BeforeAll
     fun seed() {
         org.drivine.test.SqlCypherFixtures.clear(pm)
@@ -250,8 +243,7 @@ abstract class PropertyKeyIndexContract {
         // Its reads, planned as a query: a write compiles to a procedure, which no EXPLAIN takes.
         val plan = plan(compiled(apocBatch(0, 20, "RETURN start, finish"), emptyMap()))
         println("apoc\n$plan\n")
-        if (apocBatchProbesIndex) assertTrue(probesIndex(plan), "an APOC batch reads every node of the label for each row:\n$plan")
-        else assertTrue(!probesIndex(plan), "held for liberation-data/drivine-cypher-spec#358, and passing: take the hold out\n$plan")
+        assertTrue(probesIndex(plan), "an APOC batch reads every node of the label for each row:\n$plan")
         query(apocBatch(0, 20))
         query(apocBatch(20, 40))
         assertEquals(listOf(40L), query("MATCH (:`$IMPORT_LABEL`)-[r:NEXT_CHUNK]->(:`$IMPORT_LABEL`) RETURN count(r)"))
@@ -376,7 +368,4 @@ class SqlitePropertyKeyIndexTest : PropertyKeyIndexContract() {
 
     /** SQLite stores an infinity (#295) but no NaN, which only a row gives here. */
     override val storesNaN = false
-
-    /** Held: the pinned compiler binds a long row key in a subquery around the index's test, so the label's index is scanned (liberation-data/drivine-cypher-spec#358). */
-    override val apocBatchProbesIndex = false
 }
