@@ -85,8 +85,9 @@ internal class GraphSchema(
 
     private fun create(command: GraphSchemaCommand.Create): Result {
         val spec = command.spec
-        names[command.name]?.takeIf { !same(it, spec) }?.let { namesake ->
-            throw DrivineException("There is already a ${what(namesake)} named '${command.name}' on $store, ${describe(namesake)}: the ${what(spec)} ${describe(spec)} isn't made under that name.")
+        // A name whose item is gone, dropped by another name or in the store's own form, is free again.
+        names[command.name]?.takeIf { !same(it, spec) && find(made(it)) != null }?.let { namesake ->
+            throw DrivineException("There is already ${if (namesake is ConstraintSpec) "a constraint" else "an index"} named '${command.name}' on $store, ${describe(namesake)}: the ${what(spec)} ${describe(spec)} isn't made under that name.")
         }
         val made = made(spec)
         val existing = find(made)

@@ -454,6 +454,14 @@ cases:
     exit: 1
     note: "On Memgraph and FalkorDB, which keep no name, the CLI knows cli_kind as the run's constraint: the CREATE INDEX under that name fails, and so does the DROP INDEX, which isn't sent to the store or skipped. The second CREATE (:CliKind) fails on the constraint."
 
+  - name: "On Memgraph and FalkorDB, a name the run gave an index that has since been dropped by another name can be given again"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE INDEX cli_again FOR (n:CliAgainA) ON (n.a);\nDROP INDEX CliAgainA_a_range;\nCREATE INDEX cli_again FOR (n:CliAgainB) ON (n.b);\nDROP INDEX cli_again;\nRETURN 1 AS ok;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "ok\n1\n"
+    exit: 0
+    note: "The DROP by the schema API's name drops the index on CliAgainA(a), so cli_again names nothing, and the second CREATE makes the index on CliAgainB(b) under it, as Neo4j would once its index of that name is gone; the DROP INDEX cli_again then drops that one."
+
   - name: "On Memgraph and FalkorDB, a later run drops an index and a constraint made with no name by the schema API's names, where the label has both"
     only: [memgraph, falkordb]
     files: {"s.cypher": "CREATE CONSTRAINT FOR (n:CliMix) REQUIRE n.key IS UNIQUE;\nCREATE INDEX FOR (n:CliMix) ON (n.a);\n"}
