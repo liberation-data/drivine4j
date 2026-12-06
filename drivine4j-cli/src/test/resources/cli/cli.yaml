@@ -397,14 +397,95 @@ cases:
     exit: 0
     note: "The DROP INDEX, outside the transaction, leaves nothing behind."
 
-  - name: "On Memgraph, an export's CREATE CONSTRAINT runs, and its DROP CONSTRAINT by name is skipped, so the constraint is still there"
-    only: [memgraph]
-    files: {"s.cypher": ":begin\nCREATE CONSTRAINT cli_begin_key FOR (n:CliBegin) REQUIRE (n.key) IS UNIQUE;\n:commit\n:begin\nDROP CONSTRAINT cli_begin_key;\n:commit\nCREATE (:CliBegin {key: 1});\nCREATE (:CliBegin {key: 1});\nDROP CONSTRAINT ON (n:CliBegin) ASSERT n.key IS UNIQUE;\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+  - name: "On Memgraph and FalkorDB, an export's CREATE CONSTRAINT is made in the store's own form and in force, and its DROP CONSTRAINT by name drops it"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": ":begin\nCREATE CONSTRAINT cli_begin_key FOR (node:CliBegin) REQUIRE (node.key) IS UNIQUE;\n:commit\nCREATE (:CliBegin {key: 1});\nCREATE (:CliBegin {key: 1});\n:begin\nDROP CONSTRAINT cli_begin_key;\n:commit\nCREATE (:CliBegin {key: 1});\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "s.cypher"]
+    stdout: "c\n2\n"
+    exit: 1
+    note: "The second CREATE fails on the constraint, and the one after the DROP doesn't. Memgraph is sent CREATE CONSTRAINT ON (n:CliBegin) ASSERT n.key IS UNIQUE; FalkorDB an index on CliBegin(key), then GRAPH.CONSTRAINT CREATE <graph> UNIQUE NODE CliBegin PROPERTIES 1 key."
+
+  - name: "On Memgraph and FalkorDB, an export's range index and a plain CREATE INDEX are made in the store's own form, and db.awaitIndexes does nothing"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": ":begin\nCREATE RANGE INDEX FOR (n:CliIndexA) ON (n.a);\nCREATE INDEX cli_index_b IF NOT EXISTS FOR (n:CliIndexB) ON (n.b);\n:commit\nCALL db.awaitIndexes(300);\nCREATE INDEX cli_index_b IF NOT EXISTS FOR (n:CliIndexB) ON (n.b);\n"}
+    before: [["-f", "s.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\nCREATE RANGE INDEX FOR (n:CliIndexA) ON (n.a);\nCREATE RANGE INDEX FOR (n:CliIndexB) ON (n.b);\n:commit\nCALL db.awaitIndexes(300);\n"
+    exit: 0
+    note: "--export reads the indexes the store has. Memgraph is sent CREATE INDEX ON :CliIndexA(a), FalkorDB CREATE INDEX FOR (n:CliIndexA) ON (n.a). The second CREATE INDEX … IF NOT EXISTS finds the index there."
+
+  - name: "On Memgraph and FalkorDB, a CREATE INDEX of an index there already fails as on Neo4j, and IF NOT EXISTS does nothing"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE INDEX FOR (n:CliIndex) ON (n.a);\nCREATE INDEX IF NOT EXISTS FOR (n:CliIndex) ON (n.a);\nRETURN 1 AS ok;\nCREATE INDEX FOR (n:CliIndex) ON (n.a);\nRETURN 2 AS not_reached;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "ok\n1\n"
+    exit: 1
+
+  - name: "On Memgraph and FalkorDB, DROP INDEX finds an index by the name a CREATE of the run gave it, or by the schema API's name"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE INDEX cli_index_a FOR (n:CliIndexA) ON (n.a);\nCREATE INDEX FOR (n:CliIndexB) ON (n.b);\nDROP INDEX cli_index_a;\n"}
+    before: [["-f", "s.cypher"], ["-c", "DROP INDEX CliIndexB_b_range"], ["-c", "DROP INDEX CliIndexB_b_range IF EXISTS"]]
+    args: ["--export"]
+    stdout: ""
+    exit: 0
+    note: "The second run drops in a run of its own the index the first made with no name, by the name --export would give it. The third finds nothing, and IF EXISTS makes that no failure. An export of no node and no index is empty."
+
+  - name: "On Memgraph and FalkorDB, an index on two properties is made in the store's own form, and dropped by the schema API's name"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE INDEX FOR (n:CliPair) ON (n.a, n.b);\nDROP INDEX CliPair_a_b_range;\nCREATE INDEX FOR (n:CliPair) ON (n.a, n.b);\nRETURN 1 AS made_again;\nCREATE INDEX FOR (n:CliPair) ON (n.a, n.b);\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "made_again\n1\n"
+    exit: 1
+    note: "The DROP lets the second CREATE make it again, and the third fails on it. Memgraph is sent CREATE INDEX ON :CliPair(a, b); FalkorDB an index on each property."
+
+  - name: "On Memgraph and FalkorDB, a uniqueness constraint on two properties is made in the store's own form, and in force"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE CONSTRAINT cli_pair FOR (n:CliPair) REQUIRE (n.a, n.b) IS UNIQUE;\nCREATE (:CliPair {a: 1, b: 1});\nCREATE (:CliPair {a: 1, b: 2});\nCREATE (:CliPair {a: 1, b: 1});\nDROP CONSTRAINT cli_pair;\nCREATE (:CliPair {a: 1, b: 1});\nMATCH (n:CliPair) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "s.cypher"]
+    stdout: "c\n3\n"
+    exit: 1
+    note: "The third CREATE fails on the constraint, and the one after the DROP doesn't. Memgraph is sent CREATE CONSTRAINT ON (n:CliPair) ASSERT n.a, n.b IS UNIQUE; FalkorDB an index on each property, then GRAPH.CONSTRAINT CREATE <graph> UNIQUE NODE CliPair PROPERTIES 2 a b."
+
+  - name: "A CREATE under a name the run gave another item, and a DROP INDEX that names a constraint, fail as a statement does, and the constraint stays in force"
+    only: [neo4j, memgraph, falkordb]
+    files: {"s.cypher": "CREATE CONSTRAINT cli_kind FOR (n:CliKind) REQUIRE n.key IS UNIQUE;\nCREATE INDEX cli_kind FOR (n:CliKindOther) ON (n.a);\nDROP INDEX cli_kind;\nCREATE (:CliKind {key: 1});\nCREATE (:CliKind {key: 1});\nMATCH (n:CliKind) RETURN count(n) AS c;\n"}
     args: ["--format", "plain", "--continue", "-f", "s.cypher"]
     stdout: "c\n1\n"
-    stderr: "Memgraph refused a schema command, which is skipped: "
     exit: 1
-    note: "The second CREATE fails on the constraint that outlived the DROP; the DROP in Memgraph's own form, outside a transaction, removes it."
+    note: "On Memgraph and FalkorDB, which keep no name, the CLI knows cli_kind as the run's constraint: the CREATE INDEX under that name fails, and so does the DROP INDEX, which isn't sent to the store or skipped. The second CREATE (:CliKind) fails on the constraint."
+
+  - name: "On Memgraph and FalkorDB, a name the run gave an index that has since been dropped by another name can be given again"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE INDEX cli_again FOR (n:CliAgainA) ON (n.a);\nDROP INDEX CliAgainA_a_range;\nCREATE INDEX cli_again FOR (n:CliAgainB) ON (n.b);\nDROP INDEX cli_again;\nRETURN 1 AS ok;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "ok\n1\n"
+    exit: 0
+    note: "The DROP by the schema API's name drops the index on CliAgainA(a), so cli_again names nothing, and the second CREATE makes the index on CliAgainB(b) under it, as Neo4j would once its index of that name is gone; the DROP INDEX cli_again then drops that one."
+
+  - name: "On Memgraph and FalkorDB, a later run drops an index and a constraint made with no name by the schema API's names, where the label has both"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE CONSTRAINT FOR (n:CliMix) REQUIRE n.key IS UNIQUE;\nCREATE INDEX FOR (n:CliMix) ON (n.a);\n"}
+    before: [["-f", "s.cypher"], ["-c", "DROP INDEX CliMix_a_range"], ["-c", "DROP CONSTRAINT CliMix_key_unique"]]
+    args: ["--export"]
+    stdout: ""
+    exit: 0
+    note: "FalkorDB lists a label's range indexes as one item over all their properties, here the constraint's index on key and the index on a, so CliMix_a_range names the index on a among them. An export of no node and no index is empty."
+
+  - name: "On Memgraph and FalkorDB, a uniqueness constraint that nodes already break fails as a statement does, and isn't skipped"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE (:CliTwice {key: 1});\nCREATE (:CliTwice {key: 1});\nCREATE CONSTRAINT cli_twice FOR (n:CliTwice) REQUIRE n.key IS UNIQUE;\nRETURN 1 AS not_reached;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: ""
+    exit: 1
+
+  - name: "On FalkorDB, a uniqueness constraint on a property whose name isn't a plain name is made as its index alone, with a warning"
+    only: [falkordb]
+    files: {"s.cypher": "CREATE CONSTRAINT FOR (n:CliOdd) REQUIRE n.`a key` IS UNIQUE;\nCREATE (:CliOdd {`a key`: 1});\nCREATE (:CliOdd {`a key`: 1});\nMATCH (n:CliOdd) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "c\n2\n"
+    stderr: "FalkorDB can't make a uniqueness constraint on a property whose name isn't a plain name, so only its index is made: on CliOdd(a key)"
+    exit: 0
+    note: "GRAPH.CONSTRAINT names a property by a plain name alone (FalkorDB/FalkorDB#551), so the nodes aren't held unique."
 
   - name: "On Memgraph, a schema command first in a transaction runs on its own, as on a SQL store"
     only: [memgraph]
@@ -431,14 +512,14 @@ cases:
     exit: 1
     note: "The store evaluates the :param in the transaction, which may then hold a lock that the schema command, on a connection of its own, would wait on."
 
-  - name: "On Memgraph and FalkorDB, a schema command in Neo4j's form that the store refuses is skipped, and the data still replays"
+  - name: "On Memgraph and FalkorDB, a schema command in Neo4j's form that the CLI sends as it is and the store refuses is skipped, and the data still replays"
     only: [memgraph, falkordb]
-    files: {"s.cypher": ":begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nCREATE (:CliSkip {key: 1});\n:commit\nMATCH (n:CliSkip) RETURN count(n) AS c;\n"}
+    files: {"s.cypher": ":begin\nDROP CONSTRAINT cli_nothing;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nCREATE (:CliSkip {key: 1});\n:commit\nMATCH (n:CliSkip) RETURN count(n) AS c;\n"}
     args: ["--format", "plain", "-f", "s.cypher"]
     stdout: "c\n1\n"
     stderr: "refused a schema command, which is skipped: "
     exit: 0
-    note: "An apoc.export.cypher file ends with that DROP CONSTRAINT, by name, which neither store takes. The CLI doesn't translate Neo4j's schema commands for these stores."
+    note: "No item goes by the name, so the DROP CONSTRAINT is sent as it is, and neither store takes a DROP CONSTRAINT by name."
 
   - name: ":use moves to another database, and :use alone back to the default"
     cypherShell: true
@@ -1182,13 +1263,22 @@ cases:
     exit: 0
 
   - name: "An export of a constraint made with no name replays with -f and exports the same text again"
-    only: [neo4j, sql]
-    note: "The replay makes the constraint under the schema API's name, which the export writes again."
+    only: [neo4j, memgraph, sql]
+    note: "The replay makes the constraint under the schema API's name, which the export writes again; Memgraph keeps no name, and the export gives it that one. Not FalkorDB's, which makes the constraint on `a key` as its index alone (README, 'Files')."
     files:
       "export.cypher": ":begin\nCREATE CONSTRAINT Person_name_unique FOR (node:Person) REQUIRE (node.name) IS UNIQUE;\nCREATE CONSTRAINT `Odd Label_a key_unique` FOR (node:`Odd Label`) REQUIRE (node.`a key`) IS UNIQUE;\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{title:\"M\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{`a key`:\"k\", properties:{}}] AS row\nCREATE (n:`Odd Label`{`a key`: row.`a key`}) SET n += row.properties;\nUNWIND [{name:\"Ada\", properties:{}}] AS row\nCREATE (n:Person{name: row.name}) SET n += row.properties;\n:commit\n:begin\nUNWIND [{start: {name:\"Ada\"}, end: {_id:0}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WATCHED]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
     before: [["-f", "export.cypher"]]
     args: ["--export"]
     stdout: ":begin\nCREATE CONSTRAINT Person_name_unique FOR (node:Person) REQUIRE (node.name) IS UNIQUE;\nCREATE CONSTRAINT `Odd Label_a key_unique` FOR (node:`Odd Label`) REQUIRE (node.`a key`) IS UNIQUE;\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{title:\"M\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{`a key`:\"k\", properties:{}}] AS row\nCREATE (n:`Odd Label`{`a key`: row.`a key`}) SET n += row.properties;\nUNWIND [{name:\"Ada\", properties:{}}] AS row\nCREATE (n:Person{name: row.name}) SET n += row.properties;\n:commit\n:begin\nUNWIND [{start: {name:\"Ada\"}, end: {_id:0}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WATCHED]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "An export with a range index and a uniqueness constraint replays with -f onto every store, and exports the same text again"
+    note: "On Memgraph and FalkorDB the replay makes the index and the constraints in their own forms, APOC's import constraint on FalkorDB as its index alone, and drops that one at the end, as the README's 'Files' says; the second export finds the index and the person's constraint, and nothing of the import's."
+    files:
+      "export.cypher": ":begin\nCREATE RANGE INDEX FOR (n:Movie) ON (n.title);\nCREATE CONSTRAINT Person_name_unique FOR (node:Person) REQUIRE (node.name) IS UNIQUE;\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{title:\"M\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{name:\"Ada\", properties:{}}] AS row\nCREATE (n:Person{name: row.name}) SET n += row.properties;\n:commit\n:begin\nUNWIND [{start: {name:\"Ada\"}, end: {_id:0}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WATCHED]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    before: [["-f", "export.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\nCREATE RANGE INDEX FOR (n:Movie) ON (n.title);\nCREATE CONSTRAINT Person_name_unique FOR (node:Person) REQUIRE (node.name) IS UNIQUE;\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{title:\"M\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{name:\"Ada\", properties:{}}] AS row\nCREATE (n:Person{name: row.name}) SET n += row.properties;\n:commit\n:begin\nUNWIND [{start: {name:\"Ada\"}, end: {_id:0}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WATCHED]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
     exit: 0
 
   - name: "An export replays with -f and exports the same text again"
@@ -1221,7 +1311,7 @@ cases:
 
   - name: "An export replays with -f, as cypher-shell replays it"
     cypherShell: true
-    note: "cypher-shell prints nothing for the export's statements. On Memgraph and FalkorDB, stderr says which schema commands were skipped, and stdout is the same. The count leaves out the schema marker that a schema command makes on a SQL store (marker.yaml), which Neo4j has none of."
+    note: "cypher-shell prints nothing for the export's statements. Memgraph and FalkorDB are sent the schema commands in their own forms, and stdout is the same. The count leaves out the schema marker that a schema command makes on a SQL store (marker.yaml), which Neo4j has none of."
     files:
       "r.cypher": ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{born:1964, managedBy:\"embabel\", name:\"Bob \\\"the builder\\\"\", score:2.5}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Actor:Person;\nUNWIND [{_id:1, properties:{big:9007199254740993, flags:[true, false], ids:[1, 2, 3], managedBy:\"embabel\", neg:-42, rating:1.0E10, ratings:[1.5, 2.0], released:1999, small:0.001, title:\"Line one\\nLine two\\ttabbed \\\\ backslash 'single'\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{_id:2, properties:{`__drivine.stamp`:\"3fa9c1d27b40e8a6:\", `key with space`:\"v\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:`Odd Label`;\nUNWIND [{_id:3, properties:{active:false, managedBy:\"other\", name:\"Cy\", tags:[\"x\", \"y\"]}}, {_id:4, properties:{born:1815, managedBy:\"embabel\", name:\"Ada\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Person;\n:commit\n:begin\nUNWIND [{start: {_id:0}, end: {_id:1}, properties:{note:\"say \\\"hi\\\"\", roles:[\"Neo\"]}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:4}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:1}, properties:{stars:5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:LIKES]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:1}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:0}, properties:{since:2001, weight:0.5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\nMATCH (n) WHERE NOT n:_DrivineSchema RETURN count(n) AS nodes;\nMATCH ()-[r]->() RETURN count(r) AS relationships;\nMATCH (n:`UNIQUE IMPORT LABEL`) RETURN count(n) AS imported;\nMATCH (n:Movie) RETURN n.big AS big, n.title AS title;\nMATCH (:Person {name: 'Ada'})-[k:KNOWS]->(b) RETURN k.since AS since, b.name AS name;\n"
     args: ["--format", "plain", "-f", "r.cypher"]
