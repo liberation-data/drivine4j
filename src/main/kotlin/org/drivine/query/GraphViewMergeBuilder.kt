@@ -390,9 +390,10 @@ internal class GraphViewMergeBuilder(
         val target = declaredTarget(relModel)
         val rootProps = objectMapper.toMap(rootFragment)
 
-        // Nodes are matched on the id's on-disk property name, which a @GraphProperty can make differ from the field's.
-        val rootIdField = rootFragmentModel.nodeIdProperty ?: rootFragmentModel.nodeIdField!!
-        val targetIdField = target.fragmentModel.nodeIdProperty ?: target.idField
+        // Nodes are matched on the id's on-disk property name, which a @GraphProperty can make differ from the field's,
+        // quoted where it is no plain identifier.
+        val rootIdField = SchemaGrammar.identifier(rootFragmentModel.nodeIdProperty ?: rootFragmentModel.nodeIdField!!)
+        val targetIdField = SchemaGrammar.identifier(target.fragmentModel.nodeIdProperty ?: target.idField)
 
         val rootLabels = rootFragmentModel.labels.joinToString(":")
         val targetLabels = target.fragmentModel.labels.joinToString(":")
@@ -604,9 +605,10 @@ internal class GraphViewMergeBuilder(
         val rootId = rootProps[rootFragmentModel.nodeIdField!!]
         val targetId = targetProps[targetFragmentModel.nodeIdField!!]
 
-        // Nodes are matched on the id's on-disk property name, which a @GraphProperty can make differ from the field's.
-        val rootIdField = rootFragmentModel.nodeIdProperty ?: rootFragmentModel.nodeIdField!!
-        val targetIdField = targetFragmentModel.nodeIdProperty ?: targetFragmentModel.nodeIdField!!
+        // Nodes are matched on the id's on-disk property name, which a @GraphProperty can make differ from the field's,
+        // quoted where it is no plain identifier.
+        val rootIdField = SchemaGrammar.identifier(rootFragmentModel.nodeIdProperty ?: rootFragmentModel.nodeIdField!!)
+        val targetIdField = SchemaGrammar.identifier(targetFragmentModel.nodeIdProperty ?: targetFragmentModel.nodeIdField!!)
 
         val rootLabels = rootFragmentModel.labels.joinToString(":")
         val targetLabels = targetFragmentModel.labels.joinToString(":")

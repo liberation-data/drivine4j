@@ -272,8 +272,8 @@ internal class SaveStatementBuilder(
             val handsBack = model.stampField != null
             bindings["p${part}_rows"] = rows
             line("UNWIND \$p${part}_rows AS row")
-            val idProperty = requireNotNull(model.nodeIdProperty ?: model.nodeIdField) { "${model.className} has no @NodeId field to merge a node by." }
-            line("MERGE (n:${model.labels.joinToString(":")} {${SchemaGrammar.identifier(idProperty)}: row.id})")
+            val idProperty = requireNotNull(model.nodeIdReference) { "${model.className} has no @NodeId field to merge a node by." }
+            line("MERGE (n:${model.labels.joinToString(":")} {$idProperty: row.id})")
             // A node the part makes is told from one it finds, for the stamp that is handed back.
             if (handsBack) line(Stamps.onCreate("n"))
             // The node's lock is taken before the row is compared with it: see [Stamps.lock].
@@ -368,8 +368,9 @@ internal class SaveStatementBuilder(
             val properties = if (relationship.isRelationshipFragment) {
                 val values = objectMapper.toMap(item)
                 // A property that is null is left alone, unless the save clears what was set to null.
-                relationship.relationshipProperties.filter { clears || values[it] != null }.map { name ->
-                    val parameter = "p${part}_rel_$name"
+                // Bound by position: a property's name need not be one a parameter can be named by.
+                relationship.relationshipProperties.filter { clears || values[it] != null }.mapIndexed { index, name ->
+                    val parameter = "p${part}_rel_$index"
                     bindings[parameter] = values[name]
                     Triple(name, parameter, values[name])
                 }
@@ -396,7 +397,7 @@ internal class SaveStatementBuilder(
                 line("MERGE ($rootVariable)${edge(relationship, "r")}($targetVariable)")
             }
             val sets = listOfNotNull(
-                properties.takeIf { it.isNotEmpty() }?.let { all -> "r += {${all.joinToString(", ") { (name, parameter) -> "$name: \$$parameter" }}}" },
+                properties.takeIf { it.isNotEmpty() }?.let { all -> "r += {${all.joinToString(", ") { (name, parameter) -> "${SchemaGrammar.identifier(name)}: \$$parameter" }}}" },
                 Stamps.relink(rootVariable, WRITES_RELATIONSHIP, MARK),
                 Stamps.relink(targetVariable, WRITES_RELATIONSHIP, MARK),
             )

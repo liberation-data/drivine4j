@@ -15,7 +15,7 @@ import org.drivine.query.StoredPropertyKeys
 import org.drivine.model.Stamps
 import org.drivine.query.QuerySpecification
 import org.drivine.query.grammar.CypherGrammar
-import org.drivine.schema.SchemaGrammar
+import org.drivine.query.nodeIdReference
 import org.drivine.session.SessionManager
 
 /**
@@ -226,7 +226,7 @@ internal class BatchSaveOperations(
         afterFold: Boolean = false,
     ): String {
         val labels = model.labels.joinToString(":")
-        val idProperty = SchemaGrammar.identifier(model.nodeIdProperty ?: requireNotNull(model.nodeIdField))
+        val idProperty = requireNotNull(model.nodeIdReference)
         val found = if (handsBack) Stamps.foundOf("n") else "coalesce(n.${Stamps.QUOTED}, '')"
         val through = (carried + listOf("n", "row")).joinToString(", ")
         return listOfNotNull(
