@@ -276,6 +276,23 @@ class CypherBackendTest {
     }
 
     @Test
+    fun `a node's stamp, keys and owned labels are found by an id stored under a name that is no plain identifier, quoted (#951)`() {
+        val found = backend().foundStamp(StampWrite(Claim::class.java, 7L, "Claim", "\$key", "a:b"))
+        assertEquals("MATCH (n:Claim {`\$key`: \$id}) RETURN coalesce(n.${Stamps.QUOTED}, '')", found.statement)
+
+        val store = RecordingStore(DatabaseType.NEO4J)
+        backend(store).storedKeys.of("Bagged", "\$key", "b1")
+        backend(store).storedKeys.ownedLabels("Thing", "\$key", "t1", "__drivine.labels")
+        assertEquals(
+            listOf(
+                "MATCH (n:Bagged {`\$key`: \$id}) RETURN keys(n)",
+                "MATCH (n:Thing {`\$key`: \$id}) RETURN coalesce(n.`__drivine.labels`, [])",
+            ),
+            store.queried.map { it.statement },
+        )
+    }
+
+    @Test
     fun `only what the driver calls transient is contention, and a lost connection is not`() {
         val backend = backend()
 
