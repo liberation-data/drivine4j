@@ -9,6 +9,7 @@ import org.drivine.model.FragmentModel
 import org.drivine.model.LowerCopies
 import org.drivine.model.Stamps
 import org.drivine.query.grammar.CypherGrammar
+import org.drivine.schema.SchemaGrammar
 
 /**
  * Builds Cypher MERGE statements for GraphFragment classes.
@@ -112,7 +113,7 @@ internal class FragmentMergeBuilder(
         fun loadedParam(name: String, value: Any?): String = parameter("$LOADED_PARAM$name").also { loadedBindings[it] = value }
         val fieldsAsLoaded = if (expected == null || asLoaded == null) emptyList() else {
             val declared = fragmentModel.fields.filterNot { it.stamp || it.name == nodeIdField }.mapIndexed { index, field ->
-                val stored = "n.${field.propertyName}"
+                val stored = "n.${field.storedReference}"
                 val value = asLoaded[field.name] ?: return@mapIndexed "$stored IS NULL"
                 val param = loadedParam("$index", value)
                 val loaded = if (field.name in fragmentModel.vectorFieldNames) grammar?.vectorPropertyLiteral(param) ?: "\$$param" else "\$$param"
@@ -149,7 +150,7 @@ internal class FragmentMergeBuilder(
         // them apart is the same mark, whether or not the fragment has a stamp to hand back.
         val marksMade = stamping?.root == RootMode.ABSENT ||
             (expected == null && stamping?.root == RootMode.EITHER && stamping.handsBack && fragmentModel.stampField != null)
-        val match = "(n:$labels {$nodeIdProperty: \$${parameter(nodeIdField)}})"
+        val match = "(n:$labels {${SchemaGrammar.identifier(nodeIdProperty)}: \$${parameter(nodeIdField)}})"
         val mergeClause = when {
             stamping == null -> "MERGE $match"
             // A node that was there gives no row, so nothing is written to it. One the statement made
@@ -199,8 +200,8 @@ internal class FragmentMergeBuilder(
                 // IGNORE: leave it. CLEAR: clear it (a plain SET — we only wrap non-null values, so
                 // there's no invalid vecf32(null)).
                 if (nullPolicy == NullPolicy.CLEAR) {
-                    setClauses.add("n.${field.propertyName} = \$$param")
-                    changeTests.add(present(field.propertyName))
+                    setClauses.add("n.${field.storedReference} = \$$param")
+                    changeTests.add(present(field.storedReference))
                     bindings[param] = null
                 }
             } else {
@@ -213,8 +214,8 @@ internal class FragmentMergeBuilder(
                 } else {
                     "\$$param"
                 }
-                setClauses.add("n.${field.propertyName} = $rhs")
-                changeTests.add(differs(field.propertyName, rhs))
+                setClauses.add("n.${field.storedReference} = $rhs")
+                changeTests.add(differs(field.storedReference, rhs))
                 bindings[param] = value
             }
         }

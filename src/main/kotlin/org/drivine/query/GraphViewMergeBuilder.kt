@@ -11,6 +11,7 @@ import org.drivine.model.FragmentModel
 import org.drivine.model.RelationshipModel
 import org.drivine.model.Stamps
 import org.drivine.query.grammar.CypherGrammar
+import org.drivine.schema.SchemaGrammar
 import org.drivine.session.SessionManager
 
 /**
@@ -445,8 +446,8 @@ internal class GraphViewMergeBuilder(
     ): MergeStatement {
         val target = declaredTarget(relModel)
         val rootIdField = rootFragmentModel.nodeIdField!!
-        val rootIdProperty = rootFragmentModel.nodeIdProperty ?: rootIdField
-        val targetIdProperty = target.fragmentModel.nodeIdProperty ?: target.idField
+        val rootIdProperty = SchemaGrammar.identifier(rootFragmentModel.nodeIdProperty ?: rootIdField)
+        val targetIdProperty = SchemaGrammar.identifier(target.fragmentModel.nodeIdProperty ?: target.idField)
         val rootLabels = rootFragmentModel.labels.joinToString(":")
         val targetLabels = target.fragmentModel.labels.joinToString(":")
 

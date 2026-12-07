@@ -12,7 +12,10 @@ import org.drivine.query.dsl.PropertyReference
 import org.drivine.query.dsl.StringPropertyReference
 import org.drivine.query.dsl.query
 import org.drivine.sqlite.SqliteTestDatabase
+import org.drivine.test.SharedMemgraph
+import org.drivine.test.SharedNeo4j
 import org.drivine.test.SqlCypherFixtures
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import sample.graphproperty.DollarBaggedNode
 import sample.graphproperty.DollarScoredNode
@@ -27,7 +30,8 @@ private class DollarScoredQueryDsl(override val nodeAlias: String = "n") : NodeR
 /**
  * The reads a SQL store writes of a property itself, and not through the module's fragments, of a property whose name
  * begins with `$`, which layout 2 holds as `$$…` (drivine-cypher-spec#161): a save writes the id there, as Cypher reads it,
- * and a load by that id and a grouped read's sum and mean of a number stored so read them there.
+ * and a load by that id and a grouped read's sum and mean of a number stored so read them there. On Neo4j and Memgraph
+ * the save, the load and the grouped read write the name quoted, as one identifier (#951).
  */
 private fun verifyDollarKeys(pm: NonTransactionalPersistenceManager) {
     val gom = StatelessGraphObjectManager(pm, Neo4jObjectMapper.instance, SubtypeRegistry())
@@ -39,7 +43,7 @@ private fun verifyDollarKeys(pm: NonTransactionalPersistenceManager) {
         )
     )
     val cypher = "MATCH (n:DollarScored) WHERE n.`\$key` = 'b' RETURN n.`\$score`"
-    assertEquals(listOf(3L), SqlCypherFixtures.over(pm).query(QuerySpecification.withStatement(cypher).transform(Long::class.java)), "Cypher reads the id and the number where they are held")
+    assertEquals(listOf(3L), SqlCypherFixtures.forStore(pm).query(QuerySpecification.withStatement(cypher).transform(Long::class.java)), "Cypher reads the id and the number where they are held")
     assertEquals(DollarScoredNode("b", "/install", 3), gom.load("b", DollarScoredNode::class.java), "a load by an id under a dollar key")
     val rows = gom.groups.load(DollarScoredNode::class.java, DollarScoredQueryDsl()) {
         val page = key(query.page)
@@ -57,7 +61,7 @@ private fun verifyDollarKeys(pm: NonTransactionalPersistenceManager) {
  */
 private fun verifyDollarNullsRemove(pm: NonTransactionalPersistenceManager) {
     val gom = StatelessGraphObjectManager(pm, Neo4jObjectMapper.instance, SubtypeRegistry())
-    val cypher = SqlCypherFixtures.over(pm)
+    val cypher = SqlCypherFixtures.forStore(pm)
     fun keys(key: String): List<String> = cypher.query(
         QuerySpecification.withStatement("MATCH (n:DollarScored) WHERE n.`\$key` = '$key' RETURN keys(n) AS k").transform(List::class.java),
     ).single().map { it.toString() }.filterNot { it.startsWith("__drivine.") }.sorted() // Drivine's stamp is a property too
@@ -140,4 +144,41 @@ class DollarKeyReadSqliteTest {
         assertEquals(listOf("\$score", "id", "new"), keys, "the bag's stale key goes, the field's stays")
         assertEquals(DollarBaggedNode("a", 5, mapOf("new" to 2L)), gom.load("a", DollarBaggedNode::class.java))
     }
+}
+
+/** Runs [verify] on a graph engine reached by [withManager], with no node of the dollar-named fragments left from before. */
+private fun onGraphEngine(withManager: ((NonTransactionalPersistenceManager) -> Unit) -> Unit, verify: (NonTransactionalPersistenceManager) -> Unit) =
+    withManager { pm ->
+        pm.execute(QuerySpecification.withStatement("MATCH (n) WHERE n:DollarScored DETACH DELETE n"))
+        verify(pm)
+    }
+
+class DollarKeyReadNeo4jTest {
+    companion object {
+        @JvmStatic @BeforeAll
+        fun start() {
+            SharedNeo4j.forClass()
+        }
+    }
+
+    @Test
+    fun `a load by id and a sum read a property under a dollar key on Neo4j`() = onGraphEngine(SharedNeo4j::withManager, ::verifyDollarKeys)
+
+    @Test
+    fun `a null removes a property under a dollar key on Neo4j`() = onGraphEngine(SharedNeo4j::withManager, ::verifyDollarNullsRemove)
+}
+
+class DollarKeyReadMemgraphTest {
+    companion object {
+        @JvmStatic @BeforeAll
+        fun start() {
+            SharedMemgraph.forClass()
+        }
+    }
+
+    @Test
+    fun `a load by id and a sum read a property under a dollar key on Memgraph`() = onGraphEngine(SharedMemgraph::withManager, ::verifyDollarKeys)
+
+    @Test
+    fun `a null removes a property under a dollar key on Memgraph`() = onGraphEngine(SharedMemgraph::withManager, ::verifyDollarNullsRemove)
 }
