@@ -13,6 +13,7 @@ import org.drivine.model.LowerCopies
 import org.drivine.model.RelationshipModel
 import org.drivine.model.Stamps
 import org.drivine.query.grammar.CypherGrammar
+import org.drivine.schema.SchemaGrammar
 
 /**
  * A whole save as one statement. It returns one row holding the stamps the save left, joined by commas:
@@ -271,7 +272,8 @@ internal class SaveStatementBuilder(
             val handsBack = model.stampField != null
             bindings["p${part}_rows"] = rows
             line("UNWIND \$p${part}_rows AS row")
-            line("MERGE (n:${model.labels.joinToString(":")} {${model.nodeIdProperty ?: model.nodeIdField}: row.id})")
+            val idProperty = requireNotNull(model.nodeIdReference) { "${model.className} has no @NodeId field to merge a node by." }
+            line("MERGE (n:${model.labels.joinToString(":")} {$idProperty: row.id})")
             // A node the part makes is told from one it finds, for the stamp that is handed back.
             if (handsBack) line(Stamps.onCreate("n"))
             // The node's lock is taken before the row is compared with it: see [Stamps.lock].
@@ -294,7 +296,8 @@ internal class SaveStatementBuilder(
             }
 
             val type = relationship.type
-            val names = relationship.relationshipProperties
+            // Each written as a name, quoted where it is no plain identifier, as a field's property is.
+            val names = relationship.relationshipProperties.map { SchemaGrammar.identifier(it) }
             val same = listOf("x IS NOT NULL") + names.map { name ->
                 val absent = if (clears) "x.$name IS NULL" else "true"
                 "CASE WHEN row.rel.$name IS NULL THEN $absent ELSE coalesce(x.$name = row.rel.$name, false) END"
@@ -365,8 +368,9 @@ internal class SaveStatementBuilder(
             val properties = if (relationship.isRelationshipFragment) {
                 val values = objectMapper.toMap(item)
                 // A property that is null is left alone, unless the save clears what was set to null.
-                relationship.relationshipProperties.filter { clears || values[it] != null }.map { name ->
-                    val parameter = "p${part}_rel_$name"
+                // Bound by position: a property's name need not be one a parameter can be named by.
+                relationship.relationshipProperties.filter { clears || values[it] != null }.mapIndexed { index, name ->
+                    val parameter = "p${part}_rel_$index"
                     bindings[parameter] = values[name]
                     Triple(name, parameter, values[name])
                 }
@@ -374,7 +378,8 @@ internal class SaveStatementBuilder(
                 emptyList()
             }
             val same = listOf("x IS NOT NULL") + properties.map { (name, parameter, value) ->
-                if (value == null) "x.$name IS NULL" else "coalesce(x.$name = \$$parameter, false)"
+                val property = SchemaGrammar.identifier(name)
+                if (value == null) "x.$property IS NULL" else "coalesce(x.$property = \$$parameter, false)"
             }
             val undirected = relationship.direction == Direction.UNDIRECTED
 
@@ -392,7 +397,7 @@ internal class SaveStatementBuilder(
                 line("MERGE ($rootVariable)${edge(relationship, "r")}($targetVariable)")
             }
             val sets = listOfNotNull(
-                properties.takeIf { it.isNotEmpty() }?.let { all -> "r += {${all.joinToString(", ") { (name, parameter) -> "$name: \$$parameter" }}}" },
+                properties.takeIf { it.isNotEmpty() }?.let { all -> "r += {${all.joinToString(", ") { (name, parameter) -> "${SchemaGrammar.identifier(name)}: \$$parameter" }}}" },
                 Stamps.relink(rootVariable, WRITES_RELATIONSHIP, MARK),
                 Stamps.relink(targetVariable, WRITES_RELATIONSHIP, MARK),
             )
@@ -416,7 +421,7 @@ internal class SaveStatementBuilder(
             val carried = carry(depth)
             bindings["p${part}_ids"] = ids
             line("OPTIONAL MATCH ($rootVariable)${edge(relationship, "r")}(target:${target.model.labels.joinToString(":")})")
-            line("WHERE ${if (keep) "NOT " else ""}target.${target.idProperty} IN \$p${part}_ids")
+            line("WHERE ${if (keep) "NOT " else ""}target.${SchemaGrammar.identifier(target.idProperty)} IN \$p${part}_ids")
             line("WITH $carried, target, collect(r) AS _rs")
             if (removedTargets == RemovedTargets.DELETE_UNREFERENCED) {
                 // Counted before anything is deleted: one engine cannot test a pattern on a node whose
@@ -436,7 +441,7 @@ internal class SaveStatementBuilder(
                 bindings["p${part}_held"] = heldIds
                 line(
                     "FOREACH (t IN CASE WHEN target IS NOT NULL AND target <> $rootVariable AND _refs = size(_rs) " +
-                        "AND NOT target.${target.idProperty} IN \$p${part}_held THEN [target] ELSE [] END | DETACH DELETE t)"
+                        "AND NOT target.${SchemaGrammar.identifier(target.idProperty)} IN \$p${part}_held THEN [target] ELSE [] END | DETACH DELETE t)"
                 )
             }
             line("WITH $carried, sum(size(_rs)) AS _removed")

@@ -43,6 +43,7 @@ import org.drivine.query.dsl.OrderClauseResult
 import org.drivine.query.dsl.WhereCondition
 import org.drivine.query.grammar.CypherGrammar
 import org.drivine.query.savedByUnwind
+import org.drivine.schema.SchemaGrammar
 import org.drivine.session.SessionManager
 import org.neo4j.driver.exceptions.TransientException
 
@@ -73,7 +74,7 @@ internal class CypherBackend(
         override fun of(labels: String, idProperty: String, id: Any): Set<String> =
             persistenceManager.maybeGetOne(
                 QuerySpecification
-                    .withStatement("MATCH (n:$labels {$idProperty: \$id}) RETURN keys(n)")
+                    .withStatement("MATCH (n:$labels {${SchemaGrammar.identifier(idProperty)}: \$id}) RETURN keys(n)")
                     .bind(mapOf("id" to id))
                     .transform(List::class.java)
             )?.map { it.toString() }?.toSet().orEmpty()
@@ -81,7 +82,7 @@ internal class CypherBackend(
         override fun ownedLabels(labels: String, idProperty: String, id: Any, property: String): List<String> =
             persistenceManager.maybeGetOne(
                 QuerySpecification
-                    .withStatement("MATCH (n:$labels {$idProperty: \$id}) RETURN coalesce(n.`$property`, [])")
+                    .withStatement("MATCH (n:$labels {${SchemaGrammar.identifier(idProperty)}: \$id}) RETURN coalesce(n.${SchemaGrammar.quoted(property)}, [])")
                     .bind(mapOf("id" to id))
                     .transform(List::class.java)
             )?.map { it.toString() }.orEmpty()
@@ -294,7 +295,7 @@ internal class CypherBackend(
 
     // An absent stamp is read as '' so a node without one still gives a row on every engine.
     override fun foundStamp(root: StampWrite): GraphStatement = GraphStatement(
-        "MATCH (n:${root.labels} {${root.idProperty}: \$id}) RETURN coalesce(n.${Stamps.QUOTED}, '')",
+        "MATCH (n:${root.labels} {${SchemaGrammar.identifier(root.idProperty)}: \$id}) RETURN coalesce(n.${Stamps.QUOTED}, '')",
         mapOf("id" to root.id),
     )
 

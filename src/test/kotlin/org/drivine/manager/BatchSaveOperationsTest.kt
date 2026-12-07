@@ -11,6 +11,7 @@ import org.drivine.query.grammar.CypherGrammar
 import org.drivine.session.SessionManager
 import org.junit.jupiter.api.Test
 import sample.graphproperty.ChunkNode
+import sample.graphproperty.DollarScoredNode
 import sample.graphproperty.WidgetNode
 import sample.nullpolicy.VecSaveNode
 import sample.propertybag.BaggedNode
@@ -58,6 +59,14 @@ class BatchSaveOperationsTest {
             listOf(mapOf("id" to "h1", "props" to mapOf("name" to "Ada")), mapOf("id" to "h2", "props" to mapOf("name" to "Grace"))),
             unwind.written,
         )
+    }
+
+    @Test
+    fun `a batch merges on an id stored under a name that begins with a dollar, quoted, and keys its rows by the stored name (#951)`() {
+        val unwind = operations().buildBatchSpecs(listOf(DollarScoredNode("a", "/p", 3)), CascadeType.NONE).single()
+
+        assertContains(unwind.text, "MERGE (n:DollarScored {`\$key`: row.id})")
+        assertEquals(3L, (unwind.written.single()["props"] as Map<*, *>)["\$score"])
     }
 
     @Test

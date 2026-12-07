@@ -580,7 +580,7 @@ abstract class CaseInsensitiveContract {
 
     @Test
     fun `a dollar-named property's copy is named for the user's name, and a node saved before its index and one after are found ignoring case (#950)`() {
-        assumeFalse(this is CaseInsensitiveNeo4jTest || this is CaseInsensitiveMemgraphTest || this is CaseInsensitiveFalkorDbTest, "a dollar-named property is saved on the SQL stores alone (liberation-data/drivine4j#951)")
+        assumeFalse(this is CaseInsensitiveFalkorDbTest, "FalkorDB takes no property name that begins with \$")
         val spec = RangeIndexSpec("CiDollar", "\$mail", ignoreCase = true)
         pm.indexes.drop(spec)
         stateless.save(CiDollar("d1", "Ann@X.com"))
@@ -610,7 +610,7 @@ abstract class CaseInsensitiveContract {
 
     @Test
     fun `a node a version before the fix saved with its dollar-named copy misnamed is missed, and found once the index is ensured again (#950)`() {
-        assumeFalse(this is CaseInsensitiveNeo4jTest || this is CaseInsensitiveMemgraphTest || this is CaseInsensitiveFalkorDbTest, "a dollar-named property is saved on the SQL stores alone (liberation-data/drivine4j#951)")
+        assumeFalse(this is CaseInsensitiveFalkorDbTest, "FalkorDB takes no property name that begins with \$")
         val spec = RangeIndexSpec("CiDollar", "\$mail", ignoreCase = true)
         pm.indexes.drop(spec)
         stateless.save(CiDollar("d1", "Ann@X.com"))
@@ -628,7 +628,7 @@ abstract class CaseInsensitiveContract {
 
     @Test
     fun `a uniqueness constraint that ignores case over a dollar-named property refuses one that differs only in case (#950)`() {
-        assumeFalse(this is CaseInsensitiveNeo4jTest || this is CaseInsensitiveMemgraphTest || this is CaseInsensitiveFalkorDbTest, "a dollar-named property is saved on the SQL stores alone (liberation-data/drivine4j#951)")
+        assumeFalse(this is CaseInsensitiveFalkorDbTest, "FalkorDB takes no property name that begins with \$")
         val spec = UniquenessConstraintSpec("CiDollarMember", "\$mail", ignoreCase = true)
         pm.constraints.drop(spec)
         assertTrue(pm.constraints.ensure(spec) is EnsureResult.Created)
