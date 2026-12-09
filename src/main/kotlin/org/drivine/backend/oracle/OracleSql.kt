@@ -185,7 +185,12 @@ internal object OracleSql {
         val names = SqlParameters.positional(statement).names
         return SqlParameters.positional(statement) { i ->
             val name = names[i]
-            (parameters[name] as? String)?.takeIf { BOUND_LITERAL.matches(name) }?.let { if (it.length > MAX_SQL_LITERAL) "(${text(it, MAX_SQL_LITERAL)})" else text(it) } ?: "\$$name"
+            val value = (parameters[name] as? String)?.takeIf { BOUND_LITERAL.matches(name) }
+            when {
+                value == null -> "\$$name"
+                value.length > MAX_SQL_LITERAL -> "(${text(value, MAX_SQL_LITERAL)})"
+                else -> text(value)
+            }
         }.statement
     }
 

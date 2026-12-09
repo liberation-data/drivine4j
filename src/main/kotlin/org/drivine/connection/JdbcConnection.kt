@@ -185,7 +185,12 @@ class JdbcConnection(
         val finalizedSpec = given.withSql(cypher.sql, cypher.parameters)
         val compiled = SpecCompiler(finalizedSpec).compile()
         val parameters = applyParameterCoercers(finalizedSpec, compiled.parameters)
-        val positional = SqlParameters.positional(if (type == DatabaseType.ORACLE) org.drivine.backend.oracle.OracleSql.literalsWritten(compiled.statement, parameters) else compiled.statement)
+        val sql = if (type == DatabaseType.ORACLE) {
+            org.drivine.backend.oracle.OracleSql.literalsWritten(compiled.statement, parameters)
+        } else {
+            compiled.statement
+        }
+        val positional = SqlParameters.positional(sql)
         val statementId = "drivine-${System.nanoTime()}"
         val explained = when (type) {
             DatabaseType.POSTGRES -> "EXPLAIN ${positional.statement}"
