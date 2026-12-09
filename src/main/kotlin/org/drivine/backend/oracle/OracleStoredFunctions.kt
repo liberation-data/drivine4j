@@ -136,6 +136,52 @@ internal object OracleStoredFunctions {
         return found
     }
 
+    /** The name a statement notes it calls [nullsEqual]'s function by: see [noted]. */
+    const val NULLS_EQUAL = "nullsEqual"
+
+    /** The name a statement notes it calls [era]'s functions by: see [noted]. */
+    const val ERA = "era"
+
+    /** The name a statement notes it calls [temporalArithmetic]'s functions by: see [noted]. */
+    const val TEMPORAL_ARITHMETIC = "temporalArithmetic"
+
+    /** A note of a stored function a statement calls, as [noted] writes it. */
+    private val NOTE = Regex("""/\*drivine:calls (\w+)\*/""")
+
+    /**
+     * The comment that says a statement calls [calls], the functions the object manager's fragments in it call (see
+     * `CypherCompile.FragmentCompiler.calls`), for [refusal] to read as it runs: empty where they call none. TypeScript and
+     * Python note them the same way.
+     */
+    fun noted(calls: Set<String>): String = calls.joinToString("") { "/*drivine:calls $it*/" }
+
+    /**
+     * Why [connection] may not run [sql], a statement of the object manager's whose fragments call the functions of the
+     * graph [graph] that it notes ([noted]); null where it may call each, or calls none. The module compiles a fragment to
+     * call those the store keeps, and the object manager's SQL can't be compiled again without them, as a Cypher statement
+     * is: run, it would fail by name (ORA-00904) where the store was made by a user who may not make a function (drivine4j#973).
+     *
+     * @throws SQLException where asking fails for any reason but there being no function it may call
+     */
+    fun refusal(connection: Connection, graph: String, sql: String): String? {
+        // Every Oracle statement of the object manager comes here, a bulk save's block several MB: most carry no note.
+        if (!sql.contains("/*drivine:calls ")) return null
+        val calls = NOTE.findAll(sql).map { it.groupValues[1] }.toSet()
+        if (calls.isEmpty()) return null
+        val missing = buildList {
+            if (NULLS_EQUAL in calls && !nullsEqual(connection, graph)) add(OracleCypherCompiler.nullsEqualName(graph))
+            if (ERA in calls && !era(connection, graph)) {
+                addAll(listOf(OracleCypherCompiler.eraName(graph), OracleCypherCompiler.eraDateName(graph), OracleCypherCompiler.temporalKeyName(graph)))
+            }
+            if (TEMPORAL_ARITHMETIC in calls && !temporalArithmetic(connection, graph)) add(TemporalArithmeticFunction.name(graph))
+        }
+        if (missing.isEmpty()) return null
+        val named = if (missing.size == 1) missing.single() else missing.dropLast(1).joinToString(", ") + " and " + missing.last()
+        return "The query DSL's statement calls $named, ${if (missing.size > 1) "functions" else "a function"} the Oracle graph " +
+            "'$graph' keeps, which this session may not call. Ensure the graph as a user who may make a function " +
+            "(CREATE PROCEDURE, which the RESOURCE role grants), or compare the value in a Cypher statement."
+    }
+
     /** Asks again, of every session, whether it may call the functions of [graph]: it has just been ensured. */
     fun ensured(graph: String) {
         absent.keys.removeIf { it.endsWith("|$graph") }

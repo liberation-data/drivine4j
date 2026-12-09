@@ -41,6 +41,9 @@ internal class Fragments(private val compiler: CypherCompile.FragmentCompiler, p
     /** The optimizer hints the fragments written so far ask the statement's outermost `SELECT` to carry. */
     val hints = linkedSetOf<String>()
 
+    /** The stored functions of the graph the fragments written so far call: see [CypherCompile.FragmentCompiler.calls]. */
+    val calls: Set<String> get() = compiler.calls
+
     /** Whether a value a fragment written so far gives may be NaN or an infinity. */
     var nonFinite = false
         private set

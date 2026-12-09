@@ -388,17 +388,27 @@ internal class OracleSelect(
     /**
      * [sql], one statement this select's predicates and orders are in, with the optimizer hints their fragments ask for
      * ([Fragments.hints]) in its first `SELECT` or `DELETE`, the outermost: without `NO_JSON_TABLE_TRANSFORM`, Oracle 23 can
-     * give a comparison the wrong truth. Called once the statement is written, when every fragment in it is.
+     * give a comparison the wrong truth. The stored functions they call are noted after the hints, for the connection to
+     * ask whether the session may call them ([OracleStoredFunctions.refusal]). Called once the statement is written, when
+     * every fragment in it is.
      */
     fun hinted(sql: String): String {
-        if (fragments.hints.isEmpty()) return sql
+        if (fragments.hints.isEmpty() && fragments.calls.isEmpty()) return sql
         val keyword = LEADING_KEYWORD.find(sql) ?: error("No SELECT or DELETE begins the statement to hint: $sql")
         val at = keyword.range.last + 1
         return sql.substring(0, at) + hint() + sql.substring(at)
     }
 
-    /** The comment of [hinted]'s hints, with a space before it, for a statement written elsewhere; empty where there are none. */
-    fun hint(): String = if (fragments.hints.isEmpty()) "" else " /*+ ${fragments.hints.joinToString(" ")} */"
+    /**
+     * The comment of [hinted]'s hints, with a space before it, then the note of the stored functions the fragments call, for
+     * a statement written elsewhere; empty where there are neither. The note follows the hints, which Oracle reads only
+     * straight after the keyword.
+     */
+    fun hint(): String {
+        val hints = if (fragments.hints.isEmpty()) "" else " /*+ ${fragments.hints.joinToString(" ")} */"
+        val calls = OracleStoredFunctions.noted(fragments.calls)
+        return if (calls.isEmpty()) hints else "$hints $calls"
+    }
 
     /** A collection sorted by a property of its nodes, as Cypher orders it, with the relationship's id to break a tie. */
     override fun sorted(row: String, targetType: Class<*>, sort: CollectionSortSpec): String =

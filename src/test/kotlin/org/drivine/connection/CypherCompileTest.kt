@@ -1,5 +1,7 @@
 package org.drivine.connection
 
+import org.drivine.backend.oracle.OracleStoredFunctions
+import org.drivine.cypher.sql.FragmentVariable
 import org.drivine.cypher.store.OracleSql as StoreSql
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -80,6 +82,25 @@ class CypherCompileTest {
         asked.clear()
         CypherCompile.oracle(graph, "MATCH (n:Claim) RETURN size(n.l) + 1 AS b", emptyMap(), { true }, { true }, { asked += "arithmetic"; true })
         assertEquals(emptyList(), asked)
+    }
+
+    @Test
+    fun `a fragment compiler keeps the stored functions each fragment calls, the compiler's own flags read after each (#973)`() {
+        val fragments = CypherCompile.oracleFragments(graph, emptySet())
+        val n = mapOf("n" to FragmentVariable.Node("n_", listOf("Claim")))
+        fragments.condition("n.text = ${'$'}t", n, mapOf("t" to "x"))
+        assertEquals(emptySet(), fragments.calls)
+        fragments.condition("n.meta = ${'$'}m", n, mapOf("m" to mapOf("a" to null)))
+        assertEquals(setOf(OracleStoredFunctions.NULLS_EQUAL), fragments.calls)
+        // A fragment that calls none after it, which starts the flags afresh, keeps what the one before called.
+        fragments.condition("n.text = ${'$'}t", n, mapOf("t" to "x"))
+        assertEquals(setOf(OracleStoredFunctions.NULLS_EQUAL), fragments.calls)
+        fragments.value("n.at + n.d", n)
+        assertTrue(OracleStoredFunctions.TEMPORAL_ARITHMETIC in fragments.calls, fragments.calls.toString())
+        // A moment plus a duration given renumbers the year through the era functions.
+        val era = CypherCompile.oracleFragments(graph, emptySet())
+        era.value("n.at + ${'$'}d", n, mapOf("d" to java.time.Duration.ofDays(1)))
+        assertEquals(setOf(OracleStoredFunctions.ERA), era.calls)
     }
 
     @Test
