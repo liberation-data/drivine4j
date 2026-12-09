@@ -171,11 +171,12 @@ class JdbcConnection(
     }
 
     /**
-     * The database's plan of the SQL the Cypher statement [spec] compiles to, its parameters bound as [query] binds them,
-     * with nothing run: Postgres's `EXPLAIN`, SQLite's `EXPLAIN QUERY PLAN`, each row's detail indented by its depth, and
-     * Oracle's `EXPLAIN PLAN`, as `DBMS_XPLAN.DISPLAY` gives it. A plan the database refuses, as Oracle and Postgres refuse to
-     * plan what a write compiles to, is none, with the database's message; a connection lost fails. SQL as it is is refused,
-     * as [explain] refuses it.
+     * The database's plan of the SQL the Cypher statement [spec] compiles to, its parameters bound as [query] binds them
+     * (on Oracle, the compiler's own long literals written in, as `EXPLAIN PLAN` refuses them bound: see
+     * [org.drivine.backend.oracle.OracleSql.literalsWritten]), with nothing run: Postgres's `EXPLAIN`, SQLite's
+     * `EXPLAIN QUERY PLAN`, each row's detail indented by its depth, and Oracle's `EXPLAIN PLAN`, as `DBMS_XPLAN.DISPLAY`
+     * gives it. A plan the database refuses, as Oracle and Postgres refuse to plan what a write compiles to, is none, with
+     * the database's message; a connection lost fails. SQL as it is is refused, as [explain] refuses it.
      */
     override fun plan(spec: QuerySpecification<*>): org.drivine.query.QueryPlan {
         val given = spec.finalizedCopy(defaultLanguage)
@@ -184,7 +185,12 @@ class JdbcConnection(
         val finalizedSpec = given.withSql(cypher.sql, cypher.parameters)
         val compiled = SpecCompiler(finalizedSpec).compile()
         val parameters = applyParameterCoercers(finalizedSpec, compiled.parameters)
-        val positional = SqlParameters.positional(compiled.statement)
+        val sql = if (type == DatabaseType.ORACLE) {
+            org.drivine.backend.oracle.OracleSql.literalsWritten(compiled.statement, parameters)
+        } else {
+            compiled.statement
+        }
+        val positional = SqlParameters.positional(sql)
         val statementId = "drivine-${System.nanoTime()}"
         val explained = when (type) {
             DatabaseType.POSTGRES -> "EXPLAIN ${positional.statement}"

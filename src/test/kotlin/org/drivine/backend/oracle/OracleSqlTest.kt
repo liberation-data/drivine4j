@@ -223,4 +223,24 @@ class OracleSqlTest {
         assertEquals("TIMESTAMP", SqlKind.LOCAL_DATE_TIME.column)
         assertEquals("DATE", SqlKind.LOCAL_DATE.column)
     }
+
+    @Test
+    fun `a long literal the compiler binds is written in for a plan, and the same name inside a string literal is left`() {
+        // As the compiler writes `RETURN '$_cyl_0' AS s, [1, …, 17] AS l` for Oracle.
+        val statement = "SELECT JSON('\"\$_cyl_0\"') AS c1, JSON(\$_cyl_0) AS c2, \$_cy_x AS c3, \$_cyl_1 AS c4 FROM dual"
+        val written = OracleSql.literalsWritten(statement, mapOf("_cyl_0" to "[1,2]", "_cy_x" to "x", "_cyl_1" to 3))
+        assertEquals("SELECT JSON('\"\$_cyl_0\"') AS c1, JSON('[1,2]') AS c2, \$_cy_x AS c3, \$_cyl_1 AS c4 FROM dual", written)
+        assertEquals(listOf("_cy_x", "_cyl_1"), org.drivine.query.SqlParameters.positional(written).names)
+    }
+
+    @Test
+    fun `a long literal written in for a plan is parted as SQL's 4,000 bytes allow, in parentheses`() {
+        // A list of 16 leaves or more is bound whatever its length: a SQL literal past 4,000 bytes fails with ORA-01704.
+        val value = "[" + (1..500).joinToString(",") { "\"€$it\"" } + "]"
+        val written = OracleSql.literalsWritten("SELECT JSON(\$_cyl_0 EXTENDED) AS c FROM dual", mapOf("_cyl_0" to value))
+        val parts = Regex("""TO_CLOB\('((?:[^']|'')*)'\)""").findAll(written).map { it.groupValues[1].replace("''", "'") }.toList()
+        assertTrue(parts.size > 1 && parts.all { it.toByteArray(Charsets.UTF_8).size <= 4000 }, written)
+        assertEquals(value, parts.joinToString(""))
+        assertTrue(written.startsWith("SELECT JSON((TO_CLOB(") && written.endsWith(") EXTENDED) AS c FROM dual"), written)
+    }
 }

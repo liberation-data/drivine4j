@@ -173,16 +173,44 @@ internal object OracleSql {
     }
 
     /**
-     * [text] as a string of any length: one literal, or past [MAX_LITERAL] several joined as a `CLOB`.
+     * [statement] with each long constant literal the compiler binds of its own (`_cyl_<n>`, drivine-cypher-spec#572)
+     * written in as the text [parameters] bind it to, for `JdbcConnection.plan`: Oracle's `EXPLAIN PLAN` refuses such a
+     * parameter bound as text where the statement reads it as JSON (ORA-40498), though the statement runs; written in, the
+     * plan is the one the statement runs with, the literal a constant either way. Read as [SqlParameters] reads parameters,
+     * so `$_cyl_0` inside a string literal is left as it is. A caller's own parameters bind as `_cy_<name>`, so no caller's
+     * is taken for one. Unlike PL/SQL's, a SQL literal holds 4,000 bytes at most (ORA-01704), so a long one is written as
+     * [text] writes it, in parts of [MAX_SQL_LITERAL] characters, those in parentheses wherever they sit.
+     */
+    fun literalsWritten(statement: String, parameters: Map<String, Any?>): String {
+        val names = SqlParameters.positional(statement).names
+        return SqlParameters.positional(statement) { i ->
+            val name = names[i]
+            val value = (parameters[name] as? String)?.takeIf { BOUND_LITERAL.matches(name) }
+            when {
+                value == null -> "\$$name"
+                value.length > MAX_SQL_LITERAL -> "(${text(value, MAX_SQL_LITERAL)})"
+                else -> text(value)
+            }
+        }.statement
+    }
+
+    /** The name of a long constant literal the compiler binds of its own: see [literalsWritten]. */
+    private val BOUND_LITERAL = Regex("_cyl_[0-9]+")
+
+    /** The characters one SQL literal of [literalsWritten] holds: each is three bytes at most, and SQL's limit is 4,000. */
+    private const val MAX_SQL_LITERAL = 1333
+
+    /**
+     * [text] as a string of any length: one literal, or past [max] characters several joined as a `CLOB`.
      * PL/SQL takes a literal of 32,767 bytes at most, and a statement with a long predicate is longer.
      */
-    fun text(text: String): String {
-        if (text.length <= MAX_LITERAL) return literal(text)
+    fun text(text: String, max: Int = MAX_LITERAL): String {
+        if (text.length <= max) return literal(text)
         val parts = mutableListOf<String>()
         var start = 0
         while (start < text.length) {
             // A character written as two is not parted: each half alone is no character.
-            val end = (start + MAX_LITERAL).coerceAtMost(text.length).let { if (it < text.length && text[it - 1].isHighSurrogate()) it - 1 else it }
+            val end = (start + max).coerceAtMost(text.length).let { if (it < text.length && text[it - 1].isHighSurrogate()) it - 1 else it }
             parts += text.substring(start, end)
             start = end
         }

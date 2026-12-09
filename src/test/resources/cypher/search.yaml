@@ -47,20 +47,16 @@ cases:
     steps:
       - search: {label: "Doc", properties: ["body"], query: "soup kiwi", topK: 50}
         ids: ["kiwi", "soup"]
-        today: [{stores: ["falkordb"], ids: [], issue: "liberation-data/drivine4j#666"}]
       - search: {label: "Doc", properties: ["body"], query: "graph data", topK: 50}
         ids: ["about", "graphs", "note"]
-        today: [{stores: ["falkordb"], ids: ["about", "graphs"], issue: "liberation-data/drivine4j#666"}]
 
   - name: "OR"
     description: "OR and || between words are the default, any of them."
     steps:
       - search: {label: "Doc", properties: ["body"], query: "soup OR kiwi", topK: 50}
         ids: ["kiwi", "soup"]
-        today: [{stores: ["falkordb"], ids: [], issue: "liberation-data/drivine4j#666"}]
       - search: {label: "Doc", properties: ["body"], query: "soup || kiwi", topK: 50}
         ids: ["kiwi", "soup"]
-        today: [{stores: ["falkordb"], error: "Syntax error at offset 6 near soup", issue: "liberation-data/drivine4j#666"}]
 
   - name: "A quoted phrase"
     description: "A quoted phrase is its words in turn, with anything but a word between them."
@@ -77,16 +73,13 @@ cases:
     steps:
       - search: {label: "Doc", properties: ["body"], query: '"short no*"', topK: 50}
         ids: []
-        today: [{stores: ["falkordb"], error: "Syntax error at offset 7 near no", issue: "liberation-data/drivine4j#666"}]
 
   - name: "A required word"
     description: "+word: a hit holds it; the other words only score."
     steps:
       - search: {label: "Doc", properties: ["body"], query: "+short graph", topK: 50}
         ids: ["note", "walk"]
-        today:
-          - {stores: ["memgraph"], ids: ["about", "graphs", "note", "walk"], issue: "liberation-data/drivine4j#762"}
-          - {stores: ["falkordb"], ids: ["note"], issue: "liberation-data/drivine4j#666"}
+        today: [{stores: ["memgraph"], ids: ["about", "graphs", "note", "walk"], issue: "liberation-data/drivine4j#762"}]
 
   - name: "An excluded word"
     description: "-word: no hit holds it, though the node holds a word that scores."
@@ -101,12 +94,9 @@ cases:
     steps:
       - search: {label: "Doc", properties: ["body"], query: "graph NOT data", topK: 50}
         ids: ["note"]
-        today: [{stores: ["falkordb"], ids: [], issue: "liberation-data/drivine4j#666"}]
       - search: {label: "Doc", properties: ["body"], query: "graph AND NOT data", topK: 50}
         ids: ["note"]
-        today:
-          - {stores: ["memgraph"], ids: [], issue: "liberation-data/drivine4j#762"}
-          - {stores: ["falkordb"], ids: [], issue: "liberation-data/drivine4j#666"}
+        today: [{stores: ["memgraph"], ids: [], issue: "liberation-data/drivine4j#762"}]
 
   - name: "AND"
     description: "AND and && require the words on both sides of them, as Lucene's parser reads them."
@@ -114,17 +104,15 @@ cases:
       - search: {label: "Doc", properties: ["body"], query: "graph AND short", topK: 50}
         ids: ["note"]
         today:
-          - {stores: ["sql"], ids: ["note", "walk"], issue: "liberation-data/drivine4j#760"}
-          - {stores: ["falkordb"], ids: [], issue: "liberation-data/drivine4j#666"}
+          - {stores: ["sql", "falkordb"], ids: ["note", "walk"], issue: "liberation-data/drivine4j#760"}
       - search: {label: "Doc", properties: ["body"], query: "short AND graph", topK: 50}
         ids: ["note"]
         today:
-          - {stores: ["sql"], ids: ["about", "graphs", "note"], issue: "liberation-data/drivine4j#760"}
-          - {stores: ["falkordb"], ids: [], issue: "liberation-data/drivine4j#666"}
+          - {stores: ["sql", "falkordb"], ids: ["about", "graphs", "note"], issue: "liberation-data/drivine4j#760"}
       - search: {label: "Doc", properties: ["body"], query: "graph && short", topK: 50}
         ids: ["note"]
         today:
-          - {stores: ["sql"], ids: ["note", "walk"], issue: "liberation-data/drivine4j#760"}
+          - {stores: ["sql", "falkordb"], ids: ["note", "walk"], issue: "liberation-data/drivine4j#760"}
           - {stores: ["memgraph"], ids: ["about", "graphs", "note", "walk"], issue: "liberation-data/drivine4j#762"}
 
   - name: "A prefix"
@@ -142,7 +130,6 @@ cases:
     steps:
       - search: {label: "Doc", properties: ["body"], query: "kiwi", topK: 50}
         ids: ["kiwi"]
-        today: [{stores: ["falkordb"], ids: ["kiwi", "kiwis"], issue: "liberation-data/drivine4j#666"}]
       - search: {label: "Doc", properties: ["body"], query: "snake", topK: 50}
         ids: []
         today:
@@ -179,10 +166,8 @@ cases:
     steps:
       - search: {label: "Doc", properties: ["body"], query: "PN-4471-B", topK: 50}
         ids: ["part"]
-        today: [{stores: ["falkordb"], ids: [], issue: "liberation-data/drivine4j#666"}]
       - search: {label: "Doc", properties: ["body"], query: '"PN-4471-B"', topK: 50}
         ids: ["part"]
-        today: [{stores: ["falkordb"], error: "Syntax error at offset 8 near -4471", issue: "liberation-data/drivine4j#666"}]
       - search: {label: "Doc", properties: ["body"], query: "pn", topK: 50}
         ids: ["part"]
       - search: {label: "Doc", properties: ["body"], query: "4471", topK: 50}
@@ -203,25 +188,21 @@ cases:
         ids: ["kiwi"]
         today:
           - {stores: ["memgraph"], error: "Tantivy error: Unable to create search query", issue: "liberation-data/drivine4j#762"}
-          - {stores: ["falkordb"], error: "Syntax error at offset 4 near body", issue: "liberation-data/drivine4j#666"}
       - search: {label: "Doc", properties: ["body"], query: "title:kiwi", topK: 50}
         ids: []
         today:
-          - {stores: ["sql"], ids: ["kiwi"], issue: "liberation-data/drivine4j#761"}
+          - {stores: ["sql", "falkordb"], ids: ["kiwi"], issue: "liberation-data/drivine4j#761"}
           - {stores: ["memgraph"], error: "Tantivy error: Unable to create search query", issue: "liberation-data/drivine4j#762"}
-          - {stores: ["falkordb"], error: "Syntax error at offset 5 near title", issue: "liberation-data/drivine4j#666"}
       - search: {label: "Paper", properties: ["title", "body"], query: "title:kiwi", topK: 50}
         ids: ["p1", "p4"]
         today:
-          - {stores: ["sql"], ids: ["p1", "p2", "p4"], issue: "liberation-data/drivine4j#761"}
+          - {stores: ["sql", "falkordb"], ids: ["p1", "p2", "p4"], issue: "liberation-data/drivine4j#761"}
           - {stores: ["memgraph"], error: "Tantivy error: Unable to create search query", issue: "liberation-data/drivine4j#762"}
-          - {stores: ["falkordb"], error: "Syntax error at offset 5 near title", issue: "liberation-data/drivine4j#666"}
       - search: {label: "Paper", properties: ["title", "body"], query: "body:kiwi", topK: 50}
         ids: ["p2"]
         today:
-          - {stores: ["sql"], ids: ["p1", "p2", "p4"], issue: "liberation-data/drivine4j#761"}
+          - {stores: ["sql", "falkordb"], ids: ["p1", "p2", "p4"], issue: "liberation-data/drivine4j#761"}
           - {stores: ["memgraph"], error: "Tantivy error: Unable to create search query", issue: "liberation-data/drivine4j#762"}
-          - {stores: ["falkordb"], error: "Syntax error at offset 4 near body", issue: "liberation-data/drivine4j#666"}
 
   - name: "Several properties"
     description: "An index over several properties finds a word in any of them; a node that lacks one is searched by the rest."
@@ -237,9 +218,7 @@ cases:
         today: [{stores: ["memgraph"], ids: ["p2"], issue: "liberation-data/drivine4j#762"}]
       - search: {label: "Paper", properties: ["title", "body"], query: "pie kiwi", topK: 50}
         ids: ["p1", "p2", "p4"]
-        today:
-          - {stores: ["memgraph"], ids: ["p1", "p4"], issue: "liberation-data/drivine4j#762"}
-          - {stores: ["falkordb"], ids: ["p2"], issue: "liberation-data/drivine4j#666"}
+        today: [{stores: ["memgraph"], ids: ["p1", "p4"], issue: "liberation-data/drivine4j#762"}]
 
   - name: "A name that needs escaping"
     description: "A label with a quote and a backslash in it, and so the index named after it, is searched as any other: each engine is given the name as a string (liberation-data/drivine4j#767). FalkorDB reads no escaped backtick in a label, so a backtick is left to the unit tests."
@@ -252,23 +231,18 @@ cases:
     steps:
       - search: {label: "Doc", properties: ["body"], query: 'soup \-bread', topK: 50}
         ids: ["soup"]
-        today: [{stores: ["falkordb"], ids: [], issue: "liberation-data/drivine4j#666"}]
       - search: {label: "Doc", properties: ["body"], query: '\+short graph', topK: 50}
         ids: ["about", "graphs", "note", "walk"]
-        today: [{stores: ["falkordb"], ids: [], issue: "liberation-data/drivine4j#666"}]
       - search: {label: "Doc", properties: ["body"], query: '\"graph data\"', topK: 50}
         ids: ["about", "graphs", "note"]
-        today: [{stores: ["falkordb"], ids: [], issue: "liberation-data/drivine4j#666"}]
       - search: {label: "Doc", properties: ["body"], query: 'kiw\*', topK: 50}
         ids: []
       - search: {label: "Doc", properties: ["body"], query: '+PN\-4471\-B', topK: 50}
         ids: ["part"]
-        today: [{stores: ["falkordb"], ids: [], issue: "liberation-data/drivine4j#666"}]
       - search: {label: "Doc", properties: ["body"], query: 'graph\ data', topK: 50}
         ids: ["about", "graphs", "note"]
         today:
-          - {stores: ["sql", "memgraph"], ids: ["graphs"], issue: "liberation-data/drivine4j#765"}
-          - {stores: ["falkordb"], ids: [], issue: "liberation-data/drivine4j#666"}
+          - {stores: ["sql", "memgraph", "falkordb"], ids: ["graphs"], issue: "liberation-data/drivine4j#765"}
 
   - name: "Ranked"
     description: "Hits come best first, and topK keeps the best of them."
@@ -276,18 +250,16 @@ cases:
       - search: {label: "Doc", properties: ["body"], query: "graph", topK: 1}
         ranked: ["graphs"]
         except: ["falkordb"]
-        note: "FalkorDB scores graphs and about alike (liberation-data/drivine4j#666), so which it gives is the tie's: it gave graphs in one run and about in another. It runs this step once #666 lands."
+        note: "FalkorDB ranks by RediSearch's own measure, not BM25, and puts graphs below note and about at topK 3 though it gave graphs at topK 1, so its order isn't pinned: the third step pins its hits."
       - search: {label: "Doc", properties: ["body"], query: "graph", topK: 3}
         ranked: ["graphs", "about", "note"]
         except: ["oracle-text", "falkordb"]
       - search: {label: "Doc", properties: ["body"], query: "graph", topK: 3}
         ids: ["about", "graphs", "note"]
         only: ["oracle-text", "falkordb"]
-        note: "Oracle Text scores by its own measure, not BM25 (liberation-data/drivine-cypher-spec#102), and scores note and about alike; FalkorDB scores graphs and about alike (liberation-data/drivine4j#666). So on them the step pins the hits and not their order; on Oracle Text topK 1 pins its best."
+        note: "Oracle Text scores by its own measure, not BM25 (liberation-data/drivine-cypher-spec#102), and scores note and about alike; FalkorDB scores by RediSearch's, and gave note, about, graphs. So on them the step pins the hits and not their order; on Oracle Text topK 1 pins its best."
       - search: {label: "Doc", properties: ["body"], query: "kiwi", topK: 1}
         ranked: ["kiwi"]
-        except: ["falkordb"]
-        note: "FalkorDB stems kiwis to kiwi and scores the two alike (liberation-data/drivine4j#666), so which it gives is the tie's. It runs this step once #666 lands."
 
   - name: "No word to look for"
     description: "A query of operators, punctuation or excluded words alone is refused, on every store, before it reaches one."
@@ -295,34 +267,34 @@ cases:
     steps:
       - search: {label: "Doc", properties: ["body"], query: "-kiwi", topK: 50}
         error: "A full-text query needs a word to look for: '-kiwi' has none."
-        today: [{stores: ["graph"], issue: "liberation-data/drivine-cypher-spec#100"}]
-        note: "The graph engines are given the query as it is, so they don't refuse it until the module plans their searches too."
+        today: [{stores: ["neo4j", "memgraph"], issue: "liberation-data/drivine-cypher-spec#100"}]
+        note: "Neo4j and Memgraph are given the query as it is, so they don't refuse it until the module plans their searches too. FalkorDB's is read as the SQL stores read it (liberation-data/drivine4j#666), and refused as theirs is."
       - search: {label: "Doc", properties: ["body"], query: "NOT kiwi", topK: 50}
         error: "A full-text query needs a word to look for: 'NOT kiwi' has none."
-        today: [{stores: ["graph"], issue: "liberation-data/drivine-cypher-spec#100"}]
+        today: [{stores: ["neo4j", "memgraph"], issue: "liberation-data/drivine-cypher-spec#100"}]
       - search: {label: "Doc", properties: ["body"], query: '""', topK: 50}
         error: "A full-text query needs a word to look for: '\"\"' has none."
-        today: [{stores: ["graph"], issue: "liberation-data/drivine-cypher-spec#100"}]
+        today: [{stores: ["neo4j", "memgraph"], issue: "liberation-data/drivine-cypher-spec#100"}]
       - search: {label: "Doc", properties: ["body"], query: "*", topK: 50}
         error: "A full-text query needs a word to look for: '*' has none."
-        today: [{stores: ["graph"], issue: "liberation-data/drivine-cypher-spec#100"}]
+        today: [{stores: ["neo4j", "memgraph"], issue: "liberation-data/drivine-cypher-spec#100"}]
       - search: {label: "Doc", properties: ["body"], query: "AND", topK: 50}
         error: "A full-text query needs a word to look for: 'AND' has none."
-        today: [{stores: ["graph"], issue: "liberation-data/drivine-cypher-spec#100"}]
+        today: [{stores: ["neo4j", "memgraph"], issue: "liberation-data/drivine-cypher-spec#100"}]
       - search: {label: "Doc", properties: ["body"], query: "+", topK: 50}
         error: "A full-text query needs a word to look for: '+' has none."
-        today: [{stores: ["graph"], issue: "liberation-data/drivine-cypher-spec#100"}]
+        today: [{stores: ["neo4j", "memgraph"], issue: "liberation-data/drivine-cypher-spec#100"}]
 
   - name: "An empty query"
     description: "An empty query, or one of spaces alone, is refused."
-    note: "Neo4j fails it with Lucene's parse error, Memgraph with Tantivy's, and FalkorDB gives no hits."
+    note: "Neo4j fails it with Lucene's parse error, Memgraph with Tantivy's, and FalkorDB, given it as it is, gave no hits; it is read as the SQL stores read it now (liberation-data/drivine4j#666), and refused as theirs is."
     steps:
       - search: {label: "Doc", properties: ["body"], query: "", topK: 50}
         error: "A full-text query needs a word to look for: '' has none."
-        today: [{stores: ["graph"], issue: "liberation-data/drivine-cypher-spec#100"}]
+        today: [{stores: ["neo4j", "memgraph"], issue: "liberation-data/drivine-cypher-spec#100"}]
       - search: {label: "Doc", properties: ["body"], query: "   ", topK: 50}
         error: "A full-text query needs a word to look for: '   ' has none."
-        today: [{stores: ["graph"], issue: "liberation-data/drivine-cypher-spec#100"}]
+        today: [{stores: ["neo4j", "memgraph"], issue: "liberation-data/drivine-cypher-spec#100"}]
 
 # Neo4j's own ranking of a corpus, and how closely each other store's must agree with it.
 ranking:
@@ -354,8 +326,7 @@ ranking:
   # note says so. Neo4j's own bar is full agreement with its lists, so an image that has drifted from the recording
   # fails. `measured` is what each store gave then, and is not read, nor is a bar's `note`. `target` is the bar
   # a store is to reach: the BM25 stores' once liberation-data/drivine4j#665 and the norms land. Memgraph, Oracle Text
-  # (its own measure, liberation-data/drivine-cypher-spec#102) and FalkorDB (liberation-data/drivine4j#666) have none
-  # yet.
+  # (its own measure, liberation-data/drivine-cypher-spec#102) and FalkorDB (RediSearch's own measure) have none yet.
   bars:
     - stores: ["postgres", "oracle", "sqlite"]
       sameTop: 17
@@ -378,10 +349,10 @@ ranking:
       note: "Oracle Text scores by its own measure, not BM25 (liberation-data/drivine-cypher-spec#102). Its scores are whole numbers, so many hits tie: for 4 queries at the top and 10 at the fifth. Its bar is the worst those ties can give, 5 and 2.571, not what it gave."
       measured: {oracle-text: {sameTop: 6, overlap: 2.81}}
     - stores: ["falkordb"]
-      sameTop: 9
-      overlap: 2.04
-      note: "RediSearch ANDs the words and stems them (liberation-data/drivine4j#666). Its hits tie at the fifth for 3 queries, and it broke one of them differently at topK 5 and 10, so its bar is the worst those ties can give, 2.048, not what it gave."
-      measured: {falkordb: {sameTop: 9, overlap: 2.095}}
+      sameTop: 11
+      overlap: 3.23
+      note: "RediSearch scores by its own measure, not BM25. Since liberation-data/drivine4j#666 it is given the words ORed and unstemmed, with every word together weighted ten times, and it gave 11 and 3.238 on falkordb/falkordb:6.0.3 in each of two runs (before #666, 9 and 2.095). A plain LIMIT over the same queries gave 12, so a top hit ties: the bar is the 11 it gave through the library's search."
+      measured: {falkordb: {sameTop: 11, overlap: 3.238}}
   queries:
     - query: "GraphObjectManager"
       neo4j: ["legacy-graph-object-manager#1", "0.1.0-stateless-object-manager#8", "vector-search#1", "13-java-query-dsl#1", "oracle-sql-pgq-plan#4"]

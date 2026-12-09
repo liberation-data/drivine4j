@@ -335,6 +335,20 @@ class OraclePropertyKeyIndexTest : PropertyKeyIndexContract() {
     }
 
     @Test
+    fun `a statement whose constant list is past SQL's 4,000 bytes is planned, the list written in as parts of a CLOB`() {
+        // The compiler binds a long list of its own (_cyl_0, drivine-cypher-spec#572), which plan() writes into the EXPLAIN as
+        // text: past 4,000 bytes one SQL literal fails (ORA-01704), so it is written in parts. 600 names, each with a character
+        // of three bytes, are about 5,900 bytes.
+        val names = (1..600).joinToString(", ") { "'p$it€'" } + ", 'p1', 'p2'"
+        val statement = "UNWIND [$names] AS s MATCH (a:Person {id: s}) RETURN a.k"
+        val planned = cypher.plan(QuerySpecification.withStatement(CypherStatement(statement)))
+        assertEquals(null, planned.none, planned.none)
+        assertTrue(planned.lines.isNotEmpty(), "no plan of the long literal's statement")
+        // The statement planned runs, its list bound.
+        assertEquals(listOf(1L, 2L), cypher.query(QuerySpecification.withStatement(CypherStatement(statement))).map { (it as Number).toLong() }.sorted())
+    }
+
+    @Test
     fun `a statement compiled without the graph's indexes compares the property as JSON alone, and tests the labels through their index`() {
         // A property with no index of its own: its labels tested by their text, the node table would be read whole (#638).
         val sql = OracleCypherCompiler(GRAPH).compile("UNWIND \$rows AS row MATCH (a:Person {id: row.s}) RETURN a.k", mapOf("rows" to listOf(mapOf("s" to "p1")))).sql

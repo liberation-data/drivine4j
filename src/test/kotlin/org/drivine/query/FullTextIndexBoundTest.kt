@@ -174,9 +174,11 @@ class FullTextIndexBoundTest {
             )
             val named = Regex("""\$(_cy_ft\w+)""").findAll(plan.cypher).map { it.groupValues[1] }.toSet()
 
-            // Every parameter the head names is bound, the query as the caller gave it; the grammar's own names are not bound.
+            // Every parameter the head names is bound, the query as the caller gave it, or on FalkorDB as the module writes it in
+            // RediSearch's syntax (drivine-cypher-spec#593); the grammar's own names are not bound.
             assertTrue(named.isNotEmpty() && named.all { it in plan.bindings }, "${grammar::class.simpleName}: $named not in ${plan.bindings}")
-            assertTrue("graph" in named.map { plan.bindings[it] }, "${grammar::class.simpleName}: ${plan.bindings}")
+            val query = if (grammar is FalkorDbCypherGrammar) "(\"graph\")" else "graph"
+            assertTrue(query in named.map { plan.bindings[it] }, "${grammar::class.simpleName}: ${plan.bindings}")
             assertEquals(80, indexLimit(plan))
             assertTrue(FullTextSearchPlanner.QUERY_PARAM !in plan.bindings && FullTextSearchPlanner.INDEX_LIMIT_PARAM !in plan.bindings, plan.bindings.toString())
             // The caller's predicate keeps its own parameter beside the head's.
