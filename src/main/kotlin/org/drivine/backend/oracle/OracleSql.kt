@@ -173,6 +173,25 @@ internal object OracleSql {
     }
 
     /**
+     * [statement] with each long constant literal the compiler binds of its own (`_cyl_<n>`, drivine-cypher-spec#572)
+     * written in as the text [parameters] bind it to, for `JdbcConnection.plan`: Oracle's `EXPLAIN PLAN` refuses such a
+     * parameter bound as text where the statement reads it as JSON (ORA-40498), though the statement runs; written in, the
+     * plan is the one the statement runs with, the literal a constant either way. Read as [SqlParameters] reads parameters,
+     * so `$_cyl_0` inside a string literal is left as it is. A caller's own parameters bind as `_cy_<name>`, so no caller's
+     * is taken for one.
+     */
+    fun literalsWritten(statement: String, parameters: Map<String, Any?>): String {
+        val names = SqlParameters.positional(statement).names
+        return SqlParameters.positional(statement) { i ->
+            val name = names[i]
+            (parameters[name] as? String)?.takeIf { BOUND_LITERAL.matches(name) }?.let(::text) ?: "\$$name"
+        }.statement
+    }
+
+    /** The name of a long constant literal the compiler binds of its own: see [literalsWritten]. */
+    private val BOUND_LITERAL = Regex("_cyl_[0-9]+")
+
+    /**
      * [text] as a string of any length: one literal, or past [MAX_LITERAL] several joined as a `CLOB`.
      * PL/SQL takes a literal of 32,767 bytes at most, and a statement with a long predicate is longer.
      */

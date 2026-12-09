@@ -223,4 +223,13 @@ class OracleSqlTest {
         assertEquals("TIMESTAMP", SqlKind.LOCAL_DATE_TIME.column)
         assertEquals("DATE", SqlKind.LOCAL_DATE.column)
     }
+
+    @Test
+    fun `a long literal the compiler binds is written in for a plan, and the same name inside a string literal is left`() {
+        // As the compiler writes `RETURN '$_cyl_0' AS s, [1, …, 17] AS l` for Oracle.
+        val statement = "SELECT JSON('\"\$_cyl_0\"') AS c1, JSON(\$_cyl_0) AS c2, \$_cy_x AS c3, \$_cyl_1 AS c4 FROM dual"
+        val written = OracleSql.literalsWritten(statement, mapOf("_cyl_0" to "[1,2]", "_cy_x" to "x", "_cyl_1" to 3))
+        assertEquals("SELECT JSON('\"\$_cyl_0\"') AS c1, JSON('[1,2]') AS c2, \$_cy_x AS c3, \$_cyl_1 AS c4 FROM dual", written)
+        assertEquals(listOf("_cy_x", "_cyl_1"), org.drivine.query.SqlParameters.positional(written).names)
+    }
 }
