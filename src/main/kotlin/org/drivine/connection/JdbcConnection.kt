@@ -173,8 +173,8 @@ class JdbcConnection(
     /**
      * The database's plan of the SQL the Cypher statement [spec] compiles to, its parameters bound as [query] binds them
      * (on Oracle, the compiler's own long literals written in, as `EXPLAIN PLAN` refuses them bound: see
-     * [org.drivine.backend.oracle.OracleSql.literalsWritten]), with nothing run:Postgres's `EXPLAIN`, SQLite's `EXPLAIN QUERY PLAN`, each row's detail indented by its depth, and
-     * Oracle's `EXPLAIN PLAN`, as `DBMS_XPLAN.DISPLAY` gives it. A plan the database refuses, as Oracle and Postgres refuse to
+     * [org.drivine.backend.oracle.OracleSql.literalsWritten]), with nothing run: Postgres's `EXPLAIN`, SQLite's
+     * `EXPLAIN QUERY PLAN`, each row's detail indented by its depth, and Oracle's `EXPLAIN PLAN`, as `DBMS_XPLAN.DISPLAY` gives it. A plan the database refuses, as Oracle and Postgres refuse to
      * plan what a write compiles to, is none, with the database's message; a connection lost fails. SQL as it is is refused,
      * as [explain] refuses it.
      */

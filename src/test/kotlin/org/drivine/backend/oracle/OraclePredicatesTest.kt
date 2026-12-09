@@ -51,7 +51,7 @@ class OraclePredicatesTest {
         return fragments.condition(written, mapOf("n" to FragmentVariable.Node("n_", listOf("Claim"))), name?.let { mapOf(it to value) }.orEmpty()).terms.single()
     }
 
-    /** The parameter a bound name is of: `_cy_<name>`, its JSON text, or `_cyk_<name>`, its key (liberation-data/drivine-cypher-spec#287). */
+    /** The parameter a bound name is of: `_cy_<name>`, its JSON text, `_cyk_<name>`, its key (liberation-data/drivine-cypher-spec#287), or `_cyp_<name>`, its pattern (drivine-cypher-spec#505). */
     private fun parameter(bound: String): String = bound.removePrefix("_cyk_").removePrefix("_cyp_").removePrefix("_cy_")
 
     /** [value] as the module binds it: its JSON text. */
