@@ -164,6 +164,8 @@ internal object OracleStoredFunctions {
      * @throws SQLException where asking fails for any reason but there being no function it may call
      */
     fun refusal(connection: Connection, graph: String, sql: String): String? {
+        // Every Oracle statement of the object manager comes here, a bulk save's block several MB: most carry no note.
+        if (!sql.contains("/*drivine:calls ")) return null
         val calls = NOTE.findAll(sql).map { it.groupValues[1] }.toSet()
         if (calls.isEmpty()) return null
         val missing = buildList {
