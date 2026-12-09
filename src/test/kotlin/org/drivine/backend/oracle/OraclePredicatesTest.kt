@@ -52,7 +52,7 @@ class OraclePredicatesTest {
     }
 
     /** The parameter a bound name is of: `_cy_<name>`, its JSON text, or `_cyk_<name>`, its key (liberation-data/drivine-cypher-spec#287). */
-    private fun parameter(bound: String): String = bound.removePrefix("_cyk_").removePrefix("_cy_")
+    private fun parameter(bound: String): String = bound.removePrefix("_cyk_").removePrefix("_cyp_").removePrefix("_cy_")
 
     /** [value] as the module binds it: its JSON text. */
     private fun json(value: Any?): String = Neo4jObjectMapper.instance.writeValueAsString(value)
@@ -94,9 +94,16 @@ class OraclePredicatesTest {
             val value = if (operator == ComparisonOperator.CONTAINS_IGNORE_CASE || operator == ComparisonOperator.EQUALS_IGNORE_CASE) (given as String).lowercase() else given
             val (sql, bound) = compared(key, operator, given)
             assertEquals(expected(cypher, bound, value), sql, "$operator $given")
-            // A pattern is bound as written: the module anchors it to the whole value, a leading flag group among it.
             // A value an equality compares by its key is bound as that key, plain text (spec#287); any other as its JSON text.
-            assertEquals(bound.keys.map { if (it.startsWith("_cyk_")) "$value" else json(value) }, bound.values.toList(), "$operator $given")
+            // A pattern is bound as plain text the module writes for Oracle's regular expressions, its flag group kept and
+            // its `.` and `$` reading Java's line terminators (drivine-cypher-spec#505), so it is checked by its form here.
+            for ((name, text) in bound) {
+                when {
+                    name.startsWith("_cyp_") -> assertTrue(text is String && text.startsWith("(?i)") && text != value, "$operator $given: $text")
+                    name.startsWith("_cyk_") -> assertEquals("$value", text, "$operator $given")
+                    else -> assertEquals(json(value), text, "$operator $given")
+                }
+            }
             // Every name bound is one the predicate reads: no key of an index is bound where no index answers (#286).
             assertTrue(bound.keys.all { "\$$it" in sql }, "$operator $given: $bound in $sql")
         }

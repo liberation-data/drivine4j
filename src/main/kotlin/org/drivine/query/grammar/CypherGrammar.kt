@@ -327,7 +327,8 @@ sealed interface TemporalOrderSupport {
  * [FullTextQuerySpec.indexLimitParam], for the caller to bind.
  */
 internal fun moduleFullTextHead(store: SearchStore, spec: FullTextQuerySpec, rootAlias: String, scoreAlias: String): String {
-    // The module's two parameters told apart by their values: the query is this one, and the index limit the other.
+    // The module's two parameters told apart by their values: the query is a text, and the index limit a number. FalkorDB's
+    // query is bound as the module writes it in RediSearch's syntax (drivine-cypher-spec#593), so not as it was given here.
     val query = "\u0000query"
     val request = SearchRequest(
         labels = (listOf(spec.label) + spec.labels).distinct(),
@@ -342,7 +343,7 @@ internal fun moduleFullTextHead(store: SearchStore, spec: FullTextQuerySpec, roo
         is SearchPlan -> planned
         is Refusal -> throw IllegalArgumentException(planned.message)
     }
-    val names = plan.parameters.mapValues { (_, value) -> if (value == query) spec.queryParam else spec.indexLimitParam }
+    val names = plan.parameters.mapValues { (_, value) -> if (value is String) spec.queryParam else spec.indexLimitParam }
     return PARAMETER.replace(requireNotNull(plan.cypher)) { m -> names[m.groupValues[1]]?.let { "\$$it" } ?: m.value }
 }
 

@@ -184,7 +184,7 @@ class JdbcConnection(
         val finalizedSpec = given.withSql(cypher.sql, cypher.parameters)
         val compiled = SpecCompiler(finalizedSpec).compile()
         val parameters = applyParameterCoercers(finalizedSpec, compiled.parameters)
-        val positional = SqlParameters.positional(compiled.statement)
+        val positional = SqlParameters.positional(if (type == DatabaseType.ORACLE) literalsWritten(compiled.statement, parameters) else compiled.statement)
         val statementId = "drivine-${System.nanoTime()}"
         val explained = when (type) {
             DatabaseType.POSTGRES -> "EXPLAIN ${positional.statement}"
@@ -218,6 +218,17 @@ class JdbcConnection(
             savepoint?.let { runCatching { connection.releaseSavepoint(it) } }
         }
     }
+
+    /**
+     * [statement] with each long constant literal the compiler binds of its own (`_cyl_<n>`, drivine-cypher-spec#572) written
+     * in as the text it binds. Oracle's `EXPLAIN PLAN` refuses such a parameter bound as text where the statement reads it as
+     * JSON (ORA-40498), though the statement runs; written in, the plan is the one the statement runs with, the literal a
+     * constant either way.
+     */
+    private fun literalsWritten(statement: String, parameters: Map<String, Any?>): String =
+        BOUND_LITERAL.replace(statement) { m ->
+            (parameters[m.groupValues[1]] as? String)?.let { org.drivine.backend.oracle.OracleSql.text(it) } ?: m.value
+        }
 
     /** Oracle's plan of [statementId], as `DBMS_XPLAN.DISPLAY` gives it; its rows of `PLAN_TABLE` are deleted after. */
     private fun oraclePlan(statementId: String): org.drivine.query.QueryPlan = try {
@@ -614,6 +625,9 @@ class JdbcConnection(
 
         /** The setting [buildingIndex] turns to 0 where a build's session cannot be closed after it. */
         const val PARALLEL_WORKERS = "max_parallel_maintenance_workers"
+
+        /** A long constant literal the compiler binds of its own, by its name: see [literalsWritten]. */
+        val BOUND_LITERAL = Regex("""\$(_cyl_[0-9]+)(?![A-Za-z0-9_])""")
     }
 }
 

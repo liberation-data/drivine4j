@@ -219,7 +219,6 @@ data class SearchSpec(
         }
 
         private const val GRAPH_ENGINES = "liberation-data/drivine-cypher-spec#100: the graph engines are given the query as it is"
-        private const val FALKORDB = "liberation-data/drivine4j#666"
         private const val MEMGRAPH = "liberation-data/drivine4j#762"
         private const val ORACLE_TEXT = "liberation-data/drivine4j#763"
 
@@ -229,39 +228,29 @@ data class SearchSpec(
          * just the steps and stores it names, for its issues.
          */
         internal val HELD: Map<String, List<Hold>> = mapOf(
-            "Words are ORed" to listOf(Hold(FALKORDB, listOf("falkordb"), listOf(1, 2))),
-            "OR" to listOf(Hold(FALKORDB, listOf("falkordb"), listOf(1, 2))),
-            "A star inside quotes" to listOf(Hold(FALKORDB, listOf("falkordb"), listOf(1))),
-            "A required word" to listOf(Hold(MEMGRAPH, listOf("memgraph"), listOf(1)), Hold(FALKORDB, listOf("falkordb"), listOf(1))),
-            "NOT" to listOf(Hold(FALKORDB, listOf("falkordb"), listOf(1, 2)), Hold(MEMGRAPH, listOf("memgraph"), listOf(2))),
+            "A required word" to listOf(Hold(MEMGRAPH, listOf("memgraph"), listOf(1))),
+            "NOT" to listOf(Hold(MEMGRAPH, listOf("memgraph"), listOf(2))),
             "AND" to listOf(
-                Hold("liberation-data/drivine4j#760", listOf("sql"), listOf(1, 2, 3)),
-                Hold(FALKORDB, listOf("falkordb"), listOf(1, 2)),
+                Hold("liberation-data/drivine4j#760", listOf("sql", "falkordb"), listOf(1, 2, 3)),
                 Hold(MEMGRAPH, listOf("memgraph"), listOf(3)),
             ),
             "A prefix" to listOf(Hold(MEMGRAPH, listOf("memgraph"), listOf(1, 2))),
             "A word inside a longer word" to listOf(
-                Hold(FALKORDB, listOf("falkordb"), listOf(1)),
                 Hold(MEMGRAPH, listOf("memgraph"), listOf(2)),
                 Hold(ORACLE_TEXT, listOf("oracle-text"), listOf(2)),
             ),
             "Unicode letters and digits" to listOf(Hold(ORACLE_TEXT, listOf("oracle-text"), listOf(2))),
-            "Punctuation between words" to listOf(Hold(FALKORDB, listOf("falkordb"), listOf(1, 2))),
             "A field" to listOf(
                 Hold(MEMGRAPH, listOf("memgraph"), listOf(1, 2, 3, 4)),
-                Hold(FALKORDB, listOf("falkordb"), listOf(1, 2, 3, 4)),
-                Hold("liberation-data/drivine4j#761", listOf("sql"), listOf(2, 3, 4)),
+                Hold("liberation-data/drivine4j#761", listOf("sql", "falkordb"), listOf(2, 3, 4)),
             ),
             // Memgraph 3.14.0 indexes only the first property of a text index over several when another text index was made
             // before it, as search.yaml's Doc index is (memgraph/memgraph#5353, #762). On a container of its own, as
             // MemgraphSearchSpecTest runs, that's every run, on arm64 and amd64 alike.
-            "Several properties" to listOf(Hold(MEMGRAPH, listOf("memgraph"), listOf(1, 2, 3)), Hold(FALKORDB, listOf("falkordb"), listOf(3))),
-            "Escapes" to listOf(
-                Hold(FALKORDB, listOf("falkordb"), listOf(1, 2, 3, 5, 6)),
-                Hold("liberation-data/drivine4j#765", listOf("sql", "memgraph"), listOf(6)),
-            ),
-            "No word to look for" to listOf(Hold(GRAPH_ENGINES, listOf("graph"))),
-            "An empty query" to listOf(Hold(GRAPH_ENGINES, listOf("graph"))),
+            "Several properties" to listOf(Hold(MEMGRAPH, listOf("memgraph"), listOf(1, 2, 3))),
+            "Escapes" to listOf(Hold("liberation-data/drivine4j#765", listOf("sql", "memgraph", "falkordb"), listOf(6))),
+            "No word to look for" to listOf(Hold(GRAPH_ENGINES, listOf("neo4j", "memgraph"))),
+            "An empty query" to listOf(Hold(GRAPH_ENGINES, listOf("neo4j", "memgraph"))),
         )
 
         /** Fails on a key the runner doesn't know, so that a spec tag's new key is read, not passed over. */
