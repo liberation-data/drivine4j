@@ -1,0 +1,708 @@
+000279e55315	4b42ee81af88dfc6	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+01056cf3e01e	1ea0db0aa3df7518	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"-only","topK":25,"filtered":true}
+016f0866006a	4ea2995f5a3cbc26	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+01c2ac2e1f9d	fb36fa5c174522df	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"partition
+01f997b9bd6b	10c3471ed6f75046	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"la di la\"","topK":10,"filtered":false}
+022f9c8b3ac9	4b7d31810b73b16e	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph +data -noise","topK":10,"filtered":
+02b2641a0932	210fa5a7a5000c73	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK"
+02d517c28a67	de1d233e7e10d3b2	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","topK":5,"searchK":4
+033fa94d28fa	5253f16f910872d0	search	search: {"labels":["Chunk"],"properties":["text"],"query":"GraphObjectManager","topK":10,"filtered":
+0376d4a202fa	723bb32f27ab1f47	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"partit
+03a33fbc2f78	e32cc171223053dd	search	search: {"labels":["Chunk"],"properties":["text"],"query":"emoji 😀 x","topK":10,"filtered":false}
+03a3cc300a4c	b41ea65dbb98e7f9	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"\"la la\"","topK":25,"filtered":f
+03b5e42f8ac7	7a956e6e731fd312	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+04e8c279dcfc	48558ef473a1df9c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"test containers","topK":10,"filtered":fal
+05562f8d029c	b4631335070b3644	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"graph +data -noise","topK":25,"fi
+067bafb61e8d	6d0f8c35fd0012c8	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","topK"
+06804742ea2f	e111dcde8464072e	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"p
+068fc19c1620	b3e5e3a2207c4521	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+06fb0a6877e9	9eb38aa3c1cb54a3	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"it's O'Brien","topK":25,"filtered":
+07358cfb445d	da3ce572fc4d4bdd	-	RETURN 1
+07b9e46dcfb6	4007a1ea80c747ff	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"graph pre*\n\"","topK":10,"filtered":fa
+07cf0a53e4e0	7d55db926b25a2d8	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"kiwi kiwis\"","topK":10,"filtered":fals
+07e00bdd7f23	0546f049a24fcdfd	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+0884087fc909	19b24355c7a85332	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"graph +
+0932a2cb5807	897a11bccbea0e47	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+0936079628d5	769e6254289f80ac	search	search: {"labels":["Chunk"],"properties":["text"],"query":"https://example.com/docs","topK":10,"filt
+093e4635e22e	1b8db680fc15d920	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"Graph d
+0965096eea73	76cf12218074b317	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+097d92d59e6f	0f29ba4a2bbfb695	search	search: {"labels":["Chunk"],"properties":["text"],"query":"a_1","topK":10,"filtered":false}
+09abce34148f	a1d0b2e012822035	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+0a592137a848	0ddf2d9e6b8a8669	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+0aa4141def64	a3871f6007ba21c0	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+0ac92fd9c89a	7522ba3a91c96de1	search	search: {"labels":["Chunk"],"properties":["text"],"query":"a.b","topK":10,"filtered":false}
+0b009a9688bc	f97c68e6c299b8fb	search	search: {"labels":["A"],"properties":["t"],"query":"x"}
+0b095044226e	3761ca5a2480869e	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"it's O'
+0b39207e7245	8fed5bd1ab2e491e	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+0ba697bc93ba	69774e9c122ed204	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"p
+0cbb4f2ac84d	5d6d8a42cdeefa19	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+0d2f1100b2bc	a0c68a9d67a2e9de	search	search: {"labels":["Chunk"],"properties":["text"],"query":"1½2","topK":10,"filtered":false}
+0dca82468d75	60f4f9ddb375ab6e	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+0ecb1baef9f8	2ec3fd2ec3d0e010	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"Graph data\" +snake_case data* -python
+0f18b64873c1	735c4755111312e3	search	search: {"labels":["Chunk"],"properties":["text"],"query":"+kiw*","topK":10,"filtered":false}
+0f632da69b9e	f0523862b2ff1b16	search	search: {"labels":["Chunk"],"properties":["text"],"query":"C:\\Users\\bob","topK":10,"filtered":fals
+0fa68d146e7f	574a8b99eedbe3ce	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+117ed475502f	ee8e45108ea81739	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+13715463424c	75173d7c1b887e77	search	search: {"labels":["Chunk"],"properties":["text"],"query":"ﬁne ŉ","topK":10,"filtered":false}
+139e1b8e0938	7fdfa6fd8abe6c46	search	search: {"labels":["Chunk"],"properties":["text"],"query":"A1Σ x","topK":10,"filtered":false}
+13f809f1aa4a	6ddb8a6e403738f9	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+146e88fb957a	d2b704a3dde5940d	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"kiw* melon","topK":25,"filtered":
+14d84b98d129	a0462b5c4fb82198	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"partition
+14e214e32f02	9a099d32a176975f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"graph data\" data* name:Ada","topK":10,
+153a787c6fbc	933bf63a5f94dcc9	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"la la\"","topK":10,"filtered":false}
+155535017c6c	4fb88692739279ca	search	search: {"labels":["Chunk"],"properties":["text"],"query":"body:\"of sou*\"","topK":10,"filtered":fa
+15747c7e34ed	aa08f2b9e6939230	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK"
+157835d13977	aa4bb54fe5710ed5	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"Graph databases","topK":25,"filtere
+15e2e158d034	5242c80e2f7941e0	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"a
+163875352451	535b374889fa4109	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+163d3b0e4d57	b7f998b01489a8bf	search	search: {"labels":["Chunk"],"properties":["text"],"query":"full-text search","topK":10,"filtered":fa
+174f375c89f9	66ad74abd7e197a8	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+1767a1e7b2fc	019aaaf58297721a	search	search: {"labels":["Chunk"],"properties":["text"],"query":"property bag","topK":10,"filtered":false}
+189f4e9405e8	17ed7cdacc8f8c3c	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+18adff0e8695	68d70b7e9177045f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"relationship direction","topK":10,"filter
+18e3a3f7cf35	0134a0263d9aed73	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"\"la la
+18e7954ec044	bde313604e6c10ff	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"kiwis bird kiwi\"","topK":10,"filtered"
+190c072e16e0	db12a328aa91e7ad	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+190ef6886eb8	5cf7ad09734cc077	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"graph pre*\n\"","topK":10,"filtered":fa
+1934ae591cd7	00f0462fa09c5a2f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"C:\\\" and \"D:\\\"","topK":10,"filtere
+1955be0121ba	6b9bb7dc1f458d44	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+195c8a16a216	8aa4fc08ecfa268a	search	search: {"labels":["Chunk"],"properties":["text"],"query":"+kotlin graph AND store -python NOT rust"
+19739046eb3e	116387944d68d770	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Cypher on a relational database","topK":1
+19c8d5f0dad6	eb04b9daba940702	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+1a74788a3a54	adf60eaca2bc8538	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+1a7ebbfbf539	b712165f1a0b9f14	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+1b1ec4ac5b4a	c26fe0685c4be6dc	search	search: {"labels":["Chunk"],"properties":["text"],"query":"body:\"of sou*\"","topK":10,"filtered":fa
+1b1ed36c629d	2b7d13b6fe69c38e	search	search: {"labels":["Chunk"],"properties":["text"],"query":"say \\\"hello world\\\"","topK":10,"filte
+1b8f66037359	b76043997b6d6472	search	search: {"labels":["Chunk"],"properties":["text"],"query":"relationship direction","topK":10,"filter
+1b953d290cae	344b008b83f4a55c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"DOMAIN\\user","topK":10,"filtered":false}
+1b972017b893	6d695bd939319757	search	search: {"labels":["Chunk"],"properties":["text"],"query":"agent process persistence","topK":10,"fil
+1bb67f6f2fcf	6be5941b4154a2c9	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK"
+1c271ccc324c	1df97b7c4f0b8609	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","topK"
+1cca9cf1d822	1e278be754d4751d	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+1d04475f1306	2e913192c4e2034b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"connection provider","topK":10,"filtered"
+1d54e367799f	ce214cc5889e57e2	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Spring Boot configuration","topK":10,"fil
+1dfe2bb32d35	46a0cb1be36101a5	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"kiw*\"","topK":10,"filtered":false}
+1e6e09919c5d	8ec41765c850fd09	search	search: {"labels":["Chunk"],"properties":["text"],"query":"b²b","topK":10,"filtered":false}
+1e8f3ad68be2	98ac16bf40f7fc06	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"graph pre*\"","topK":10,"filtered":fals
+1fa684d4a328	5733963f210c7a36	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+2032d8dde628	ebf0e4e5cd29220a	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"partition
+204e680d092e	3577afb82bdba19a	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+206d0e079fdd	cbb598478b472538	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph","topK":10,"filtered":false}
+2092abc8b8cc	4f238a4e06882ecc	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+20a0a4ef9a17	5f64c1c8885566dc	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"partition
+20a1f541f6bc	90eb7a436427204a	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"\"graph
+20b0d5825b3d	7a673c2063313352	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"Graph databases","topK":25,"filte
+20e28795f139	e2ce9e0ea427e416	search	search: {"labels":["Chunk"],"properties":["text"],"query":"https\\:\\/\\/example.com\\/docs","topK":
+20fe5c0f9405	1f3da6a0bbb16c0f	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"kiw* melon","topK":25,"filtered":tr
+212bbb726e01	1f9469b02116f668	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"of soup\"","topK":10,"filtered":false}
+21b41ef36aed	ebcb1ce53b404bc7	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+21e4547bb519	9371afa0da498274	search	search: {"labels":["Chunk"],"properties":["text"],"query":"İstanbul STRASSE ǅemal","topK":10,"filter
+222f81e2cd0d	6d2a6eeda5e9f442	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+2236a0dc8dc3	c7606bf901e886ae	search	search: {"labels":["Chunk"],"properties":["text"],"query":"https://example.com/docs","topK":10,"filt
+22b5fd0e8172	e16389fb29d32d60	search	search: {"labels":["Chunk"],"properties":["text"],"query":"किताब","topK":10,"filtered":false}
+23273706fb77	edcf4a3a69fcf155	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40
+239045f8fc20	b73d6793896486d0	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"it's O'Brien","topK":25,"filtered":
+23a941aaa6f5	978908f9243fb2f2	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"graph +data -noise","topK":25,"filt
+24da51836a93	29b615e0cf8f96de	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+24f8a24d0090	5d6d8a42cdeefa19	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+25a2a544bfef	91757046fdd0e002	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph AND \\&\\& store","topK":10,"filter
+25ad930ef3aa	055fcd0680eaa50c	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+25d11181f9c0	f5a9f6b1da624e17	search	search: {"labels":["Chunk"],"properties":["text"],"query":"connection provider","topK":10,"filtered"
+268007aa2de0	9bcf315ae5bb2a7f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"la di la\"","topK":10,"filtered":false}
+268c923c2859	ca2952632ffc9c8d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"pre*","topK":10,"filtered":false}
+270bc5e0f798	2455c26e09f9bc05	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph\\","topK":10,"filtered":false}
+27b2da5dc3a5	46b1cbde076db2f6	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+27f7536021da	04661176efdc6698	search	search: {"labels":["Chunk"],"properties":["text"],"query":"https://example.com/docs","topK":10,"filt
+2824c1f4c6c7	fe58d7404df747dc	search	search: {"labels":["Chunk"],"properties":["text"],"query":"it's O'Brien","topK":10,"filtered":false}
+28387d81e642	15208aba3b3c79fd	search	search: {"labels":["Chunk"],"properties":["text"],"query":"*","topK":10,"filtered":false}
+288137f91ccf	ae3a6a152aa59d5d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"graph pre*\n\"","topK":10,"filtered":fa
+293028ea57ce	9f7dc618da0a520e	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10}
+29bba03477e9	c95908de6e5b101f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"kotlin NOT python ! rust","topK":10,"filt
+2b0f8fd9be7b	bbfe0abfe19c1d0e	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+2cc6618d57f4	9c48c61d91df687c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"café","topK":10,"filtered":false}
+2cd8636a9c71	78488c9635b27103	search	search: {"labels":["Chunk"],"properties":["text"],"query":"vector index","topK":10,"filtered":false}
+2e0561702c26	3717a2e5bca97335	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"partition
+2e28c2203123	7cd350015be7d292	search	search: {"labels":["Chunk"],"properties":["text"],"query":"+kotlin","topK":10,"filtered":false}
+2e2a80b108a2	fd3767f2e740f595	search	search: {"labels":["Chunk"],"properties":["text"],"query":"pre\\\\*","topK":10,"filtered":false}
+2e59ffd685d3	b719bbcee1c95b32	search	search: {"labels":["Chunk"],"properties":["text"],"query":"ﬁne ŉ","topK":10,"filtered":false}
+2e64055e6fa8	38134eba3892c90d	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+2e7f98081ec7	f2133c9921bcf55b	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"it's O'
+2f3c29337ec6	83d1007bf0676b2b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"say \\\"hello\\\" now\"","topK":10,"fil
+2fc5046c39d0	fa723c1f143ac639	vector	vector: {"labels":["A"],"property":"e","similarity":"COSINE","topK":1,"size":2}
+2fed3a92bf05	cac9f2c820e68ed6	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+304c3b681f75	5b8d9f42751b6de4	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK"
+310f8f7375ba	f11ce1846b849e16	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+315b9bc08ee7	e5d3d348accdc000	search	search: {"labels":["Chunk"],"properties":["text"],"query":"query DSL","topK":10,"filtered":false}
+315f3835fc2e	920503d44c3be7f4	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"p
+3196da451662	78b954ce26a3b022	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"Graph d
+31cc9bd2c281	9075c4f8f1436177	search	search: {"labels":["Chunk"],"properties":["text"],"query":"foo*bar","topK":10,"filtered":false}
+31e997d5cc80	b8e0dffa4249b07f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"kiw*","topK":10,"filtered":false}
+3213637b2696	4043a022d721f500	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"pre*\\\" foo","topK":10,"filtered":fals
+3243c670f418	3b654b21a3c33c2c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"m\\²x","topK":10,"filtered":false}
+32c10f73296c	ee6a6fe7682c042b	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+32d16c82a3d2	83f6179146333651	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"\"","topK":10,"filtered":false}
+32d79cfa1f0f	9a4d1e5065c5ac00	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"kiw* melon","topK":25,"filtered":tr
+32f81dbd6de6	078ea9fb911781fb	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"alias":"d
+337b4bcb491d	cf5444bb5e752702	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+33c5fb7b5038	cc2a349501ac8a09	search	search: {"labels":["Chunk"],"properties":["text"],"query":"property bag","topK":10,"filtered":false}
+33ffec80ca21	56e7020165224847	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+340821fa28d3	5d973c87fc56d2ee	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph +data -noise","topK":10,"filtered":
+34408388bedf	f2e6e9276fd68e02	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"kiw* melon","topK":25,"filtered":
+347951361c4f	82445c00b7de6ab7	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph && store || index ! python","topK":
+34b7bca577bd	722ffc3efe7aad8a	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+34e8eb29e3d4	3ec057e148ad9182	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+352787358840	9c04274cd653fca8	search	search: {"labels":["Chunk"],"properties":["text"],"query":"кот","topK":10,"filtered":false}
+352f268d3806	0b4140daf9339d9d	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+35ef4c33f6da	8d26125ea7fad668	search	search: {"labels":["Chunk"],"properties":["text"],"query":"pre*","topK":10,"filtered":false}
+3605ac6089c1	996cf183d41a95cb	vector	vector: {"labels":["A"],"property":"e","similarity":"COSINE","topK":1,"partitionLabel":"P","index":{
+36206bca7128	366811f17369bd93	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+36239c15a819	25781469ecd23f3d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"foo\\bar","topK":10,"filtered":false}
+36c6d479eed0	73e01b7f274735f7	search	search: {"labels":["Chunk"],"properties":["text"],"query":"٣٤","topK":10,"filtered":false}
+36fccd8b8dee	fafb091282278de6	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph \\&\\& store \\! python","topK":10,
+37132530fe7f	b9bbd23e92020b80	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"kiw* melon","topK":25,"filtered":
+371c3b78ab10	c0d38f7c99613f8e	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"Graph databases","index":{"name":
+37894605b83f	c656d589fd48787f	search	search: {"labels":["Chunk"],"properties":["text"],"query":" ","topK":10,"filtered":false}
+37fb80644875	64f1cae1c215a065	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10}
+3816313583f8	dd18b21983635a57	search	search: {"labels":["Chunk"],"properties":["text"],"query":"name:Ada","topK":10,"filtered":false}
+38538b5e206d	a01e01de66626afd	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph \\+kotlin \\-python","topK":10,"fil
+3958388d884b	dddcd60c15ab743d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"kiwi","topK":10,"filtered":false}
+39788aac68b3	e1de8a8946c66549	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"partition
+39ab41c7b5f3	8cf4248e1db29ce4	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK":40,"amo
+39b896410985	2a79aac24c570fce	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+3a4b396a5f0f	e4b7fc85a957b9ec	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+3b004ea3a6d4	58795650fd6bd898	search	search: {"labels":["Chunk"],"properties":["text"],"query":"schema marker","topK":10,"filtered":false
+3b7d6ed16424	a562471134fc5659	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+3b7fbbe42cb6	524b8d060b849979	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+3c46461cd222	127060238bbf126b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"DOMAIN\\user","topK":10,"filtered":false}
+3d453ae38ea8	a25d7cf44a5321b2	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"C:\\\" foo","topK":10,"filtered":false}
+3d67ad02d0fe	f24cecb72b4a5031	search	search: {"labels":["Chunk"],"properties":["text"],"query":"ΟΔΥΣΣΕΥΣ ΑΣ-Β","topK":10,"filtered":false
+3d68a5441646	896ecc247c311880	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+3dc4cdf5e4ac	38f8c55c545fe4d1	search	search: {"labels":["Chunk"],"properties":["text"],"query":"sou*","topK":10,"filtered":false}
+3e1e914e70fa	e86d876f03138b6b	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+3e5e3c290871	0a6a21a42cb8e0b7	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+3ebcc2351fd6	d220cd0f3c3e5778	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+3f2295fe1357	c8eab42587d41be0	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Graph databases","index":{"name":"my_inde
+3f7237ddf187	2af7ebf6dd13dbdb	search	search: {"labels":["Chunk"],"properties":["text"],"query":"https\\:\\/\\/example.com\\/docs","topK":
+3f72a807df97	a87ca585c3ee0149	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+3f9904e18d94	f0c2a08c07b4da58	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"partition
+402de52a2b96	12396c9b4dcccd50	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+40640d011ce3	b48a1cdee70fd763	search	search: {"labels":["Chunk"],"properties":["text"],"query":"İstanbul STRASSE ǅemal","topK":10,"filter
+410723623b27	7b4761c0dc3dd2b9	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"एक किताब\"","topK":10,"filtered":false}
+410863aafb0b	c55f0c28327ab9f9	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+4133b9bc13b4	c691acc8484996d9	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"p
+4133e7844244	914146296c738f3e	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+413fcf86003d	bc99b995b1480183	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+42000645523f	b8e0dffa4249b07f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"+kiw*","topK":10,"filtered":false}
+4218da5796c9	ffeec82b1a1d4471	search	search: {"labels":["Chunk"],"properties":["text"],"query":"cascade delete","topK":10,"filtered":fals
+421c56a7c3c4	a4fa46c49346c002	search	search: {"labels":["Chunk"],"properties":["text"],"query":"GraphObjectManager","topK":10,"filtered":
+427acabdb1f8	60b4171a382d5605	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"alias"
+42b7e998ab2d	89ed48b6a5167781	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","topK"
+4384f50ddb31	28f5c50990b7e360	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+43d59cd22899	220443ce209fc0a1	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+44987be935b3	9075c4f8f1436177	search	search: {"labels":["Chunk"],"properties":["text"],"query":"foo\\bar","topK":10,"filtered":false}
+44c315ed0a86	54f25f2d6d3c6dce	search	search: {"labels":["Chunk"],"properties":["text"],"query":"� lone","topK":10,"filtered":false}
+44fa577d15bf	cf78c57affc6e3ac	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+456ee06c8c20	2b6b25edf1e184d6	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"kiwis bird kiwi\"","topK":10,"filtered"
+462e2a8ee1b6	f0fa1e0e6ec45950	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","topK":5,
+46a589ae85e7	e8e33b26471031bf	search	search: {"labels":["Chunk"],"properties":["text"],"query":"c++ (.*)","topK":10,"filtered":false}
+4728926c28a8	f1ccc3f3bb71acad	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+4746a293482e	34d340141a6e6078	search	search: {"labels":["Chunk"],"properties":["text"],"query":"https\\:\\/\\/example.com\\/docs","topK":
+474a8a662993	3ce0276fc3267766	search	search: {"labels":["Chunk"],"properties":["text"],"query":"sou*","topK":10,"filtered":false}
+47a4ef82e097	89e4378d54731887	search	search: {"labels":["Chunk"],"properties":["text"],"query":"pre\\*","topK":10,"filtered":false}
+47f6d5edd60f	d09272311579a91d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"٣٤","topK":10,"filtered":false}
+488458e601cb	ec564bf72ef1a7d2	search	search: {"labels":["Chunk"],"properties":["text"],"query":"किताब","topK":10,"filtered":false}
+48a3d0063549	f57b275c3958ac1e	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"alias"
+48ad64f1fa34	7337ee45c27f2ad5	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","topK"
+49255cb6686f	bb784357fdd3ecbf	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10}
+493514500e36	8fed5bd1ab2e491e	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+495bb9c4f79c	b18a58f35d812935	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph \\+kotlin \\-python","topK":10,"fil
+4a01b9153564	64b06a75c46c2158	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+4ad1e1bf0c2f	f3bd22f714436944	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+4b4ea2d9ccb5	e8b0756425309196	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Graph databases","index":{"name":"my_inde
+4b5333a21ee9	e1de8a8946c66549	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"partit
+4b7d82faf780	4e17bff619f63960	search	search: {"labels":["Chunk"],"properties":["text"],"query":"near about","topK":10,"filtered":false}
+4ba195bef247	e2d1711cf505b6e4	search	search: {"labels":["Chunk"],"properties":["text"],"query":"pre\\\\*","topK":10,"filtered":false}
+4c0ae5992f63	5f133b9245ae7a6b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"GraphObjectManager","topK":10,"filtered":
+4c17464f1dbc	c60955220081f9fe	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40
+4ca8b6ff21d5	457d1164c67684bd	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"-only","topK":25,"filtered":true}
+4cb65ab55d6c	24d2116e70a4cbb7	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"\"graph data\" data* name:Ada","t
+4cc1ea4ff91b	75b4db495d7a1cb0	search	search: {"labels":["Chunk"],"properties":["text"],"query":"pre\\*","topK":10,"filtered":false}
+4cd4e00c37ac	0575c103bcf1716a	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK"
+4d0842a27b7f	00c7459c65029f94	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"\"la la\"","topK":25,"filtered":f
+4f1b75133fcd	a1837ebac9283dd8	search	search: {"labels":["Chunk"],"properties":["text"],"query":"1½2","topK":10,"filtered":false}
+4f53cda18c2b	e50094c1e20bcc2c	-	[]
+4f952bd94819	63e73bdd9d1e3467	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"\"la la\"","topK":25,"filtered":tru
+505db2999f30	adaef2634eef12c6	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"Graph databases","index":{"name":
+50bbe3c68561	21c0356ccc382cd4	search	search: {"labels":["Chunk"],"properties":["text"],"query":"polymorphic subtype","topK":10,"filtered"
+50ced1e99a99	dfa75280f19f0757	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"of sou\\*\"","topK":10,"filtered":false
+50e7610e88f1	8777ca455bcce37d	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+50f830efa811	0beaba764cf6d72e	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"partit
+512cd358dbbe	cbb598478b472538	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph AND","topK":10,"filtered":false}
+5136fdc518e4	e36cc48014827ea9	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"\"graph
+5164c9cfa216	9d336a6df4d6e9d3	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"kiwis kiwi\"","topK":10,"filtered":fals
+518c18f82023	580e63c5b55b66b1	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Oracle Text","topK":10,"filtered":false}
+524ef72fd0ab	3ed295745a45709f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"ki kiwi bird\"","topK":10,"filtered":fa
+52b392958b22	6cdd013bc041f74d	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+52da74d69b48	11986e8b5bc84c60	search	search: {"labels":["Chunk"],"properties":["text"],"query":"+kotlin graph AND store -python NOT rust"
+533a28c4a4ea	0867b31f2520b66d	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","topK":5,
+538ff89a020c	b8fa5988d3e06a91	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"partit
+5399ecb52ef2	66fe42a2f1b2698e	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"Graph databases","topK":25,"filte
+53d229bf3c4b	c71783218a69e4a1	search	search: {"labels":["Chunk"],"properties":["text"],"query":"ﬁne ŉ","topK":10,"filtered":false}
+5418b54cb5fc	10d61da2a031776e	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+543c3468089c	3ef41f4912f75c01	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Graph databases","index":{"name":"my_inde
+5512960131b0	b7bf61dbc8087d5b	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+552a1d8cfd0e	a75b9b62fdb47635	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"graph +data -noise","topK":25,"filt
+5548894bbb67	156458cc2e1ef6a9	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"Graph data\" +snake_case data* -python
+559a7446cf7c	5242c80e2f7941e0	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+55fb9aabdd5b	e1fe9ceb28f19e67	search	search: {"labels":["Chunk"],"properties":["text"],"query":"near about","topK":10,"filtered":false}
+5655ddc3bfc0	f7984f308cb48a73	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Graph databases","topK":10,"filtered":fal
+56ca051e7be8	8c8a430d6f325e29	search	search: {"labels":["Chunk"],"properties":["text"],"query":"b²b","topK":10,"filtered":false}
+572f6e291b3e	a0ba5c1d20642581	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"la la\"","topK":10,"filtered":false}
+57368d86432e	8b0d26df7901ba2d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph NOT \\! python","topK":10,"filtered
+57497f81f59c	bd7b08b1be8782a2	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"la di la\"","topK":10,"filtered":false}
+578b1186f9f3	51dc8f026d71fd8b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph && store || index ! python","topK":
+586bac005762	75443dd4a2f9e012	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph && store || index ! python","topK":
+58825417678b	323b2d2214952ac2	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"partition
+589e31edfd56	7c64bf4148970426	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"of sou\\*\"","topK":10,"filtered":false
+58f110ca3484	7f7e03753143ed15	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"index":{"
+593aeb55e21e	9deed9070471776d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"c++ (.*)","topK":10,"filtered":false}
+5945aefb3129	4ca2cbe9a91d908d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph NOT \\! python","topK":10,"filtered
+5989ec89aad0	1b6a77139062b76b	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"\"la la\"","topK":25,"filtered":tru
+5a1835292851	738c16472a7fe982	search	search: {"labels":["Chunk"],"properties":["text"],"query":"bⓐb","topK":10,"filtered":false}
+5a521631e18e	e9e56844e2ed0397	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"partition
+5a68d2cd2f31	c24f12bea7f0583e	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+5b1c4a48e3e5	8a8e5a39769dc2be	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+5be4d8e05230	c501d843e62ee095	search	search: {"labels":["Chunk"],"properties":["text"],"query":"+kotlin","topK":10,"filtered":false}
+5bf058b11c0d	341b898fb339508e	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"partit
+5c319846b420	73e94d215b1a4573	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph\\ data","topK":10,"filtered":false}
+5d54dd7f5083	a04d1e622c1bcafb	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+5d6c1ea69262	0c1e039ae606acbb	search	search: {"labels":["Chunk"],"properties":["text"],"query":"relationship direction","topK":10,"filter
+5d8296e8ab13	2a23fd78774f7172	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+5ebdf2a5f414	2c2e5b92e75762f7	search	search: {"labels":["Chunk"],"properties":["text"],"query":"vector index","topK":10,"filtered":false}
+5ed0e8e14f9c	8a1abb9450a89d19	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"of sou*\"","topK":10,"filtered":false}
+5f885379aa65	b221533d4fad91dd	search	search: {"labels":["Chunk"],"properties":["text"],"query":"sou*","topK":10,"filtered":false}
+5fa7b0bf2307	c8cde322b6fd2965	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+5fa877e3a558	d9bca4362473075b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph \\+kotlin \\-python","topK":10,"fil
+603c5cc93e4c	b936587747edcb04	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+6087b20590b1	94eb23a685b3c9f9	search	search: {"labels":["Chunk"],"properties":["text"],"query":"foo*bar","topK":10,"filtered":false}
+612c7b9728b2	e05f0d1402c5ff5e	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"-only",
+6145733cbaf7	aa3784cb0e101eb3	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"partit
+62026efad209	e6d0323c92dad45c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"title:\"graph data\"","topK":10,"filtered
+62ebd171a328	769c932001300359	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"_a a_b\"","topK":10,"filtered":false}
+63a5bc4a8203	c2b7b49f8b72703c	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"p
+63abda167d7b	dc7298c81d8f403a	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+63d14c789b1e	007f70c5c2c236c2	search	search: {"labels":["Chunk"],"properties":["text"],"query":"� lone","topK":10,"filtered":false}
+6446bd8010fd	c6b8b4a4bd3b307a	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"kiw* me
+646a69b8ee78	668e81e0be794626	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"C:\\\" foo","topK":10,"filtered":false}
+64f953e33b79	bb3c7da901b7df38	search	search: {"labels":["Chunk"],"properties":["text"],"query":"query DSL","topK":10,"filtered":false}
+66cb15245ad0	71f870071006fe3e	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+66d7942848c0	154316f82c8e535a	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","topK":5,"searchK":4
+670086f0cfaa	69be67ea61e512b9	search	search: {"labels":["Chunk"],"properties":["text"],"query":"kotlin -python","topK":10,"filtered":fals
+677639df9ec3	cf27227f63c6bd78	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK":40,"amo
+67cd01a3780a	161619ac426ff2bb	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"Graph d
+67f3a2b9a8da	f465bd88f67c78ac	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"-only","topK":25,"filtered":false
+67f66246d8a9	6b3571be1af8b5b2	vector	vector: [1]
+682420e0c565	c4d7476f1979585c	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40,"among"
+6825d4260c14	bba78db3cdca9843	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"\"","topK":10,"filtered":false}
+69e4c91b6400	c29aa673f49c394d	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+69f043bf0e5a	473b52ae18208444	search	search: {"labels":["Chunk"],"properties":["text"],"query":"café","topK":10,"filtered":false}
+6a1ff0e21593	cae7da3406c6ffd2	search	search: {"labels":["Chunk"],"properties":["text"],"query":"ΟΔΥΣΣΕΥΣ ΑΣ-Β","topK":10,"filtered":false
+6a2cafa3113c	c0489f048a485a40	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"it's O'Brien","topK":25,"filtered
+6a655924da19	3468c81dcf6d4344	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+6b8b5c3a8b01	c3d6f8017512e55b	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","topK":5,
+6b9fb0abbd58	5936674afa42f176	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"graph data\" data* name:Ada","topK":10,
+6bb9c2899651	fba932a33c2103b7	search	search: {"labels":["Chunk"],"properties":["text"],"query":"schema marker","topK":10,"filtered":false
+6bcc9f962036	f6d2e12d0ab4a42b	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40,"index"
+6caaeae9ef2a	57708623a8fc4540	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40
+6d98fd077bb5	8d0b99c09afe8631	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+6dd13af5f4ff	497be2277c6309bb	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+6df8ca6b6069	a67d5b1a13042237	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"p
+6e00f9dd97ea	f7a4cb5483b2f0c1	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+6f96a5159622	7d2ce3c504517fac	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"Graph databases","topK":25,"filte
+6fad8b5dbca1	9bc3c367d91c8c27	search	search: {"labels":["Chunk"],"properties":["text"],"query":"vector index","topK":10,"filtered":false}
+6fc756e2b10b	f59a5c5e2e02b7fc	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"Graph data\" +snake_case data* -python
+6ffabbc3531f	7623df112ee9a697	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+70863076fa5f	fe060b291c1dbd8d	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"\"la la\"","topK":25,"filtered":tru
+70e86c742fa4	79493403bca31f12	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Oracle Text","topK":10,"filtered":false}
+70e97e171643	3c280ecc61fc73bb	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Memgraph","topK":10,"filtered":false}
+71046b1276c5	63d771b67087925f	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+7207c951c1b4	482af8d3d0fb60fd	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"C:\\\" and \"D:\\\"","topK":10,"filtere
+7220fa61deaa	dce172515e38a925	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"kiwis bird kiwi\"","topK":10,"filtered"
+726144096324	167c564708421163	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"\"graph
+72894f0219a5	3cb8fd9b7ddd3d52	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph\\ data","topK":10,"filtered":false}
+72b06b2ffa49	7cf6a0449f66046e	search	search: {"labels":["Chunk"],"properties":["text"],"query":"say \\\"hello world\\\"","topK":10,"filte
+72be4711da10	0271de6b1b5405ad	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10}
+73509b8a8da8	4b328a12d22dbb0e	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"एक किताब\"","topK":10,"filtered":false}
+739c4ad80802	8fae6986661eab26	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"\"graph data\" data* name:Ada","top
+7415c436ce40	b65a87724abc34ed	search	search: {"labels":["Chunk"],"properties":["text"],"query":"title:\"\"","topK":10,"filtered":false}
+7511f6ffe470	3d2b40513ab803c5	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"Graph databases","index":{"name":"m
+752a656f0b50	a24b49ca627dbdc2	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+75382e9b1a7c	a4b18681320eba18	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+754807be8f3f	d5c002ff316a9f7a	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10}
+756c6a021f75	4806bcf17a74729c	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"partition
+75769b443d5c	636e70ca71987a0b	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+759cb33dcec4	21ebee317f3f9d6d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"say \\\"hello world\\\"","topK":10,"filte
+75c5d337d50a	08a46b89e2874b5b	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"it's O'Brien","topK":25,"filtered
+769ae062a0e3	64058cfa5004bda8	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+77dcdec39253	9a78793ecc1cd592	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"p
+789145bf8ac9	84f77528c6ec63a6	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+7891b8fabd79	09ed4f878502211f	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+790240123497	7c25835e6f835293	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+7904789b90e7	02d3b95a6b6920ef	search	search: {"labels":["Chunk"],"properties":["text"],"query":"test containers","topK":10,"filtered":fal
+7997123b5202	f69b16437156981d	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+79ef4a925906	8e15c5839b8ddb97	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+7ab0c0f83de4	670696a6783f2b74	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+7b7867007e5c	933a2bcd7f66ed8b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph\\","topK":10,"filtered":false}
+7b8f1a3f01ef	5e3374df95b63e10	search	search: {"labels":["Chunk"],"properties":["text"],"query":"-only","topK":10,"filtered":false}
+7bc6c35c81b9	dbbc292099a5a288	search	search: {"labels":["Chunk"],"properties":["text"],"query":"+kotlin graph AND store -python NOT rust"
+7c2b2fb3b679	85b5c4c7837afa43	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Jinja","topK":10,"filtered":false}
+7c415ea1cc1a	1657312d0b9facda	search	search: {"labels":["Chunk"],"properties":["text"],"query":"title:\"graph data\"","topK":10,"filtered
+7c617fe68cd3	214c19f3579e92e6	search	search: {"labels":["Chunk"],"properties":["text"],"query":"+PN\\-4471\\-B order","topK":10,"filtered
+7e34bfc5f727	d4d8c410b520d72e	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+7e67786fb2e9	7bf7176b0e99eb57	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+7e7afc36d65c	931d8bb5d5f4954c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"a_1","topK":10,"filtered":false}
+7fb4b41b720b	a0462b5c4fb82198	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"partit
+7fb9a3575c17	d5f64b3905fbae3c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"100% of_it \\_x","topK":10,"filtered":fal
+7fdedee994d9	0f257ca7b41c3dae	search	search: {"labels":["Chunk"],"properties":["text"],"query":"optimistic locking stamp","topK":10,"filt
+7fedaed35dd0	5c306cbe999268ef	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+82d4ce73b876	49a2c0bee4581750	search	search: {"labels":["Chunk"],"properties":["text"],"query":"save all atomically","topK":10,"filtered"
+82f029d2a53f	851b38a007fbc5bf	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"kiw*\"","topK":10,"filtered":false}
+8367e3d12f26	00191fdd61e66c64	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"Graph d
+8375f597ba2e	08b3dc06837d76d0	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+83b68d14a9a4	88506c9f121398af	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph \\&\\& store \\! python","topK":10,
+84511f877387	7c64bf4148970426	search	search: {"labels":["Chunk"],"properties":["text"],"query":"body:\"of sou*\"","topK":10,"filtered":fa
+847efd42fc67	76caa9ac3891f781	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+84a7cd05d1dc	bec76542f10fe3e2	search	search: {"labels":["Chunk"],"properties":["text"],"query":"keyset pagination","topK":10,"filtered":f
+84f0f9ba7e3b	6557e1cb055aba01	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"pre*\\\" foo","topK":10,"filtered":fals
+8535e41c6848	a565fc4f9cdfedb7	search	search: {"labels":["Chunk"],"properties":["text"],"query":"keyset pagination","topK":10,"filtered":f
+8689f83fa722	5865a6151190c1b2	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"partition
+86ba89200f9c	1cf10af2e4558a8d	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"it's O'
+86c5400b9f5f	e41681286b40e74d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"1½2","topK":10,"filtered":false}
+86eb2a379d00	0ec90cd391526005	search	search: {"labels":["Chunk"],"properties":["text"],"query":"kotlin -python","topK":10,"filtered":fals
+870b4ce18f3b	f4e642b1e0b4898f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"एक किताब\"","topK":10,"filtered":false}
+87179c6ac756	fb9d80020c6af3a7	search	search: {"labels":["Chunk"],"properties":["text"],"query":"emoji 😀 x","topK":10,"filtered":false}
+87431c7d7ba4	bf979f6ecb68d7c7	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"Graph d
+87c46d31f6ab	20deaa81b1f075bd	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+87e0eee8445b	81efa48a7c3e7109	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"graph +data -noise","topK":25,"fi
+881767cf0948	3297b44ad26f2977	search	search: {"labels":["Chunk"],"properties":["text"],"query":"café","topK":10,"filtered":false}
+885198afc13f	92407cc67db3682d	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"graph +data -noise","topK":25,"fi
+8887bdbd3265	d5eb7064dbdd8a2b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"pgvector","topK":10,"filtered":false}
+898c8be585d5	e2b0a7ed3ba1e262	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"-only","topK":25,"filtered":false
+8997ef07c0f0	ebf005c99d278d30	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"of sou*\"","topK":10,"filtered":false}
+8a16d05f6d35	d0b742822c83017a	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+8a7e76260898	c5bf3100624d5c3a	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"alias":"d
+8a91ec557924	4806bcf17a74729c	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"partit
+8a962e3c3984	bbfe0abfe19c1d0e	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+8a9cf372c9f6	34939d330f09f9c1	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+8bc3ad80bbfd	222fad8a093da8bc	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+8c0838bd0ce6	b0db6c644a4f280f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"C:\\\" and \"D:\\\"","topK":10,"filtere
+8c56824a7d54	ac5959f4932c3435	search	search: {"labels":["Chunk"],"properties":["text"],"query":"bⅻb","topK":10,"filtered":false}
+8d5ec7f41493	6f5a4cf9f9d5e19c	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"partit
+8d7b2447a9b3	084f3bafeadffafc	search	search: {"labels":["Chunk"],"properties":["text"],"query":"c++ (.*)","topK":10,"filtered":false}
+8e26044c4985	9b7d1d586ed3b7be	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","topK":5,
+8e6253b78641	fa723c1f143ac639	search	search: {"labels":["A"],"properties":["t"],"query":"x"}
+8f701186d731	3201ccc47500877b	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"p
+8fa896070bd5	fb36fa5c174522df	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"partit
+913abfa2e33b	e8e0d364de70bac6	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph +data -noise","topK":10,"filtered":
+91da7c7e04f8	37348e77994042d5	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"Graph databases","index":{"name":"m
+91ded1b954ac	f86ef45fdc65c14a	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+91ed5efec848	69029d47ebc225cf	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"graph +data -noise","topK":25,"filt
+92574e02a7b7	8672b896d6fc5c5d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"kiw*\"","topK":10,"filtered":false}
+92e28fa60fe6	485105ee2488342c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Cypher on a relational database","topK":1
+93560ab74e1f	db497f0f2755779f	search	search: {"labels":["Chunk"],"properties":["text"],"query":" ","topK":10,"filtered":false}
+9388ef1682ca	1df680bd94fe3593	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+93a24a0b8c66	7fa374f3f878d7ae	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+9401bf9ad8eb	22b15e19af15c51a	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"\"la la
+947093a68115	b75ea03f0d2a222c	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10}
+94fad00bbbfd	87bd4cbae464dace	search	search: {"labels":["Chunk"],"properties":["text"],"query":"A1Σ x","topK":10,"filtered":false}
+95aacb46dc07	cbad981be8c8b5a5	search	search: {"labels":["Chunk"],"properties":["text"],"query":"it's O'Brien","topK":10,"filtered":false}
+9623b8f4a394	e62b8ce9d5503f0f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph AND","topK":10,"filtered":false}
+9652e0087bf2	235e9a8b0453b735	search	search: {"labels":["Chunk"],"properties":["text"],"query":"ΟΔΥΣΣΕΥΣ ΑΣ-Β","topK":10,"filtered":false
+96b4a3a5b072	597fe3eb8221c950	search	search: {"labels":["Chunk"],"properties":["text"],"query":"m²x","topK":10,"filtered":false}
+96bb99507d41	77c4cbef65e72a51	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"kiwis kiwi\"","topK":10,"filtered":fals
+96bbc81d5356	832cec45f0558e96	search	search: {"labels":["Chunk"],"properties":["text"],"query":"� lone","topK":10,"filtered":false}
+96cd8d4d4cc9	0fd0ce9313356553	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+96d3540d7971	59cdf32412c4a621	search	search: {"labels":["Chunk"],"properties":["text"],"query":"name:Ada","topK":10,"filtered":false}
+9702972ef501	20deaa81b1f075bd	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+97b27fa7217a	1051cf63f45dd66a	search	search: {"labels":["Chunk"],"properties":["text"],"query":"polymorphic subtype","topK":10,"filtered"
+97d1ecebb2eb	bc4d66f0a519481b	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+9831cd22a884	cab697ac7f705d06	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+98370eaf80fa	6170568fc526e258	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+988373e3c3fe	a68196f44f07012a	search	search: {"labels":["Chunk"],"properties":["text"],"query":"title:\"\"","topK":10,"filtered":false}
+98e425dae4f2	e3f1b71cbe72145c	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","topK"
+98ed235d480d	03b462a9c16d9517	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"graph pre*\"","topK":10,"filtered":fals
+98ed38c21f17	f6f454ae82b34af5	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"\"graph data\" data* name:Ada","t
+9901b7e2b439	61d9a57f9be434f5	search	search: {"labels":["Chunk"],"properties":["text"],"query":"kotlin NOT python ! rust","topK":10,"filt
+99a1ea4a6263	72214d76a948d3f7	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","topK":5,
+99f60f31cbf4	49090eebbe7a8cbd	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40,"among"
+9a2b67e837b4	3693b745752d5c38	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"foo\\\nbar\"","topK":10,"filtered":fals
+9a2d150a8893	63412799c527be8e	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK":40,"amo
+9a2ffea49fa5	2d29ce3d2b617cd4	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+9a62ea41d050	758b4b76d2568dd1	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"of sou\\*\"","topK":10,"filtered":false
+9ae3fc8da4f7	1b0e2e63fa1f804d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"pgvector","topK":10,"filtered":false}
+9b08670b63c2	969758a68f01b9c5	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+9b81ef828552	d8618d64ae776377	search	search: {"labels":["Chunk"],"properties":["text"],"query":"100% of_it \\_x","topK":10,"filtered":fal
+9ba289ca74d1	c3d47fc08743c378	search	search: {"labels":["Chunk"],"properties":["text"],"query":"bⅻb","topK":10,"filtered":false}
+9bfe1195e005	7143b84997147a39	search	search: {"labels":["Chunk"],"properties":["text"],"query":"emoji 😀 x","topK":10,"filtered":false}
+9bfe9eaa102f	c93e7f12158089bd	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+9c381b4a0ff4	9fffc63026f919b6	search	search: {"labels":["Chunk"],"properties":["text"],"query":"connection provider","topK":10,"filtered"
+9c752efd2e2a	cd8d1526ce11e649	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Spring Boot configuration","topK":10,"fil
+9cb5e16cdb6f	ed17b70b3bfc8b53	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"p
+9d3d7bea5b90	402af11221aa2d4b	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"\"la la
+9d53e55780ab	c5d199a32fdf4745	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","topK":5,"searchK":4
+9ddbdd755527	5a3ca708bc099702	search	search: {"labels":["Chunk"],"properties":["text"],"query":"кот","topK":10,"filtered":false}
+9e867ebc8def	1c2885346b7b739c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"a1 a12\"","topK":10,"filtered":false}
+9f3c66eeb2af	044b872ac65012ed	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+9f7804b36c7c	3cfe998ed5bae0f1	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+a0842dcea13a	f3ad183a1cb93663	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"partit
+a090319ef3a0	0271de6b1b5405ad	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+a16b975d8bb5	b414ea1774826c65	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40,"index"
+a1a9b88faf90	10df2bc4962236ff	search	search: {"labels":["Chunk"],"properties":["text"],"query":"bⓐb","topK":10,"filtered":false}
+a2c1c63b8b6f	e38d581f068ad681	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+a2f010df2430	cc4bcfd34b2e09be	search	search: {"labels":["Chunk"],"properties":["text"],"query":"full-text search","topK":10,"filtered":fa
+a2f68ead153f	7a092a99637a43a7	search	search: {"labels":["Chunk"],"properties":["text"],"query":"save all atomically","topK":10,"filtered"
+a3472bd4acc8	2aaa06bc55d3ae00	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"_a a_b\"","topK":10,"filtered":false}
+a3799a2ab03e	a9bc24440096ca9f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"title:\"\"","topK":10,"filtered":false}
+a38fe6930437	457d1164c67684bd	search	search: {"labels":["Chunk"],"properties":["text"],"query":"-only","topK":10,"filtered":false}
+a3c49504dae4	d5128064c20d6adf	search	search: {"labels":["Chunk"],"properties":["text"],"query":"pre*","topK":10,"filtered":false}
+a446c50b571d	599a071a2cb55571	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"Graph databases","index":{"name":"m
+a45027043e2b	b817c62877b0c5d2	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"ki kiwi bird\"","topK":10,"filtered":fa
+a4731726c1fd	12148f10cbd4dc44	search	search: {"labels":["Chunk"],"properties":["text"],"query":"kotlin NOT python ! rust","topK":10,"filt
+a49e02f5b790	cba0a3fc8edf69c9	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"_a a_b\"","topK":10,"filtered":false}
+a4d7a39c2277	d441d9f691301264	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"Graph databases","index":{"name":
+a4de34a002a0	42da8d9ec05617a4	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+a517be466504	39001cb305ccc059	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+a5a0fb5ff84e	ea71428611380fc6	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"Graph databases","topK":25,"filtere
+a5bb9df6bef1	2a89f226b1357cbf	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph","topK":10,"filtered":false}
+a61ace4273b2	19208972174b591c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"pre*\\\" foo","topK":10,"filtered":fals
+a7026bb5c9c1	74ad2e666ec86dbb	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40,"index"
+a762248ab512	3d52ade3d3656016	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+a7c6e0fece70	469f4fd35f9fae1d	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"-only","topK":25,"filtered":true}
+a8fa06567297	64b06a75c46c2158	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"p
+a9407dec1807	7395b4d9414580c2	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10}
+a95c972f7eef	618da088a0c441e6	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40
+a96d4a1e9349	7994767719ededf5	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"graph +
+a97d7ef909db	d26b2a4cc4a15b17	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+a9a1618534d2	a263ae8ec5622e4c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"kiwi","topK":10,"filtered":false}
+a9d1057c92e3	07d1f2d0c179056c	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+aa588f11e2e4	50d40ef2d957c218	search	search: {"labels":["Chunk"],"properties":["text"],"query":"optimistic locking stamp","topK":10,"filt
+aa895d597221	dd696cf8d7d3eb70	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+aace075c98dc	b4a1697942423d2d	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+abdffd36ba8d	6b1d4ee858fcb5f1	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+ac297f310b26	c34a9bf93d37bca9	search	search: {"labels":["Chunk"],"properties":["text"],"query":"a.b","topK":10,"filtered":false}
+ac3d6c994e1a	6d9df6ef03b764c0	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+acd80c7120e5	56d6a0a2f5b4a22d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"m²x","topK":10,"filtered":false}
+ad302c2c5f8a	4b42ee81af88dfc6	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+ade949f760ec	c2b7b49f8b72703c	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+ae20092143b3	38de577edfe13abd	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+af044ec3ccb1	bb784357fdd3ecbf	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"index":{"
+af6495915d31	6859b897cb7b02ff	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"la la\"","topK":10,"filtered":false}
+af8ed252e2d9	4dd3f0dca306122a	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+b0f67b888d73	f1ccc3f3bb71acad	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"p
+b1751994e965	8796ff9eb60338a4	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Memgraph","topK":10,"filtered":false}
+b1dba281d6c9	8082944600d0dd4b	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+b24bba95bc81	263dcbded2dcdc6a	search	search: {"labels":["Chunk"],"properties":["text"],"query":"name:Ada","topK":10,"filtered":false}
+b250f5e153c1	2f543bef363d5154	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+b2e09f0ae3ff	f92214db310415a5	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"Graph d
+b373a26d8974	2efa6ee0b66d20e9	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"kiwi kiwis\"","topK":10,"filtered":fals
+b382a268236d	65934d5e19d77052	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph","topK":10,"filtered":false}
+b3efcf05eb01	11c6ec4e4dec6235	search	search: {"labels":["Chunk"],"properties":["text"],"query":"schema marker","topK":10,"filtered":false
+b42a3085517e	8392cf7c3e686eb6	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Oracle Text","topK":10,"filtered":false}
+b43088179091	15d12682012b0bb3	search	search: {"labels":["Chunk"],"properties":["text"],"query":"polymorphic subtype","topK":10,"filtered"
+b571c5c20070	ac72df81fb3acf98	search	search: {"labels":["Chunk"],"properties":["text"],"query":"a.b","topK":10,"filtered":false}
+b5b45877b4ba	eac43de0758d5578	search	search: {"labels":["Chunk"],"properties":["text"],"query":"A1Σ x","topK":10,"filtered":false}
+b5cd9c9a1b43	f38654bee4340418	search	search: {"labels":["Chunk"],"properties":["text"],"query":"cascade delete","topK":10,"filtered":fals
+b691fa4012fe	12949b5163277a40	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"graph data\" data* name:Ada","topK":10,
+b6bd7dbea5e0	961682087fc2803a	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+b6cdde56e5af	7d331787c94e1a7e	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+b6d499f562f1	b9a878246371f2c7	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"of soup\"","topK":10,"filtered":false}
+b71dbfa8c1b2	3515e4445a0f4a07	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+b760b21842b4	cba389358cf83158	search	search: {"labels":["Chunk"],"properties":["text"],"query":"100% of_it \\_x","topK":10,"filtered":fal
+b7f4a24c52de	4f7b1c24d471ac48	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"\"la la\"","topK":25,"filtered":f
+b82b2376cb1f	8dfcdfc93a01dd77	search	search: {"labels":["Chunk"],"properties":["text"],"query":"pgvector","topK":10,"filtered":false}
+b8f3af86e12e	cbb598478b472538	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph\\","topK":10,"filtered":false}
+b8f5d1246d62	ae3a6a152aa59d5d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"graph pre*\"","topK":10,"filtered":fals
+b8f8cd52b893	852a7f91e67a2630	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+b96929ba4d38	43be1fad12d95a05	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+b9c38871cee2	f60ea709fe30d1cf	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+ba2a8392f53b	a1d7ed455a678727	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+bb52e2674d89	ff13a48928ce24d6	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+bbfeb447799f	7762fdb9abc704f8	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"kiw* me
+bc62f620f19a	0ff6e7c788db4d5b	search	search: {"labels":["Chunk"],"properties":["text"],"query":" ","topK":10,"filtered":false}
+bc7c64c9997f	6b3e0339390034ac	search	search: {"labels":["Chunk"],"properties":["text"],"query":"+PN\\-4471\\-B order","topK":10,"filtered
+bdba7871ec01	31c1fb4377feda9e	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"a
+be33bb270d48	9eaa191e37b018fd	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Graph databases","topK":10,"filtered":fal
+bf4d554880dd	e14fed3bd0938f21	search	search: {"labels":["Chunk"],"properties":["text"],"query":"foo*bar","topK":10,"filtered":false}
+bf6d0d62dfd4	68034e9e857cb449	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+c03798fd73a8	f0f2ee4c9444fc10	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph \\&\\& store \\! python","topK":10,
+c0a20027f02b	cf8039e15d3d2b38	search	search: {"labels":["Chunk"],"properties":["text"],"query":"near about","topK":10,"filtered":false}
+c0b239bb79ed	8fea5d922f28fc21	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10}
+c170be83b68a	cddd89068065c232	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK":40,"amo
+c1bf9076d1d3	9436547b7ea48de3	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+c1ecaefeee60	d0a69cfe5356f657	search	search: {"labels":["Chunk"],"properties":["text"],"query":"٣٤","topK":10,"filtered":false}
+c204763902d4	0392924eafb174d2	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+c2048dab908f	320d2200b69a5c49	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Graph databases","topK":10,"filtered":fal
+c21134875db0	b7ee06d365cf57c1	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+c21da1b297b5	95b0359457c1bb73	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Memgraph","topK":10,"filtered":false}
+c23a6b666ebe	aa870289a0acb8e3	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"say \\\"hello\\\" now\"","topK":10,"fil
+c25bf8d8b509	8312a0236e98e017	search	search: {"labels":["Chunk"],"properties":["text"],"query":"a_1","topK":10,"filtered":false}
+c37f9d643163	eddc40b4f0c7d92b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"it's O'Brien","topK":10,"filtered":false}
+c3b1cf590be8	041c33ba996a9c46	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+c40a19666d81	93b8ea79670fee34	search	search: {"labels":["Chunk"],"properties":["text"],"query":"kotlin -python","topK":10,"filtered":fals
+c44f094c67b3	59c85c27f50c9faa	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+c53e953ef224	656c429004bd3e9b	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+c5bf281aff0e	a4e1b695f72c8d2a	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+c5d129a5d115	adf60eaca2bc8538	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+c5f01574fe50	078ea9fb911781fb	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"alias"
+c6f4eadac50c	f9a3f1b2e094169b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"m\\²x","topK":10,"filtered":false}
+c739c6a49e42	099d4811a4c9365a	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+c73b0438c0eb	b2313fb76765e618	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"partition
+c82e588ddd3b	8c39a2dfec67a7be	search	search: {"labels":["Chunk"],"properties":["text"],"query":"C:\\Users\\bob","topK":10,"filtered":fals
+c98a43b7a589	b8ceec368daa5231	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK"
+c994a98da7b5	aca0a03a00e994d4	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"\"","topK":10,"filtered":false}
+c9c8dd01f08c	2300c930321dcea7	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+ca2226507939	3cd7d35a0250215a	search	search: {"labels":["Chunk"],"properties":["text"],"query":"+kotlin","topK":10,"filtered":false}
+cb271373cada	dfc78f0a83a950f5	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"a1 a12\"","topK":10,"filtered":false}
+cb570c5e3d9a	7395b4d9414580c2	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10}
+cbf96c01bf9e	97b7180f2c20b6d1	search	search: {"labels":["Chunk"],"properties":["text"],"query":"İstanbul STRASSE ǅemal","topK":10,"filter
+cc123dd20ae6	897a11bccbea0e47	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+ccc0a3f98a4e	03cf9ff86970cfc9	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"index":{"
+cccb5b98c7e3	5b1cd0f9488d5618	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph NOT \\! python","topK":10,"filtered
+cd3d1e59196a	a7b3486aaeb2f3a3	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"a
+cfa46eedba62	bf596d573391f7a7	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Spring Boot configuration","topK":10,"fil
+d0086f164e6e	eef0cd48abe91867	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+d08ee3127b62	990ed6d94dadcc35	search	search: {"labels":["Chunk"],"properties":["text"],"query":"C:\\Users\\bob","topK":10,"filtered":fals
+d0ce9fabca10	aa315002cd9db7ad	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph AND","topK":10,"filtered":false}
+d1230c51e0da	832f35b5f8160f97	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+d146c54415b2	3543197b61c39bdc	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","topK":5,"searchK":4
+d169a63eb232	3a649bc4d8296b6b	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+d17e259564e6	631347d33e58f21f	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+d19b4d5bd114	543cf2e8e8c4c18b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"keyset pagination","topK":10,"filtered":f
+d1c81324ca57	9d5b1076d237c72b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Jinja","topK":10,"filtered":false}
+d1ddabd43066	a2a154811db4f259	search	search: {"labels":["Chunk"],"properties":["text"],"query":"title:\"graph data\"","topK":10,"filtered
+d30fddaba661	9075c4f8f1436177	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"foo\\\nbar\"","topK":10,"filtered":fals
+d318507c81f0	37035483485be37d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"full-text search","topK":10,"filtered":fa
+d3921fbac2bb	d5b6e71e1a922f22	search	search: {"labels":["Chunk"],"properties":["text"],"query":"-only","topK":10,"filtered":false}
+d3cf29ab6257	07c7d28352168a60	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+d5039a1d1846	1c3619c941472504	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph AND \\&\\& store","topK":10,"filter
+d5321ef3b1b4	25a4bc4aba4790e2	search	search: {"labels":["Chunk"],"properties":["text"],"query":"किताब","topK":10,"filtered":false}
+d5e288a159f7	e52cca4850baaeb5	search	search: {"labels":["Chunk"],"properties":["text"],"query":"transaction rollback","topK":10,"filtered
+d630c71e7fa8	7c64bf4148970426	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"of sou*\"","topK":10,"filtered":false}
+d749fa75d13d	e8c8b4ade7d29be5	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+d7a76e0f45f5	9b4e429c5e01f92f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"+PN\\-4471\\-B order","topK":10,"filtered
+d80e40d6da7c	b08807b6f3ec6098	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+d960bf2a5238	6495d61b6e35a6b6	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40
+d99501bbcab4	a55caffdbdacd639	search	search: {"labels":["Chunk"],"properties":["text"],"query":"property bag","topK":10,"filtered":false}
+d9c95f582618	7324a3c31e477b2c	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK"
+da2320f7f614	c82c4071eb4548c0	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40,"among"
+da5436d910f1	8e901b39905f96d0	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+db475332ea4f	daf70046c8029dfa	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+db705dc45db1	ac036a9869648a8a	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+db97ac32e964	0d3178cbd34ebd2a	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10}
+dbb4cd7fa62b	651f99f694034062	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10}
+dbc586180451	3a62b01806aa76a2	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40,"among"
+dbcafc098c54	fe4fee5ca71e47c9	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+dbe7aa845b23	c4537416a57eec4d	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"it's O'Brien","topK":25,"filtered
+dc093b615c02	93c5d2d1f6e7fcfb	search	search: {"labels":["Chunk"],"properties":["text"],"query":"agent process persistence","topK":10,"fil
+dc563e39225c	8300d74271e3e9ff	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+dc567e037cdd	abd56c02d53c6532	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40,"among"
+dc57585fcc01	2fe5b8168fd89ff4	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK"
+dc95eb402725	e6d0323c92dad45c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph\\ data","topK":10,"filtered":false}
+dc9764958898	af1ff360ce7b47e0	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+dcdd96ea4bc5	457d1164c67684bd	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"-only",
+dd93f1e04caf	4c1c700963a40e2f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"*","topK":10,"filtered":false}
+ddc432d756c5	93f5d57de0968a8e	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40
+de38ce8f2fc6	4e6dd9c4d79b206b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"agent process persistence","topK":10,"fil
+de8cfcb9e263	580f30a94abeeddb	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+dee62bd07e4a	316800d1037c439b	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"of soup\"","topK":10,"filtered":false}
+dfda69d690d3	3ab8210ee3d7edb9	search	search: {"labels":["A"],"properties":["t"],"query":"x","topK":2147483647,"filtered":true}
+e0ffa702a831	a848df6f5cd27856	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+e11186b0e610	ffb2ac35ac414c46	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+e12abdd876dc	a34361bd9a29ec10	search	search: {"labels":["Chunk"],"properties":["text"],"query":"optimistic locking stamp","topK":10,"filt
+e15eb3aa2652	6eff1733522277a8	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"\"graph data\" data* name:Ada","top
+e1685d7e5068	1f15ba27456b30e4	search	search: {"labels":["Chunk"],"properties":["text"],"query":"DOMAIN\\user","topK":10,"filtered":false}
+e304c5eb19f0	aed77459ad3af39c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"кот","topK":10,"filtered":false}
+e36d41a93158	33b396f1b8ce9e02	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"it's O'Brien","topK":25,"filtered":
+e3751c289925	41257c345c817af0	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"p
+e3873ecd6081	c062e432c6b33939	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+e3b0c44298fc	0fa586509e51da8c	-	-
+e4dcf43a174f	8421b039b3813e79	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"kiwi kiwis\"","topK":10,"filtered":fals
+e5522a59c602	3dab9154699bd13a	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"say \\\"hello\\\" now\"","topK":10,"fil
+e58424bb167f	3066e97a61a7882f	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+e5cc4eccaec1	6b3a33c35bad0e99	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+e61b2ec8b3b5	b55dba1cdf68e09e	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Jinja","topK":10,"filtered":false}
+e6721af2e846	457d1164c67684bd	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"-only","topK":25,"filtered":false
+e682c9ab5fd0	984aeb6b424f02a1	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+e7010d286d32	8d26125ea7fad668	search	search: {"labels":["Chunk"],"properties":["text"],"query":"pre\\\\*","topK":10,"filtered":false}
+e735b16fbf10	dc7298c81d8f403a	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+e748a75e6014	c691acc8484996d9	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+e7d626d950cd	31753d1a31106dae	search	search: {"labels":["Chunk"],"properties":["text"],"query":"kiw*","topK":10,"filtered":false}
+e8e9fc17e976	2af798066e4cb8dc	search	search: {"labels":["Chunk"],"properties":["text"],"query":"pre\\*","topK":10,"filtered":false}
+e901aae551ea	a4494b2360f0d7f4	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+e992447c1d80	07b01c2bf431e1c1	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK"
+e992d0b17ceb	d02db371377c1c0d	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+eacd060334a6	8ae5338e1c79415f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"b²b","topK":10,"filtered":false}
+eb2563261d08	dc245b3a0b771e19	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","topK":5,
+eb2e96e612f0	e217c5f4ce821e44	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"kiw* melon","topK":25,"filtered":tr
+eb45b47913dc	8e2591c3f4216954	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"searchK":
+eb8a755674ff	d17d29b30c456aee	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+ebaa73b3db3f	e8c8b4ade7d29be5	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+ec48658e7466	3068a0b49b8cb621	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+ec6b342fbfc9	d7ebfbbfea2e2f22	search	search: {"labels":["Chunk"],"properties":["text"],"query":"m²x","topK":10,"filtered":false}
+ec710bb7285f	e2d509c55bb8b56c	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+ed61d2391084	6d14e0127e387efa	search	search: {"labels":["Chunk"],"properties":["text"],"query":"graph AND \\&\\& store","topK":10,"filter
+ed9e0d00ec77	993840deed3a7fbf	search	search: {"labels":["Chunk"],"properties":["text"],"query":"test containers","topK":10,"filtered":fal
+edcbb99764ee	eea7f012fd40b259	search	search: {"labels":["Chunk"],"properties":["text"],"query":"*","topK":10,"filtered":false}
+ee0955cb9880	94d95fc4d1143f03	search	search: {"labels":["Chunk"],"properties":["text"],"query":"cascade delete","topK":10,"filtered":fals
+eee64cd4512a	3c2bc33b3e8d5e7e	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s
+ef9b9fd44f15	1b9a3bbd4e02f500	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+efb75d2a302d	2fb721e015f05e7d	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK":40,"amo
+efd423542d26	bce8b5a1e2e2ff3b	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+efdfa1e14e82	491756081d25a2a9	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+f01367dbbad3	f235a68b412adf1e	search	search: {"labels":["Chunk"],"properties":["text"],"query":"foo\\bar","topK":10,"filtered":false}
+f02347495db2	dd7b4009497cb1ae	search	search: {"labels":["Chunk"],"properties":["title","body"],"query":"\"graph data\" data* name:Ada","t
+f11c1e9ccd08	a8fc2b3f620baa91	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"\"graph data\" data* name:Ada","top
+f122d3d2e477	3f28b65b0fd659d4	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+f12bb1a86393	4e8463e22528726f	search	search: {"labels":["Chunk"],"properties":["text"],"query":"transaction rollback","topK":10,"filtered
+f1fafe8a5b44	20e45b4a1c951f5b	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"-only",
+f255f35ba5cb	6844ead7a5c0561c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"kiwis kiwi\"","topK":10,"filtered":fals
+f26979ade886	158160085d2781ca	search	search: {"labels":["Chunk"],"properties":["text"],"query":"query DSL","topK":10,"filtered":false}
+f333510172d7	0eaa13d9d5b082fb	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+f34ee56f7db9	69055a6780a7cfa6	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","topK":5,"searchK":4
+f52d8ca2505c	1f4c3026dc44e49b	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+f572e526c7e2	36dd680a3ba2efc7	search	search: {"labels":["Chunk"],"properties":["text"],"query":"transaction rollback","topK":10,"filtered
+f610af7bf5c1	04e07e1d666e2cb5	search	search: {"labels":["Chunk"],"properties":["text"],"query":"bⅻb","topK":10,"filtered":false}
+f6612a0a0522	170637722357ce74	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+f67fd3589af0	04deb61d25f4d482	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"a1 a12\"","topK":10,"filtered":false}
+f68266029738	4f61b3010a502249	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+f7092c86970b	9060c89e9cba6faa	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","topK"
+f7289a27b71e	7c257e120edccb7d	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+f75cd411306c	4597eca13e5ba0f5	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"kiw* me
+f79b6c688b6a	4c3426ef2ab2a2ff	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"foo\\\nbar\"","topK":10,"filtered":fals
+f7c540953a36	62f340dc493764c8	search	search: {"labels":["Chunk"],"properties":["text"],"query":"save all atomically","topK":10,"filtered"
+f83a70bed5d8	069a65f255b891e5	search	search: {"labels":["Chunk"],"properties":["text"],"query":"+kiw*","topK":10,"filtered":false}
+f9b5fed6425e	612ac4d36b1aacc2	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+f9ee9f162629	5f83ee91d06b0c14	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+f9fd3667a77d	04c80f7c058f1f43	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,
+fa5593405de5	8d50f50d1208e521	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","topK":5,"searchK":4
+fa5a9cdd5719	2547e56f2c84abe0	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"C:\\\" foo","topK":10,"filtered":false}
+fa832e8904c0	b9c3e571f8afe73e	search	search: {"labels":["Chunk"],"properties":["text"],"query":"bⓐb","topK":10,"filtered":false}
+fa886a9548c0	79f68db8fd56defb	search	search: {"labels":["Chunk","Doc"],"properties":["text"],"query":"Graph databases","topK":25,"filtere
+faafc4da5cd3	e27f723b4c58d234	search	search: {"labels":["Chunk"],"properties":["text"],"query":"Cypher on a relational database","topK":1
+faef10189914	09b0b8194f342413	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+fb2fe445a79d	8639168403c1310e	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10,"
+fb95ce5dd15c	91f15089df95bd8a	vector	vector: {"labels":["Do'c\\x","Ch\"un`k"],"property":"emb'e\\d \"x\"","similarity":"EUCLIDEAN","size"
+fbac6be58d9d	489097998e5ee4fc	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+fbad9d9270b3	15b622298416e0f1	search	search: {"labels":["Chunk"],"properties":["text"],"query":"\"ki kiwi bird\"","topK":10,"filtered":fa
+fc8ff6ef4fe4	56d6a0a2f5b4a22d	search	search: {"labels":["Chunk"],"properties":["text"],"query":"m\\²x","topK":10,"filtered":false}
+fe1ea7113551	6173be8ea8409ced	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","topK":5,"searchK":40,"amo
+fe47b226afae	b8547259bf72e39c	search	search: {"labels":["Chunk"],"properties":["text"],"query":"kiw*","topK":10,"filtered":false}
+fe652dad98ce	f2f06a3bd3437b05	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10
+fe7cef93f992	e33d182a3c9078da	search	search: {"labels":["Chunk"],"properties":["text"],"query":"kiwi","topK":10,"filtered":false}
+fe9b9cc0f8df	68a25fc88e980d6a	search	search: {"labels":["Odd Label","Q'uote\"d`"],"properties":["the text","a.b","it's"],"query":"graph +
+fed066760c6b	6a58744233dfe35f	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"search
+feea7050d57e	79c74222540d8214	vector	vector: {"labels":["Do'c\\x"],"property":"emb'e\\d \"x\"","similarity":"COSINE","size":3,"topK":10}
+ff14796a6d3c	dac84244a791fc30	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"alias":"d
+ff7153969866	2896b332bde52ebd	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"EUCLIDEAN","size":3,"topK":10,"partit
+ffca3126742a	96868be3d3894df8	vector	vector: {"labels":["Doc"],"property":"embedding","similarity":"COSINE","topK":5,"searchK":40,"among"
+ffddb908afb6	608af0313a5955f3	vector	vector: {"labels":["Doc","Chunk"],"property":"embedding","similarity":"COSINE","size":3,"topK":10,"s

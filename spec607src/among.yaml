@@ -1,0 +1,367 @@
+# A search among ids: for each of a set of nodes, named by id, its nearest among the others of the set, as a library's
+# loadNearestAmong(ids, topK, threshold, searchK, neighbours) gives it. See README.md.
+#
+# A step names the label, the embedding's property and its index, the ids as a caller gives them, topK, and where it gives
+# them a threshold, a searchK, `idType`, the type of the label's @NodeId (`text`, as where it's left out, `integer` or `float`),
+# and `neighbours`: `all`, every other node of the set, or `after`, only those after the node in
+# the ids, so each pair comes back once. A library gives the ids to the module in its id type's own order, here text by
+# code point and a number by value, so a step gives them in any order, and a repeat once. On a SQL store the library gives each id as its JSON,
+# as a lookup by id reads it (an integer as its digits, a text quoted), and a root is found as that lookup finds it, through
+# the index over the id (drivine4j#868). Its `rows` are, for each id of a node that holds an
+# embedding the search can measure, in that order, the node's neighbours, best first, each its id and score, as the
+# module's statement gives them (VectorSearch, `{seed, near}`), on a graph engine each with its place too, `pos`, by which
+# the library gives back its own id (`VectorPlan.places`) and which `rows` leaves out; an id of no node, or of a node
+# without such an embedding, has no row.
+#
+# The stores are neo4j, memgraph, falkordb, postgres, oracle and sqlite; `graph` names the first three and `sql` the rest.
+# A runner empties the graph, makes each of `indexes`, as the schema API ensures a spec (store.yaml's DDL), writes `graph`,
+# and waits for the indexes to hold it (CALL db.awaitIndexes() on Neo4j), before each case.
+#
+# The answer is exact: every pair of the set measured. A search with no searchK measures every pair on every store,
+# whichever neighbours it keeps, and so does any search on SQLite, and on Postgres and Oracle with no index made; one with
+# a searchK goes through the index where one is made, and is approximate. On a graph this small an index finds every node,
+# so a step with a searchK of 10 or more gives the exact rows on every store. Where a step's search goes through an index,
+# the module warns that its answer can be incomplete: `warned` lists the stores it warns on.
+#
+# Scores, as vector.yaml's: on a cosine index (1 + cos) / 2, on a euclidean one 1 / (1 + d²). Each is compared within
+# 1e-6, as Neo4j's and FalkorDB's are float32s. Of two neighbours that score alike, the one placed first among the ids
+# comes first: its id first in its type's order (liberation-data/drivine-cypher-spec#412), on every store. That
+# decides only scores that are exactly equal, and Neo4j and FalkorDB score in float32, so two pairs equal in exact
+# arithmetic can differ in their last bit on one store and not on another: a step rests on a tie only where it is exact
+# in floats too, as of two embeddings that mirror each other about a third. On a cosine index an embedding of no length,
+# all zeros, has no direction, and is measured against no other: it is neither a seed nor a neighbour. A pair whose
+# embeddings differ in size has no score, and is left out; no step holds one, as Memgraph refuses to write one to a
+# label with an index, and FalkorDB refuses to measure one.
+#
+# Where a store gives something else today, `today` says what, and the issue, as in search.yaml; a library holds such a
+# step in its own HELD list until the issue's fix lands. `today` is not read.
+
+graph: |
+  CREATE (:Doc {id: 'a', embedding: [1.0, 0.0, 0.0]}),
+         (:Doc {id: 'b', embedding: [0.8, 0.6, 0.0]}),
+         (:Doc {id: 'c', embedding: [0.6, 0.8, 0.0]}),
+         (:Doc {id: 'd', embedding: [0.0, 1.0, 0.0]}),
+         (:Doc {id: 'e', embedding: [-0.6, 0.8, 0.0]}),
+         (:Doc {id: 'f', embedding: [-1.0, 0.0, 0.0]}),
+         (:Doc {id: 'x', embedding: [0.96, 0.28, 0.0]}),
+         (:Doc {id: 'z', embedding: [0.0, 0.0, 0.0]}),
+         (:Doc {id: 'bare'}),
+         (:Place {id: 'p1', embedding: [0.0, 0.0, 0.0]}),
+         (:Place {id: 'p2', embedding: [1.0, 0.0, 0.0]}),
+         (:Place {id: 'p3', embedding: [0.0, 2.0, 0.0]}),
+         (:Place {id: 'p4', embedding: [3.0, 0.0, 0.0]}),
+         (:Tie {id: 'n', embedding: [-0.6, 0.0, 0.8]}),
+         (:Tie {id: 'm', embedding: [0.6, 0.0, 0.8]}),
+         (:Tie {id: 'k', embedding: [0.0, 0.0, 1.0]}),
+         (:Tie {id: 7, embedding: [0.0, 0.0, -1.0]}),
+         (:Named {id: 'doc-1', embedding: [1.0, 0.0, 0.0]}),
+         (:Named {id: 'doc 2', embedding: [0.866, 0.5, 0.0]}),
+         (:Named {id: 'it\'s', embedding: [0.342, 0.9397, 0.0]}),
+         (:Named {id: '7', embedding: [-0.1736, 0.9848, 0.0]}),
+         (:Named {id: 'a`b', embedding: [-0.866, 0.5, 0.0]}),
+         (:Named {id: '$x', embedding: [-1.0, 0.0, 0.0]}),
+         (:Counted {id: 1, embedding: [1.0, 0.0, 0.0]}),
+         (:Counted {id: 2, embedding: [0.8, 0.6, 0.0]}),
+         (:Counted {id: 10, embedding: [0.0, 1.0, 0.0]}),
+         (:Counted {id: '2', embedding: [0.6, 0.8, 0.0]}),
+         (:Measured {id: 1.5, embedding: [1.0, 0.0, 0.0]}),
+         (:Measured {id: 2.25, embedding: [0.8, 0.6, 0.0]}),
+         (:Measured {id: 10.5, embedding: [0.0, 1.0, 0.0]}),
+         (:Measured {id: '2.25', embedding: [0.6, 0.8, 0.0]})
+
+indexes:
+  - {kind: "VECTOR_INDEX", label: "Doc", properties: ["embedding"], options: {dimensions: 3, similarity: "COSINE"}}
+  - {kind: "VECTOR_INDEX", label: "Place", properties: ["embedding"], options: {dimensions: 3, similarity: "EUCLIDEAN"}}
+  - {kind: "VECTOR_INDEX", label: "Tie", properties: ["embedding"], options: {dimensions: 3, similarity: "COSINE"}}
+  - {kind: "VECTOR_INDEX", label: "Named", properties: ["embedding"], options: {dimensions: 3, similarity: "COSINE"}}
+  - {kind: "VECTOR_INDEX", label: "Counted", properties: ["embedding"], options: {dimensions: 3, similarity: "COSINE"}}
+  - {kind: "VECTOR_INDEX", label: "Measured", properties: ["embedding"], options: {dimensions: 3, similarity: "COSINE"}}
+
+cases:
+  - name: "Each pair once"
+    description: >-
+      With neighbours: after, a node keeps only the nodes after it in the ids, so each pair comes back once, under the node
+      given first, and the last node keeps none. x lies nearest a of all, but is not among the ids, so it never comes back.
+    steps:
+      - among: {label: "Doc", property: "embedding", ids: ["a", "b", "c", "d", "e", "f"], topK: 2, neighbours: "after"}
+        rows:
+          - {seed: "a", near: [{id: "b", score: 0.9}, {id: "c", score: 0.8}]}
+          - {seed: "b", near: [{id: "c", score: 0.98}, {id: "d", score: 0.8}]}
+          - {seed: "c", near: [{id: "d", score: 0.9}, {id: "e", score: 0.64}]}
+          - {seed: "d", near: [{id: "e", score: 0.9}, {id: "f", score: 0.5}]}
+          - {seed: "e", near: [{id: "f", score: 0.8}]}
+          - {seed: "f", near: []}
+
+  - name: "Every neighbour, exact"
+    description: >-
+      With neighbours: all, the default, a node keeps its nearest among every other node of the ids, so a pair can come
+      back twice, once under each of its nodes. Without a searchK every pair is measured, through no index, whatever index
+      is made, and nothing is warned: x lies nearest a of all, but is not among the ids, so it never comes back.
+    steps:
+      - among: {label: "Doc", property: "embedding", ids: ["a", "b", "c", "e", "f"], topK: 2, neighbours: "all"}
+        rows:
+          - {seed: "a", near: [{id: "b", score: 0.9}, {id: "c", score: 0.8}]}
+          - {seed: "b", near: [{id: "c", score: 0.98}, {id: "a", score: 0.9}]}
+          - {seed: "c", near: [{id: "b", score: 0.98}, {id: "a", score: 0.8}]}
+          - {seed: "e", near: [{id: "f", score: 0.8}, {id: "c", score: 0.64}]}
+          - {seed: "f", near: [{id: "e", score: 0.8}, {id: "c", score: 0.2}]}
+      - among: {label: "Doc", property: "embedding", ids: ["f", "c", "a", "e", "b", "c"], topK: 2, threshold: 0.85}
+        rows:
+          - {seed: "a", near: [{id: "b", score: 0.9}]}
+          - {seed: "b", near: [{id: "c", score: 0.98}, {id: "a", score: 0.9}]}
+          - {seed: "c", near: [{id: "b", score: 0.98}]}
+          - {seed: "e", near: []}
+          - {seed: "f", near: []}
+
+  - name: "A node's nearest all before it"
+    description: >-
+      The direction is kept before each node's topK are cut, so no pair is lost to the cut. With topK 1, c's nearest of all
+      is b, before it: every neighbour of c, d and e, and the pairs c–d, d–e and e–f, would be lost were each node's one
+      nearest taken first and those before it dropped after, as the search for every neighbour's rows show.
+    steps:
+      - among: {label: "Doc", property: "embedding", ids: ["a", "b", "c", "d", "e", "f"], topK: 1, neighbours: "after"}
+        rows:
+          - {seed: "a", near: [{id: "b", score: 0.9}]}
+          - {seed: "b", near: [{id: "c", score: 0.98}]}
+          - {seed: "c", near: [{id: "d", score: 0.9}]}
+          - {seed: "d", near: [{id: "e", score: 0.9}]}
+          - {seed: "e", near: [{id: "f", score: 0.8}]}
+          - {seed: "f", near: []}
+      - among: {label: "Doc", property: "embedding", ids: ["a", "b", "c", "d", "e", "f"], topK: 1, searchK: 10, neighbours: "all"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "a", near: [{id: "b", score: 0.9}]}
+          - {seed: "b", near: [{id: "c", score: 0.98}]}
+          - {seed: "c", near: [{id: "b", score: 0.98}]}
+          - {seed: "d", near: [{id: "c", score: 0.9}]}
+          - {seed: "e", near: [{id: "d", score: 0.9}]}
+          - {seed: "f", near: [{id: "e", score: 0.8}]}
+
+  - name: "A tie"
+    description: >-
+      m and n mirror each other about k, so each scores 0.9 against k, exactly, on every store. Of two neighbours that
+      score alike, the one placed first among the ids comes first, whatever order the caller gives them in and whichever
+      the store wrote first: m, before n, though n is written first. So it is through the index too, but on FalkorDB, whose
+      index's own order decides there. The node whose id is the integer 7, not text, is no root, and the index's finding it
+      changes nothing.
+    steps:
+      - among: {label: "Tie", property: "embedding", ids: ["n", "m", "k"], topK: 1, neighbours: "all"}
+        rows:
+          - {seed: "k", near: [{id: "m", score: 0.9}]}
+          - {seed: "m", near: [{id: "k", score: 0.9}]}
+          - {seed: "n", near: [{id: "k", score: 0.9}]}
+      - among: {label: "Tie", property: "embedding", ids: ["n", "m", "k"], topK: 2, neighbours: "all"}
+        rows:
+          - {seed: "k", near: [{id: "m", score: 0.9}, {id: "n", score: 0.9}]}
+          - {seed: "m", near: [{id: "k", score: 0.9}, {id: "n", score: 0.64}]}
+          - {seed: "n", near: [{id: "k", score: 0.9}, {id: "m", score: 0.64}]}
+      - among: {label: "Tie", property: "embedding", ids: ["n", "m", "k"], topK: 1, neighbours: "after"}
+        rows:
+          - {seed: "k", near: [{id: "m", score: 0.9}]}
+          - {seed: "m", near: [{id: "n", score: 0.64}]}
+          - {seed: "n", near: []}
+      - among: {label: "Tie", property: "embedding", ids: ["n", "m", "k"], topK: 1, searchK: 10, neighbours: "all"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "k", near: [{id: "m", score: 0.9}]}
+          - {seed: "m", near: [{id: "k", score: 0.9}]}
+          - {seed: "n", near: [{id: "k", score: 0.9}]}
+      - among: {label: "Tie", property: "embedding", ids: ["n", "m", "k"], topK: 1, searchK: 10, neighbours: "after"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "k", near: [{id: "m", score: 0.9}]}
+          - {seed: "m", near: [{id: "n", score: 0.64}]}
+          - {seed: "n", near: []}
+
+  - name: "Ids that are no plain names"
+    description: >-
+      An id is any text: with a hyphen, a space, a quote, a backtick, only digits, or a leading $, each a root as any other,
+      every way the search goes.
+      In code point order the ids are $x, 7, a`b, doc 2, doc-1 and it's: a space comes before a hyphen.
+    steps:
+      - among: {label: "Named", property: "embedding", ids: ["doc-1", "doc 2", "it's", "7", "a`b", "$x"], topK: 2, neighbours: "all"}
+        rows:
+          - {seed: "$x", near: [{id: "a`b", score: 0.9330095}, {id: "7", score: 0.5868014}]}
+          - {seed: "7", near: [{id: "it's", score: 0.9330296}, {id: "a`b", score: 0.821381}]}
+          - {seed: "a`b", near: [{id: "$x", score: 0.9330095}, {id: "7", score: 0.821381}]}
+          - {seed: "doc 2", near: [{id: "doc-1", score: 0.9330095}, {id: "it's", score: 0.8830194}]}
+          - {seed: "doc-1", near: [{id: "doc 2", score: 0.9330095}, {id: "it's", score: 0.671}]}
+          - {seed: "it's", near: [{id: "7", score: 0.9330296}, {id: "doc 2", score: 0.8830194}]}
+      - among: {label: "Named", property: "embedding", ids: ["doc-1", "doc 2", "it's", "7", "a`b", "$x"], topK: 2, searchK: 10, neighbours: "all"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "$x", near: [{id: "a`b", score: 0.9330095}, {id: "7", score: 0.5868014}]}
+          - {seed: "7", near: [{id: "it's", score: 0.9330296}, {id: "a`b", score: 0.821381}]}
+          - {seed: "a`b", near: [{id: "$x", score: 0.9330095}, {id: "7", score: 0.821381}]}
+          - {seed: "doc 2", near: [{id: "doc-1", score: 0.9330095}, {id: "it's", score: 0.8830194}]}
+          - {seed: "doc-1", near: [{id: "doc 2", score: 0.9330095}, {id: "it's", score: 0.671}]}
+          - {seed: "it's", near: [{id: "7", score: 0.9330296}, {id: "doc 2", score: 0.8830194}]}
+      - among: {label: "Named", property: "embedding", ids: ["doc-1", "doc 2", "it's", "7", "a`b", "$x"], topK: 2, neighbours: "after"}
+        rows:
+          - {seed: "$x", near: [{id: "a`b", score: 0.9330095}, {id: "7", score: 0.5868014}]}
+          - {seed: "7", near: [{id: "it's", score: 0.9330296}, {id: "a`b", score: 0.821381}]}
+          - {seed: "a`b", near: [{id: "it's", score: 0.5868409}, {id: "doc 2", score: 0.250011}]}
+          - {seed: "doc 2", near: [{id: "doc-1", score: 0.9330095}, {id: "it's", score: 0.8830194}]}
+          - {seed: "doc-1", near: [{id: "it's", score: 0.671}]}
+          - {seed: "it's", near: []}
+      - among: {label: "Named", property: "embedding", ids: ["doc-1", "doc 2", "it's", "7", "a`b", "$x"], topK: 2, searchK: 10, neighbours: "after"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "$x", near: [{id: "a`b", score: 0.9330095}, {id: "7", score: 0.5868014}]}
+          - {seed: "7", near: [{id: "it's", score: 0.9330296}, {id: "a`b", score: 0.821381}]}
+          - {seed: "a`b", near: [{id: "it's", score: 0.5868409}, {id: "doc 2", score: 0.250011}]}
+          - {seed: "doc 2", near: [{id: "doc-1", score: 0.9330095}, {id: "it's", score: 0.8830194}]}
+          - {seed: "doc-1", near: [{id: "it's", score: 0.671}]}
+          - {seed: "it's", near: []}
+
+  - name: "Ids of another type"
+    description: >-
+      Where the @NodeId is an integer, each id is found as a lookup by id finds it: 2 is the node whose id is the integer 2,
+      not the one whose id is the text '2', and the ids are placed as integers, 2 before 10, not as text. The text '2' is no
+      root, and no neighbour, of a search by integer ids. So it is on a graph engine too, and through the index
+      (liberation-data/drivine-cypher-spec#422).
+    steps:
+      - among: {label: "Counted", property: "embedding", ids: ["10", "2", "1"], idType: "integer", topK: 2, neighbours: "all"}
+        rows:
+          - {seed: "1", near: [{id: "2", score: 0.9}, {id: "10", score: 0.5}]}
+          - {seed: "2", near: [{id: "1", score: 0.9}, {id: "10", score: 0.8}]}
+          - {seed: "10", near: [{id: "2", score: 0.8}, {id: "1", score: 0.5}]}
+      - among: {label: "Counted", property: "embedding", ids: ["10", "2", "1"], idType: "integer", topK: 2, neighbours: "after"}
+        rows:
+          - {seed: "1", near: [{id: "2", score: 0.9}, {id: "10", score: 0.5}]}
+          - {seed: "2", near: [{id: "10", score: 0.8}]}
+          - {seed: "10", near: []}
+      - among: {label: "Counted", property: "embedding", ids: ["10", "2", "1"], idType: "integer", topK: 2, searchK: 10, neighbours: "all"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "1", near: [{id: "2", score: 0.9}, {id: "10", score: 0.5}]}
+          - {seed: "2", near: [{id: "1", score: 0.9}, {id: "10", score: 0.8}]}
+          - {seed: "10", near: [{id: "2", score: 0.8}, {id: "1", score: 0.5}]}
+      - among: {label: "Counted", property: "embedding", ids: ["10", "2", "1"], idType: "integer", topK: 2, searchK: 10, neighbours: "after"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "1", near: [{id: "2", score: 0.9}, {id: "10", score: 0.5}]}
+          - {seed: "2", near: [{id: "10", score: 0.8}]}
+          - {seed: "10", near: []}
+
+  - name: "Ids that are floats"
+    description: >-
+      Where the @NodeId is a float, each id is found as a lookup by id finds it, and placed by value, 2.25 before 10.5. Oracle
+      holds a float as a binary double, and found no root by one (liberation-data/drivine-cypher-spec#474). The text '2.25' is
+      no root, and no neighbour.
+    steps:
+      - among: {label: "Measured", property: "embedding", ids: ["10.5", "2.25", "1.5"], idType: "float", topK: 2, neighbours: "all"}
+        rows:
+          - {seed: "1.5", near: [{id: "2.25", score: 0.9}, {id: "10.5", score: 0.5}]}
+          - {seed: "2.25", near: [{id: "1.5", score: 0.9}, {id: "10.5", score: 0.8}]}
+          - {seed: "10.5", near: [{id: "2.25", score: 0.8}, {id: "1.5", score: 0.5}]}
+      - among: {label: "Measured", property: "embedding", ids: ["10.5", "2.25", "1.5"], idType: "float", topK: 2, neighbours: "after"}
+        rows:
+          - {seed: "1.5", near: [{id: "2.25", score: 0.9}, {id: "10.5", score: 0.5}]}
+          - {seed: "2.25", near: [{id: "10.5", score: 0.8}]}
+          - {seed: "10.5", near: []}
+      - among: {label: "Measured", property: "embedding", ids: ["10.5", "2.25", "1.5"], idType: "float", topK: 2, searchK: 10, neighbours: "all"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "1.5", near: [{id: "2.25", score: 0.9}, {id: "10.5", score: 0.5}]}
+          - {seed: "2.25", near: [{id: "1.5", score: 0.9}, {id: "10.5", score: 0.8}]}
+          - {seed: "10.5", near: [{id: "2.25", score: 0.8}, {id: "1.5", score: 0.5}]}
+      - among: {label: "Measured", property: "embedding", ids: ["10.5", "2.25", "1.5"], idType: "float", topK: 2, searchK: 10, neighbours: "after"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "1.5", near: [{id: "2.25", score: 0.9}, {id: "10.5", score: 0.5}]}
+          - {seed: "2.25", near: [{id: "10.5", score: 0.8}]}
+          - {seed: "10.5", near: []}
+
+  - name: "The ids' order is their own"
+    description: >-
+      The library puts the ids in their type's order before the search, so the order a caller gives them in changes
+      nothing, and a repeat is searched once.
+    steps:
+      - among: {label: "Doc", property: "embedding", ids: ["f", "c", "a", "e", "b", "d", "c"], topK: 2, neighbours: "after"}
+        rows:
+          - {seed: "a", near: [{id: "b", score: 0.9}, {id: "c", score: 0.8}]}
+          - {seed: "b", near: [{id: "c", score: 0.98}, {id: "d", score: 0.8}]}
+          - {seed: "c", near: [{id: "d", score: 0.9}, {id: "e", score: 0.64}]}
+          - {seed: "d", near: [{id: "e", score: 0.9}, {id: "f", score: 0.5}]}
+          - {seed: "e", near: [{id: "f", score: 0.8}]}
+          - {seed: "f", near: []}
+
+  - name: "A threshold"
+    description: "A neighbour that scores under the threshold is left out, after the direction and before topK."
+    steps:
+      - among: {label: "Doc", property: "embedding", ids: ["a", "b", "c", "d", "e", "f"], topK: 2, threshold: 0.85, neighbours: "after"}
+        rows:
+          - {seed: "a", near: [{id: "b", score: 0.9}]}
+          - {seed: "b", near: [{id: "c", score: 0.98}]}
+          - {seed: "c", near: [{id: "d", score: 0.9}]}
+          - {seed: "d", near: [{id: "e", score: 0.9}]}
+          - {seed: "e", near: []}
+          - {seed: "f", near: []}
+
+  - name: "Through the index"
+    description: >-
+      Given a searchK, each node asks the index for its searchK nearest, where one is made, and keeps those after it: on a
+      larger graph a pair the index doesn't give its first node is missed, and the module warns so. Here the index finds
+      every node, and the rows are the exact ones. With neighbours: all, a node's neighbours the index doesn't give it are
+      missed, and the module warns so too. SQLite has no index, and measures every pair.
+    steps:
+      - among: {label: "Doc", property: "embedding", ids: ["a", "b", "c", "d", "e", "f"], topK: 2, searchK: 10, neighbours: "after"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "a", near: [{id: "b", score: 0.9}, {id: "c", score: 0.8}]}
+          - {seed: "b", near: [{id: "c", score: 0.98}, {id: "d", score: 0.8}]}
+          - {seed: "c", near: [{id: "d", score: 0.9}, {id: "e", score: 0.64}]}
+          - {seed: "d", near: [{id: "e", score: 0.9}, {id: "f", score: 0.5}]}
+          - {seed: "e", near: [{id: "f", score: 0.8}]}
+          - {seed: "f", near: []}
+      - among: {label: "Doc", property: "embedding", ids: ["a", "b", "c", "e", "f"], topK: 2, searchK: 10, neighbours: "all"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "a", near: [{id: "b", score: 0.9}, {id: "c", score: 0.8}]}
+          - {seed: "b", near: [{id: "c", score: 0.98}, {id: "a", score: 0.9}]}
+          - {seed: "c", near: [{id: "b", score: 0.98}, {id: "a", score: 0.8}]}
+          - {seed: "e", near: [{id: "f", score: 0.8}, {id: "c", score: 0.64}]}
+          - {seed: "f", near: [{id: "e", score: 0.8}, {id: "c", score: 0.2}]}
+
+  - name: "Ids without an embedding"
+    description: >-
+      An id of no node, or of a node without an embedding, or by cosine of one of no length, has no row, and is no
+      neighbour. A set of one node gives its row, with no neighbours; a set of none gives no rows.
+    steps:
+      - among: {label: "Doc", property: "embedding", ids: ["a", "b", "bare", "nothing", "z"], topK: 2, neighbours: "after"}
+        rows:
+          - {seed: "a", near: [{id: "b", score: 0.9}]}
+          - {seed: "b", near: []}
+      - among: {label: "Doc", property: "embedding", ids: ["c"], topK: 2, neighbours: "after"}
+        rows:
+          - {seed: "c", near: []}
+      - among: {label: "Doc", property: "embedding", ids: [], topK: 2, neighbours: "after"}
+        rows: []
+      - among: {label: "Doc", property: "embedding", ids: ["a", "b", "bare", "nothing", "z"], topK: 2, neighbours: "all"}
+        rows:
+          - {seed: "a", near: [{id: "b", score: 0.9}]}
+          - {seed: "b", near: [{id: "a", score: 0.9}]}
+      - among: {label: "Doc", property: "embedding", ids: ["a", "b", "bare", "nothing", "z"], topK: 2, searchK: 10, neighbours: "all"}
+        warned: ["neo4j", "memgraph", "falkordb", "postgres", "oracle"]
+        rows:
+          - {seed: "a", near: [{id: "b", score: 0.9}]}
+          - {seed: "b", near: [{id: "a", score: 0.9}]}
+      - among: {label: "Doc", property: "embedding", ids: ["z"], topK: 2, neighbours: "all"}
+        rows: []
+
+  - name: "Euclidean"
+    description: "On a euclidean index each pair scores 1 / (1 + d²), and an embedding of zeros is a point like any other, for each pair once or every neighbour."
+    steps:
+      - among: {label: "Place", property: "embedding", ids: ["p1", "p2", "p3", "p4"], topK: 2, neighbours: "after"}
+        rows:
+          - {seed: "p1", near: [{id: "p2", score: 0.5}, {id: "p3", score: 0.2}]}
+          - {seed: "p2", near: [{id: "p4", score: 0.2}, {id: "p3", score: 0.1666667}]}
+          - {seed: "p3", near: [{id: "p4", score: 0.0714286}]}
+          - {seed: "p4", near: []}
+      - among: {label: "Place", property: "embedding", ids: ["p1", "p2", "p3", "p4"], topK: 2, neighbours: "all"}
+        rows:
+          - {seed: "p1", near: [{id: "p2", score: 0.5}, {id: "p3", score: 0.2}]}
+          - {seed: "p2", near: [{id: "p1", score: 0.5}, {id: "p4", score: 0.2}]}
+          - {seed: "p3", near: [{id: "p1", score: 0.2}, {id: "p2", score: 0.1666667}]}
+          - {seed: "p4", near: [{id: "p2", score: 0.2}, {id: "p1", score: 0.1}]}

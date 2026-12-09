@@ -1,0 +1,379 @@
+label: CyWrite
+
+cases:
+  - name: "A numeric function of a kind it doesn't take, which the row tells, writes nothing"
+    description: "Neo4j fails abs(), sign(), round() (of its value or its precision), ceil(), floor(), sqrt(), exp(), log(), log10(), the trigonometric functions, atan2(), degrees(), radians() and haversin() of a text, a number's text among them, a list, a map, a truth value or a temporal value as the statement runs (22N01: Expected the value \"a\" to be of type INTEGER or FLOAT), and of a parameter given one (22N27). A statement that fails leaves the node as it was, which is read back for. Compiler 0.59.0 and before gave null there in a statement that writes too, so a SET removed the property, a CREATE or a MERGE made a node without it, and a WHERE that asked for null deleted the node (liberation-data/drivine-cypher-spec#607). \"Numeric functions the row tells are of kinds they take write\" pins those that run."
+    steps:
+      - only: [neo4j, sql]
+        cypher: "CREATE (:CyWrite {vs: 'a', vn: '1', ls: ['a', 'b'], li: [1, 2], vb: true, d: date('2020-01-02'), du: duration('P1D'), i: -2, f: 2.25, z: 'kept'})"
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = abs(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = sign(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(n.vs, 1)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(n.vs, 1, 'UP')"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(2.5, n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = ceil(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = floor(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = sqrt(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = exp(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = log(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = log10(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = sin(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = cos(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = tan(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = cot(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = asin(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = acos(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = atan(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = atan2(n.vs, 1)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = atan2(1, n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = degrees(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = radians(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = haversin(n.vs)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = abs(n.vn)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(2.5, n.vn)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = abs(n.ls)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(2.5, n.ls)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = abs(n.li)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(2.5, n.li)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = abs(n.vb)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(2.5, n.vb)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = abs(n.d)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(2.5, n.d)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = abs(n.du)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(2.5, n.du)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = abs([n.i, 'a'][1])"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(2.5, [n.i, 'a'][1])"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE abs(n.vs) IS NULL DETACH DELETE n"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE sqrt(n.ls) IS NULL DETACH DELETE n"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) CREATE (:CyWrite {x: abs(n.vs)})"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) MERGE (m:CyWrite {k: 1}) ON CREATE SET m.x = round(n.vb)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = CASE WHEN n.i < 0 THEN ceil(n.d) ELSE 0 END"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) FOREACH (x IN [1] | SET n.z = sign(n.vn))"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) UNWIND [n.vs] AS u SET n.z = atan2(1, u)"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = coalesce(n.missing, floor(n.vs))"
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = abs($p)"
+        parameters: {p: "1"}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(2.5, $p)"
+        parameters: {p: true}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = sqrt($m)"
+        parameters: {m: {a: 1}}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+      - only: [neo4j, sql]
+        cypher: "UNWIND $l AS x MATCH (n:CyWrite) SET n.z = abs(x)"
+        parameters: {l: [-1, "x"]}
+        error: true
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN [n.vs, n.i, n.z]"
+        rows: [["a", -2, "kept"]]
+
+  - name: "Numeric functions the row tells are of kinds they take write"
+    description: "Where every value a numeric function reads is a number, or null, which it gives null of, or is not reached, in a CASE's other branch or a coalesce() decided before it, Neo4j runs the statement, and so does each store (liberation-data/drivine-cypher-spec#607). A number given, a parameter's or a bulk write's row's, is tested for no kind. The node a WHERE asks a null of is deleted where the value is null."
+    steps:
+      - only: [neo4j, sql]
+        cypher: "CREATE (:CyWrite {vs: 'a', vn: '1', ls: ['a', 'b'], li: [1, 2], vb: true, d: date('2020-01-02'), du: duration('P1D'), i: -2, f: 2.25, z: 'kept'})"
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = abs(n.i) RETURN n.z"
+        rows: [2]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = sign(n.f) RETURN n.z"
+        rows: [1]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(n.f) RETURN n.z"
+        rows: [2.0]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(n.f, 1) RETURN n.z"
+        rows: [2.3]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round(n.f, n.li[0], 'DOWN') RETURN n.z"
+        rows: [2.2]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = ceil(n.f) RETURN n.z"
+        rows: [3.0]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = floor(n.f) RETURN n.z"
+        rows: [2.0]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = sqrt(n.f) RETURN n.z"
+        rows: [1.5]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = exp(n.i - n.i) RETURN n.z"
+        rows: [1.0]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = abs(n.d.year) RETURN n.z"
+        rows: [2020]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = abs(size(n.vs)) RETURN n.z"
+        rows: [1]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = 1 RETURN [abs(n.missing), round(n.missing, 1), round(2.5, n.missing), sqrt(n.missing), atan2(n.missing, 1)]"
+        rows: [[null, null, null, null, null]]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = CASE WHEN n.i > 0 THEN abs(n.vs) ELSE 0 END RETURN n.z"
+        rows: [0]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = coalesce(n.i, abs(n.vs)) RETURN n.z"
+        rows: [-2]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = abs($p) RETURN n.z"
+        parameters: {p: -3}
+        rows: [3]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) SET n.z = round($m.a, $q) RETURN n.z"
+        parameters: {m: {a: 2.25}, q: 1}
+        rows: [2.3]
+      - only: [neo4j, sql]
+        cypher: "UNWIND $rows AS r MATCH (n:CyWrite) SET n.z = abs(r.v) RETURN n.z"
+        parameters: {rows: [{v: -4}]}
+        rows: [4]
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) WHERE abs(n.missing) IS NULL DETACH DELETE n"
+        rows: []
+      - only: [neo4j, sql]
+        cypher: "MATCH (n:CyWrite) RETURN count(n)"
+        rows: [0]
+

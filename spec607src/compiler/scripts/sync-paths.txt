@@ -1,0 +1,54 @@
+# What the module's sources were ported from in drivine4j: <drivine4j path> <module path>. A path that ends with / is a
+# directory, every file under it mapped. scripts/sync-from-drivine4j.sh merges drivine4j's changes to these into the module.
+# Module files with no drivine4j source (api/, json/, number/, text/, time/, the platform source sets) are the module's own.
+# So are store/, the part of drivine4j's OracleSql, PostgresSql, SqliteSql, SqliteCypherValues, SqliteFunctions,
+# SqliteTimestamps, Stamps and LowerCopies that the compiler calls, and CompilerException, which drivine4j's
+# DrivineException stands for in its copy: drivine4j keeps those files and calls store/, and scripts/port-rewrites.sed
+# renames them in what it merges. And store/ddl/, the store layout's DDL, written from drivine4j's schema grammars and
+# graph classes (backend/*/…Graph.kt, …SchemaGrammar.kt, OracleSideTable.kt, PostgresWriteFunctions.kt and
+# schema/{Neo4j,Memgraph,FalkorDb}SchemaGrammar.kt) after the sync ended, and pinned by the spec's store.yaml. And
+# store/marker/, the schema marker and the stamps, written from drivine4j's schema/SchemaVersionStore.kt, ReservedNodes.kt,
+# SchemaCatalog.kt, store/StoreIdentityResolver.kt, backend/*/…ReservedNodes.kt, …VersionMarker.kt, …StoreStamp.kt and
+# model/Stamps.kt, and pinned by the spec's marker.yaml. And store/schema/, the store's schema, with schema/SchemaItemInfo.kt,
+# EnsureResult.kt, SchemaPolicy.kt, SchemaMode.kt and SchemaDeclarations.kt, written from drivine4j's schema/SchemaGrammar.kt,
+# {Neo4j,Memgraph,FalkorDb}SchemaGrammar.kt, backend/*/…SchemaGrammar.kt, SchemaAliases.kt, the files of those names and
+# SchemaCatalog.kt's merge, and pinned by the spec's store.yaml (schema, listings, matching, errors and declarations).
+# And store/plan/, the schema plan, written from drivine4j's schema/SchemaManager.kt, IndexManager.kt,
+# ConstraintManager.kt and SchemaVersionStore.kt, and pinned by the spec's plans.yaml.
+src/main/antlr/org/drivine/cypher/grammar/Cypher.g4 src/commonMain/antlr/Cypher.g4
+src/main/kotlin/org/drivine/cypher/ src/commonMain/kotlin/org/drivine/cypher/
+src/main/kotlin/org/drivine/schema/ConstraintSpec.kt src/commonMain/kotlin/org/drivine/schema/ConstraintSpec.kt
+src/main/kotlin/org/drivine/schema/EngineVectorOptions.kt src/commonMain/kotlin/org/drivine/schema/EngineVectorOptions.kt
+src/main/kotlin/org/drivine/schema/FullTextIndexSpec.kt src/commonMain/kotlin/org/drivine/schema/FullTextIndexSpec.kt
+src/main/kotlin/org/drivine/schema/IndexSpec.kt src/commonMain/kotlin/org/drivine/schema/IndexSpec.kt
+src/main/kotlin/org/drivine/schema/RangeIndexSpec.kt src/commonMain/kotlin/org/drivine/schema/RangeIndexSpec.kt
+src/main/kotlin/org/drivine/schema/SchemaItemKind.kt src/commonMain/kotlin/org/drivine/schema/SchemaItemKind.kt
+src/main/kotlin/org/drivine/schema/SchemaItemSpec.kt src/commonMain/kotlin/org/drivine/schema/SchemaItemSpec.kt
+src/main/kotlin/org/drivine/schema/SimilarityFunction.kt src/commonMain/kotlin/org/drivine/schema/SimilarityFunction.kt
+src/main/kotlin/org/drivine/schema/TextIndexSpec.kt src/commonMain/kotlin/org/drivine/schema/TextIndexSpec.kt
+src/main/kotlin/org/drivine/schema/UniquenessConstraintSpec.kt src/commonMain/kotlin/org/drivine/schema/UniquenessConstraintSpec.kt
+src/main/kotlin/org/drivine/schema/VectorIndexSpec.kt src/commonMain/kotlin/org/drivine/schema/VectorIndexSpec.kt
+src/main/kotlin/org/drivine/schema/ddl/SchemaDdl.kt src/commonMain/kotlin/org/drivine/schema/ddl/SchemaDdl.kt
+src/main/kotlin/org/drivine/schema/ddl/SchemaDdlResult.kt src/commonMain/kotlin/org/drivine/schema/ddl/SchemaDdlResult.kt
+src/test/kotlin/org/drivine/cypher/CompiledSizeTest.kt src/jvmTest/kotlin/org/drivine/cypher/CompiledSizeTest.kt
+src/test/kotlin/org/drivine/cypher/CompilerRefusalTest.kt src/jvmTest/kotlin/org/drivine/cypher/CompilerRefusalTest.kt
+src/test/kotlin/org/drivine/cypher/CypherGrammarTest.kt src/jvmTest/kotlin/org/drivine/cypher/CypherGrammarTest.kt
+src/test/kotlin/org/drivine/cypher/CypherReaderTest.kt src/jvmTest/kotlin/org/drivine/cypher/CypherReaderTest.kt
+src/test/kotlin/org/drivine/cypher/GroupedLabelsTest.kt src/jvmTest/kotlin/org/drivine/cypher/GroupedLabelsTest.kt
+src/test/kotlin/org/drivine/cypher/IntegerSumPastLongTest.kt src/jvmTest/kotlin/org/drivine/cypher/IntegerSumPastLongTest.kt
+src/test/kotlin/org/drivine/cypher/NonFiniteCompileTest.kt src/jvmTest/kotlin/org/drivine/cypher/NonFiniteCompileTest.kt
+src/test/kotlin/org/drivine/cypher/OracleCompareTextTest.kt src/jvmTest/kotlin/org/drivine/cypher/OracleCompareTextTest.kt
+src/test/kotlin/org/drivine/cypher/OracleContainsTextTest.kt src/jvmTest/kotlin/org/drivine/cypher/OracleContainsTextTest.kt
+src/test/kotlin/org/drivine/cypher/OracleEraFunctionTest.kt src/jvmTest/kotlin/org/drivine/cypher/OracleEraFunctionTest.kt
+src/test/kotlin/org/drivine/cypher/OracleItemPropertyTest.kt src/jvmTest/kotlin/org/drivine/cypher/OracleItemPropertyTest.kt
+src/test/kotlin/org/drivine/cypher/OracleJsonTableTransformTest.kt src/jvmTest/kotlin/org/drivine/cypher/OracleJsonTableTransformTest.kt
+src/test/kotlin/org/drivine/cypher/OracleLabelTestTextTest.kt src/jvmTest/kotlin/org/drivine/cypher/OracleLabelTestTextTest.kt
+src/test/kotlin/org/drivine/cypher/OracleOptionalJoinTest.kt src/jvmTest/kotlin/org/drivine/cypher/OracleOptionalJoinTest.kt
+src/test/kotlin/org/drivine/cypher/OracleParameterTextTest.kt src/jvmTest/kotlin/org/drivine/cypher/OracleParameterTextTest.kt
+src/test/kotlin/org/drivine/cypher/OracleReverseTextTest.kt src/jvmTest/kotlin/org/drivine/cypher/OracleReverseTextTest.kt
+src/test/kotlin/org/drivine/cypher/SetBasedDeleteTest.kt src/jvmTest/kotlin/org/drivine/cypher/SetBasedDeleteTest.kt
+src/test/kotlin/org/drivine/cypher/TwoStageParseTest.kt src/jvmTest/kotlin/org/drivine/cypher/TwoStageParseTest.kt
+src/test/kotlin/org/drivine/cypher/UndirectedJoinTest.kt src/jvmTest/kotlin/org/drivine/cypher/UndirectedJoinTest.kt
+src/test/kotlin/org/drivine/cypher/spec/CypherSpec.kt src/jvmTest/kotlin/org/drivine/cypher/spec/CypherSpec.kt
+src/test/kotlin/org/drivine/cypher/spec/CypherSpecTest.kt src/jvmTest/kotlin/org/drivine/cypher/spec/CypherSpecTest.kt
+src/test/resources/oracle/era-inline/ src/jvmTest/resources/oracle/era-inline/

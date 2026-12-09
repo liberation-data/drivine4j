@@ -1,0 +1,1512 @@
+# The drivine CLI's cases: see README.md in this directory. A runner empties the graph before each case.
+cases:
+  - name: "plain prints each kind of value as cypher-shell does"
+    cypherShell: true
+    args: ["--format", "plain", "RETURN 1 AS n, 'a' AS s, null AS z, [1, 'b'] AS l, {k: 2} AS m, 1.5 AS f, true AS b, 2.0 AS w"]
+    stdout: "n, s, z, l, m, f, b, w\n1, \"a\", NULL, [1, \"b\"], {k: 2}, 1.5, TRUE, 2.0\n"
+    exit: 0
+
+  - name: "plain prints a duration as cypher-shell does"
+    cypherShell: true
+    only: [neo4j, sql]
+    args: ["--format", "plain", "RETURN duration('P1Y2M3DT4H5M6.7S') AS a, duration('PT0S') AS b, duration('P14M') AS c, duration('PT36H') AS d, duration('PT-1.5S') AS e, duration('P1DT-1S') AS f, duration('PT0.000000001S') AS g, duration('P2W') AS h, duration('-P1Y') AS i, duration({days: 1.5}) AS j"]
+    stdout: "a, b, c, d, e, f, g, h, i, j\nP1Y2M3DT4H5M6.7S, PT0S, P1Y2M, PT36H, PT-1.5S, P1DT-1S, PT0.000000001S, P14D, P-1Y, P1DT12H\n"
+    exit: 0
+    note: "Memgraph and FalkorDB hold durations of their own form, and aren't recorded."
+
+  - name: "plain prints the other temporal values as cypher-shell does, unquoted"
+    cypherShell: true
+    only: [neo4j, sql]
+    args: ["--format", "plain", "RETURN date('2024-02-29') AS d, localtime('01:02:03') AS lt, localtime('01:02') AS lt2, time('12:34:56+01:00') AS t, time('12:00Z') AS tz, localdatetime('2024-02-29T12:00') AS ldt, localdatetime('2024-02-29T12:34:56.123456789') AS ldt2, datetime('2024-02-29T12:34:56.789+05:30') AS dt, datetime('2024-02-29T12:00Z') AS dtz"]
+    stdout: "d, lt, lt2, t, tz, ldt, ldt2, dt, dtz\n2024-02-29, 01:02:03, 01:02, 12:34:56+01:00, 12:00Z, 2024-02-29T12:00, 2024-02-29T12:34:56.123456789, 2024-02-29T12:34:56.789+05:30, 2024-02-29T12:00Z\n"
+    exit: 0
+    note: "Not recorded on Memgraph or FalkorDB."
+
+  - name: "json writes a duration as plain prints it, as a JSON string"
+    only: [neo4j, sql]
+    args: ["--format", "json", "RETURN duration('P14M') AS c, duration('P2W') AS h"]
+    stdout: "{\"columns\":[\"c\",\"h\"],\"rows\":[[\"P1Y2M\",\"P14D\"]]}\n"
+    exit: 0
+
+  - name: "csv writes a duration as plain prints it"
+    only: [neo4j, sql]
+    args: ["--format", "csv", "RETURN duration('P14M') AS c, duration('P2W') AS h"]
+    stdout: "c,h\nP1Y2M,P14D\n"
+    exit: 0
+
+  - name: "auto is plain when stdout is not a terminal"
+    cypherShell: true
+    args: ["RETURN 1 AS n, 'a' AS s"]
+    stdout: "n, s\n1, \"a\"\n"
+    exit: 0
+
+  - name: "plain prints nothing for a result with no rows"
+    cypherShell: true
+    args: ["--format", "plain", "MATCH (n:Nope) RETURN n"]
+    stdout: ""
+    exit: 0
+
+  - name: "verbose prints a table and its count of rows"
+    cypherShell: true
+    mode: cypher-shell
+    args: ["--format", "verbose", "RETURN 1 AS n, 'a' AS s, null AS z, [1, 'b'] AS l, {k: 2} AS m, 1.5 AS f, true AS b"]
+    stdout: "+-------------------------------------------------+\n| n | s   | z    | l        | m      | f   | b    |\n+-------------------------------------------------+\n| 1 | \"a\" | NULL | [1, \"b\"] | {k: 2} | 1.5 | TRUE |\n+-------------------------------------------------+\n\n1 row\n"
+    exit: 0
+
+  - name: "table prints a table and its count of rows"
+    args: ["--format", "table", "RETURN 1 AS n, 'a' AS s, null AS z, [1, 'b'] AS l, {k: 2} AS m, 1.5 AS f, true AS b"]
+    stdout: "+-------------------------------------------------+\n| n | s   | z    | l        | m      | f   | b    |\n+-------------------------------------------------+\n| 1 | \"a\" | NULL | [1, \"b\"] | {k: 2} | 1.5 | TRUE |\n+-------------------------------------------------+\n\n1 row\n"
+    exit: 0
+
+  - name: "table sizes its columns from every row it samples, 1000 by default"
+    args: ["--format", "table", "UNWIND ['a', 'bbbbbbbbbb', 'cccccccccccccccccccccccccccccc'] AS s RETURN s, size(s) AS n"]
+    stdout: "+---------------------------------------+\n| s                                | n  |\n+---------------------------------------+\n| \"a\"                              | 1  |\n| \"bbbbbbbbbb\"                     | 10 |\n| \"cccccccccccccccccccccccccccccc\" | 30 |\n+---------------------------------------+\n\n3 rows\n"
+    exit: 0
+
+  - name: "table wraps a value wider than its column, from a row after --sample-rows, onto lines that start with a backslash"
+    args: ["--format", "table", "--sample-rows", "1", "UNWIND ['a', 'bbbbbbbbbb', 'cccccccccccccccccccccccccccccc'] AS s RETURN s, size(s) AS n"]
+    stdout: "+---------------------------+\n| s   | n                   |\n+---------------------------+\n| \"a\" | 1                   |\n| \"bb | 10                  |\n\\ bbb |                     |\n\\ bbb |                     |\n\\ bb\" |                     |\n| \"cc | 30                  |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ ccc |                     |\n\\ c\"  |                     |\n+---------------------------+\n\n3 rows\n"
+    exit: 0
+    note: "cypher-shell 2026.10.1's verbose output. The numbers' column is 19 wide, as more rows came than were sampled."
+
+  - name: "table with --wrap false cuts a value wider than its column, and ends it with an ellipsis"
+    args: ["--format", "table", "--sample-rows", "1", "--wrap", "false", "UNWIND ['a', 'bbbbbbbbbb', 'cccccccccccccccccccccccccccccc'] AS s RETURN s, size(s) AS n"]
+    stdout: "+---------------------------+\n| s   | n                   |\n+---------------------------+\n| \"a\" | 1                   |\n| \"b… | 10                  |\n| \"c… | 30                  |\n+---------------------------+\n\n3 rows\n"
+    exit: 0
+
+  - name: "table keeps the room of numbers it didn't sample only where rows came after the sample"
+    args: ["--format", "table", "--sample-rows", "2", "UNWIND [1, 2] AS i RETURN i, 'x' AS s"]
+    stdout: "+---------+\n| i | s   |\n+---------+\n| 1 | \"x\" |\n| 2 | \"x\" |\n+---------+\n\n2 rows\n"
+    exit: 0
+
+  - name: "table gives a sampled column of numbers 19, and others their sampled width, where rows came after the sample"
+    args: ["--format", "table", "--sample-rows", "1", "UNWIND [1, 2] AS i RETURN i, 'x' AS s, true AS b"]
+    stdout: "+----------------------------------+\n| i                   | s   | b    |\n+----------------------------------+\n| 1                   | \"x\" | TRUE |\n| 2                   | \"x\" | TRUE |\n+----------------------------------+\n\n2 rows\n"
+    exit: 0
+
+  - name: "table gives a sampled column of floats 19 too, where rows came after the sample"
+    args: ["--format", "table", "--sample-rows", "1", "UNWIND [1.5, 2.5] AS f RETURN f"]
+    stdout: "+---------------------+\n| f                   |\n+---------------------+\n| 1.5                 |\n| 2.5                 |\n+---------------------+\n\n2 rows\n"
+    exit: 0
+    note: "As cypher-shell 2026.10.1 was recorded giving it."
+
+  - name: "table wraps two cells of one row side by side"
+    args: ["--format", "table", "--sample-rows", "1", "UNWIND ['ab', 'abcd'] AS s RETURN s, s AS t"]
+    stdout: "+-------------+\n| s    | t    |\n+-------------+\n| \"ab\" | \"ab\" |\n| \"abc | \"abc |\n\\ d\"   \\ d\"   |\n+-------------+\n\n2 rows\n"
+    exit: 0
+
+  - name: "table breaks a value at its line breaks"
+    args: ["--format", "table", "RETURN 'ab\\n\\nc' AS a_long_header"]
+    stdout: "+---------------+\n| a_long_header |\n+---------------+\n| \"ab           |\n\\               |\n\\ c\"            |\n+---------------+\n\n1 row\n"
+    exit: 0
+
+  - name: "table with --wrap false shows a value's first line, then an ellipsis"
+    args: ["--format", "table", "--wrap", "false", "RETURN 'ab\\nc' AS a_long_header"]
+    stdout: "+---------------+\n| a_long_header |\n+---------------+\n| \"ab…          |\n+---------------+\n\n1 row\n"
+    exit: 0
+
+  - name: "table with --wrap false cuts a value's first line even where it fits, to leave room for the ellipsis"
+    args: ["--format", "table", "--wrap", "false", "RETURN 'a\\nb' AS s"]
+    stdout: "+----+\n| s  |\n+----+\n| \"… |\n+----+\n\n1 row\n"
+    exit: 0
+
+  - name: "table gives a column of numbers and nulls only its sampled width, where rows came after the sample"
+    args: ["--format", "table", "--sample-rows", "2", "UNWIND [1, null, 2] AS i RETURN i"]
+    stdout: "+------+\n| i    |\n+------+\n| 1    |\n| NULL |\n| 2    |\n+------+\n\n3 rows\n"
+    exit: 0
+
+  - name: "table counts a width in code points"
+    args: ["--format", "table", "--sample-rows", "1", "UNWIND ['ab', 'éééééé'] AS s RETURN s"]
+    stdout: "+------+\n| s    |\n+------+\n| \"ab\" |\n| \"ééé |\n\\ ééé\" |\n+------+\n\n2 rows\n"
+    exit: 0
+
+  - name: "--sample-rows 0 is a bad value"
+    store: false
+    args: ["--sample-rows", "0", "RETURN 1"]
+    stderr: "--sample-rows"
+    exit: 2
+
+  - name: "--sample-rows -1 is a bad value"
+    store: false
+    args: ["--sample-rows", "-1", "RETURN 1"]
+    stderr: "--sample-rows"
+    exit: 2
+
+  - name: "--sample-rows x is a bad value"
+    store: false
+    args: ["--sample-rows", "x", "RETURN 1"]
+    stderr: "--sample-rows"
+    exit: 2
+
+  - name: "--wrap takes true or false, and anything else is a bad value"
+    store: false
+    args: ["--wrap", "maybe", "RETURN 1"]
+    stderr: "--wrap"
+    exit: 2
+
+  - name: "--wrap TRUE is a bad value, as cypher-shell takes only true and false"
+    store: false
+    args: ["--wrap", "TRUE", "RETURN 1"]
+    stderr: "--wrap"
+    exit: 2
+
+  - name: "verbose prints the columns of a result with no rows"
+    cypherShell: true
+    mode: cypher-shell
+    args: ["--format", "verbose", "MATCH (n:Nope) RETURN n"]
+    stdout: "+---+\n| n |\n+---+\n+---+\n\n0 rows\n"
+    exit: 0
+
+  - name: "table prints the columns of a result with no rows"
+    args: ["--format", "table", "MATCH (n:Nope) RETURN n"]
+    stdout: "+---+\n| n |\n+---+\n+---+\n\n0 rows\n"
+    exit: 0
+
+  - name: "verbose prints the store's counts of what a statement wrote"
+    cypherShell: true
+    mode: cypher-shell
+    only: [neo4j]
+    args: ["--format", "verbose", "CREATE (n:T) DELETE n"]
+    stdout: "0 rows\nCreated 1 node, deleted 1 node, added 1 label\n"
+    exit: 0
+
+  - name: "table prints the store's counts of what a statement wrote"
+    only: [neo4j]
+    args: ["--format", "table", "CREATE (n:T) DELETE n"]
+    stdout: "0 rows\nCreated 1 node, deleted 1 node, added 1 label\n"
+    exit: 0
+
+  - name: "plain prints a path along and against its relationships' directions"
+    cypherShell: true
+    except: [sql]
+    args: ["--format", "plain", "CREATE (a:A)-[:R]->(:B)<-[:S]-(:C) WITH a MATCH p = (a)-[:R]->(:B)<-[:S]-(:C) RETURN p"]
+    stdout: "p\n(:A)-[:R]->(:B)<-[:S]-(:C)\n"
+    exit: 0
+    note: "A SQL store refuses a path: liberation-data/drivine-cypher-spec#163."
+
+  - name: "A SQL store refuses a path, as a statement that fails"
+    only: [sql]
+    args: ["--format", "plain", "MATCH p = (:A)-[:R]->(:B) RETURN p"]
+    stdout: ""
+    exit: 1
+    note: "liberation-data/drivine-cypher-spec#163."
+
+  - name: "plain prints a node and a relationship as cypher-shell does"
+    cypherShell: true
+    args: ["--format", "plain", "CREATE (n:P {name: 'x'})-[r:K {w: 1}]->(m:Q) RETURN n, r, m"]
+    stdout: "n, r, m\n(:P {name: \"x\"}), [:K {w: 1}], (:Q)\n"
+    exit: 0
+
+  - name: "plain prints a node's labels sorted"
+    args: ["--format", "plain", "CREATE (n:Q:P) RETURN n"]
+    stdout: "n\n(:P:Q)\n"
+    exit: 0
+    note: "Not cypherShell: true, since cypher-shell prints the labels in the order Neo4j gives them."
+
+  - name: "plain escapes a \" in a text, and not a \\"
+    cypherShell: true
+    args: ["--format", "plain", "RETURN 'a\"b\\\\c' AS s, 'it\\'s' AS q"]
+    stdout: "s, q\n\"a\\\"b\\c\", \"it's\"\n"
+    exit: 0
+
+  - name: "plain prints a float as Java's Double.toString does, and a whole number past 2^53 exactly"
+    cypherShell: true
+    args: ["--format", "plain", "RETURN 1.0E10 AS a, 0.0001 AS b, 12345.678 AS c, 0.1 AS d, 9007199254740993 AS i"]
+    stdout: "a, b, c, d, i\n1.0E10, 1.0E-4, 12345.678, 0.1, 9007199254740993\n"
+    exit: 0
+
+  - name: "plain prints a date as its ISO text, unquoted"
+    cypherShell: true
+    only: [neo4j]
+    args: ["--format", "plain", "RETURN date('2024-01-01') AS d"]
+    stdout: "d\n2024-01-01\n"
+    exit: 0
+
+  - name: "plain prints -0.0 with its sign"
+    cypherShell: true
+    only: [neo4j]
+    args: ["--format", "plain", "RETURN -0.0 AS z"]
+    stdout: "z\n-0.0\n"
+    exit: 0
+
+  - name: "plain prints a text's characters as they are"
+    cypherShell: true
+    args: ["--format", "plain", "CREATE (n:P {t: 'é😀'}) RETURN n, 'é😀' AS t"]
+    stdout: "n, t\n(:P {t: \"é😀\"}), \"é😀\"\n"
+    exit: 0
+    note: "Keys come in the store's order, which differs by store, so no case compares a map or a node of two keys or more but :params' a and b, which every store orders alike."
+
+  - name: "-c runs as the positional argument does"
+    args: ["--format", "plain", "-c", "RETURN 2 AS two"]
+    stdout: "two\n2\n"
+    exit: 0
+
+  - name: "A statement that fails exits with 1, and prints nothing to stdout"
+    cypherShell: true
+    args: ["--format", "plain", "RETURN 1/0"]
+    stdout: ""
+    exit: 1
+
+  - name: "A statement that doesn't parse exits with 1"
+    cypherShell: true
+    args: ["--format", "plain", "RETURN ("]
+    stdout: ""
+    exit: 1
+
+  - name: "A byte-order mark at the start of a file isn't part of its text"
+    args: ["--format", "json", "-f", "b.cypher"]
+    files:
+      b.cypher: "\uFEFF:exit\nRETURN 1 AS n;\n"
+    stdout: ""
+    exit: 0
+    note: "Read as text, the mark would make :exit part of a statement, which fails."
+
+  - name: "Only one byte-order mark at the start of a file isn't part of its text"
+    args: ["--format", "json", "-f", "b.cypher"]
+    files:
+      b.cypher: "\uFEFF\uFEFF:exit\nRETURN 1 AS n;\n"
+    stdout: ""
+    exit: 1
+    note: "The second mark is a character of the text, so :exit is part of a statement, which fails."
+
+  - name: "A byte-order mark at the start of a :source file isn't part of its text"
+    args: ["--format", "json", "-f", "a.cypher"]
+    files:
+      a.cypher: ":source b.cypher\n"
+      b.cypher: "\uFEFF:param x => 1\nRETURN $x AS x;\n"
+    stdout: "{\"columns\":[\"x\"],\"rows\":[[1]]}\n"
+    exit: 0
+    note: "Read as text, the mark would make :param part of a statement, which fails."
+
+  - name: "A byte-order mark at the start of stdin isn't part of its text, and one elsewhere is"
+    stdin: "\uFEFFRETURN 1 AS n;\nRETURN '\uFEFF' AS s;\n"
+    args: ["--format", "json"]
+    stdout: "{\"columns\":[\"n\"],\"rows\":[[1]]}\n{\"columns\":[\"s\"],\"rows\":[[\"\uFEFF\"]]}\n"
+    exit: 0
+
+  - name: "A file is split on ; outside strings and comments"
+    cypherShell: true
+    files: {"f.cypher": "RETURN 1 AS a;\nRETURN \"x;y\" AS b;\n// c;\nRETURN 2 AS c;\n"}
+    args: ["--format", "plain", "-f", "f.cypher"]
+    stdout: "a\n1\nb\n\"x;y\"\nc\n2\n"
+    exit: 0
+
+  - name: "A ; in a block comment, a backticked name or after an escaped quote doesn't split"
+    files: {"f.cypher": "/* a; b */ RETURN 1 AS `x;y`;\nRETURN 'it\\';s' AS q, \"\\\";\" AS r;\n"}
+    args: ["--format", "plain", "-f", "f.cypher"]
+    stdout: "x;y\n1\nq, r\n\"it';s\", \"\\\";\"\n"
+    exit: 0
+
+  - name: "The text after the last ; runs, and a statement of only comments doesn't"
+    stdin: "RETURN 1 AS a;\n// nothing here;\n  ;\nRETURN 2 AS b"
+    args: ["--format", "plain"]
+    stdout: "a\n1\nb\n2\n"
+    exit: 0
+
+  - name: "A file stops at its first failing statement"
+    cypherShell: true
+    files: {"g.cypher": "RETURN 1 AS a;\nRETURN 1/0;\nRETURN 2 AS c;\n"}
+    args: ["--format", "plain", "-f", "g.cypher"]
+    stdout: "a\n1\n"
+    exit: 1
+
+  - name: "--fail-at-end runs every statement, and still exits with 1"
+    cypherShell: true
+    mode: cypher-shell
+    files: {"g.cypher": "RETURN 1 AS a;\nRETURN 1/0;\nRETURN 2 AS c;\n"}
+    args: ["--format", "plain", "--fail-at-end", "-f", "g.cypher"]
+    stdout: "a\n1\nc\n2\n"
+    exit: 1
+
+  - name: "--continue runs every statement, and still exits with 1"
+    files: {"g.cypher": "RETURN 1 AS a;\nRETURN 1/0;\nRETURN 2 AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "g.cypher"]
+    stdout: "a\n1\nc\n2\n"
+    exit: 1
+
+  - name: ":param, :begin and :rollback in a file"
+    cypherShell: true
+    except: [falkordb]
+    files: {"h.cypher": ":param x => 5\nRETURN $x AS x;\n:begin\nCREATE (n:B) RETURN 1 AS made;\n:rollback\nMATCH (n:B) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "-f", "h.cypher"]
+    stdout: "x\n5\nmade\n1\nc\n0\n"
+    exit: 0
+
+  - name: ":commit keeps what the transaction wrote"
+    files: {"h.cypher": ":begin\nCREATE (n:B);\nCREATE (n:B);\n:commit\nMATCH (n:B) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "-f", "h.cypher"]
+    stdout: "c\n2\n"
+    exit: 0
+    note: "On FalkorDB, :begin warns, each CREATE commits on its own and :commit does nothing, so the count is the same."
+
+  - name: "On FalkorDB, :begin warns that each statement commits on its own, and the run goes on, past a second :begin too"
+    only: [falkordb]
+    files: {"h.cypher": ":begin\nCREATE (n:B);\n:commit\n:begin\nMATCH (n:B) RETURN count(n) AS c;\n:commit\n"}
+    args: ["--format", "plain", "-f", "h.cypher"]
+    stdout: "c\n1\n"
+    stderr: "FalkorDB has no multi-statement transactions; each statement runs and commits on its own"
+    exit: 0
+
+  - name: "On FalkorDB, :rollback fails as a command does, since nothing can be rolled back"
+    only: [falkordb]
+    files: {"h.cypher": ":begin\nCREATE (n:B);\n:rollback\nMATCH (n:B) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "-f", "h.cypher"]
+    stdout: ""
+    exit: 1
+    note: "The MATCH after :rollback doesn't run, as the run stops at the first failure by default."
+
+  - name: "A schema command first in a transaction runs on its own on a SQL store, and :rollback doesn't undo it"
+    only: [sql]
+    files: {"s.cypher": ":begin\nCREATE CONSTRAINT cli_begin_key IF NOT EXISTS FOR (n:CliBegin) REQUIRE n.key IS UNIQUE;\nCREATE (:CliBegin {key: 2});\n:rollback\nCREATE (:CliBegin {key: 1});\nCREATE (:CliBegin {key: 1});\nDROP CONSTRAINT cli_begin_key;\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "s.cypher"]
+    stdout: "c\n1\n"
+    stderr: "can't run a schema command in a transaction; it runs and commits on its own"
+    exit: 1
+    note: "The constraint outlives the :rollback, which undoes the CREATE in the transaction, so the second CREATE after it fails; --continue goes on to drop it. An apoc.export.cypher file opens with such a transaction."
+
+  - name: "Schema commands one after another first in a transaction each run on their own on a SQL store"
+    only: [sql]
+    files: {"s.cypher": ":begin\nCREATE CONSTRAINT cli_begin_a IF NOT EXISTS FOR (n:CliBegin) REQUIRE n.a IS UNIQUE;\nCREATE CONSTRAINT cli_begin_b IF NOT EXISTS FOR (n:CliBegin) REQUIRE n.b IS UNIQUE;\nCREATE (:CliBegin {a: 1, b: 1});\n:commit\nDROP CONSTRAINT cli_begin_b;\nDROP CONSTRAINT cli_begin_a;\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "s.cypher"]
+    stdout: "c\n1\n"
+    stderr: "can't run a schema command in a transaction; it runs and commits on its own"
+    exit: 0
+    note: "A schema command that ran on its own isn't a statement of the transaction, so the next one is still first; an apoc.export.cypher file's first batch holds several."
+
+  - name: "A schema command in a transaction is rolled back with it on Neo4j"
+    only: [neo4j]
+    files: {"s.cypher": ":begin\nCREATE CONSTRAINT cli_begin_key IF NOT EXISTS FOR (n:CliBegin) REQUIRE n.key IS UNIQUE;\n:rollback\nCREATE (:CliBegin {key: 1});\nCREATE (:CliBegin {key: 1});\nDROP CONSTRAINT cli_begin_key IF EXISTS;\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "c\n2\n"
+    exit: 0
+
+  - name: "A schema command after another statement of a transaction fails as a statement does"
+    only: [neo4j, memgraph, sql]
+    files: {"s.cypher": ":begin\nCREATE (:CliBegin {key: 1});\nCREATE INDEX cli_begin_index IF NOT EXISTS FOR (n:CliBegin) ON (n.key);\n:commit\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "s.cypher"]
+    stdout: "c\n0\n"
+    exit: 1
+    note: "Neo4j refuses a schema command after a write in one transaction; the SQL stores and Memgraph refuse it after any statement, and Memgraph doesn't skip it. As a failed statement does, it rolls the transaction back and closes it, so the CREATE before it is undone and :commit fails."
+
+  - name: "On Memgraph, a schema command in its own form, Neo4j's older one, runs on its own inside :begin"
+    only: [memgraph]
+    files: {"s.cypher": ":begin\nCREATE INDEX ON :CliBegin(key);\n:commit\nDROP INDEX ON :CliBegin(key);\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: ""
+    stderr: "Memgraph can't run a schema command in a transaction; it runs and commits on its own"
+    exit: 0
+    note: "The DROP INDEX, outside the transaction, leaves nothing behind."
+
+  - name: "On Memgraph and FalkorDB, an export's CREATE CONSTRAINT is made in the store's own form and in force, and its DROP CONSTRAINT by name drops it"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": ":begin\nCREATE CONSTRAINT cli_begin_key FOR (node:CliBegin) REQUIRE (node.key) IS UNIQUE;\n:commit\nCREATE (:CliBegin {key: 1});\nCREATE (:CliBegin {key: 1});\n:begin\nDROP CONSTRAINT cli_begin_key;\n:commit\nCREATE (:CliBegin {key: 1});\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "s.cypher"]
+    stdout: "c\n2\n"
+    exit: 1
+    note: "The second CREATE fails on the constraint, and the one after the DROP doesn't. Memgraph is sent CREATE CONSTRAINT ON (n:CliBegin) ASSERT n.key IS UNIQUE; FalkorDB an index on CliBegin(key), then GRAPH.CONSTRAINT CREATE <graph> UNIQUE NODE CliBegin PROPERTIES 1 key."
+
+  - name: "On Memgraph and FalkorDB, an export's range index and a plain CREATE INDEX are made in the store's own form, and db.awaitIndexes does nothing"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": ":begin\nCREATE RANGE INDEX FOR (n:CliIndexA) ON (n.a);\nCREATE INDEX cli_index_b IF NOT EXISTS FOR (n:CliIndexB) ON (n.b);\n:commit\nCALL db.awaitIndexes(300);\nCREATE INDEX cli_index_b IF NOT EXISTS FOR (n:CliIndexB) ON (n.b);\n"}
+    before: [["-f", "s.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\nCREATE RANGE INDEX FOR (n:CliIndexA) ON (n.a);\nCREATE RANGE INDEX FOR (n:CliIndexB) ON (n.b);\n:commit\nCALL db.awaitIndexes(300);\n"
+    exit: 0
+    note: "--export reads the indexes the store has. Memgraph is sent CREATE INDEX ON :CliIndexA(a), FalkorDB CREATE INDEX FOR (n:CliIndexA) ON (n.a). The second CREATE INDEX … IF NOT EXISTS finds the index there."
+
+  - name: "On Memgraph and FalkorDB, a CREATE INDEX of an index there already fails as on Neo4j, and IF NOT EXISTS does nothing"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE INDEX FOR (n:CliIndex) ON (n.a);\nCREATE INDEX IF NOT EXISTS FOR (n:CliIndex) ON (n.a);\nRETURN 1 AS ok;\nCREATE INDEX FOR (n:CliIndex) ON (n.a);\nRETURN 2 AS not_reached;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "ok\n1\n"
+    exit: 1
+
+  - name: "On Memgraph and FalkorDB, DROP INDEX finds an index by the name a CREATE of the run gave it, or by the schema API's name"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE INDEX cli_index_a FOR (n:CliIndexA) ON (n.a);\nCREATE INDEX FOR (n:CliIndexB) ON (n.b);\nDROP INDEX cli_index_a;\n"}
+    before: [["-f", "s.cypher"], ["-c", "DROP INDEX CliIndexB_b_range"], ["-c", "DROP INDEX CliIndexB_b_range IF EXISTS"]]
+    args: ["--export"]
+    stdout: ""
+    exit: 0
+    note: "The second run drops in a run of its own the index the first made with no name, by the name --export would give it. The third finds nothing, and IF EXISTS makes that no failure. An export of no node and no index is empty."
+
+  - name: "On Memgraph and FalkorDB, an index on two properties is made in the store's own form, and dropped by the schema API's name"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE INDEX FOR (n:CliPair) ON (n.a, n.b);\nDROP INDEX CliPair_a_b_range;\nCREATE INDEX FOR (n:CliPair) ON (n.a, n.b);\nRETURN 1 AS made_again;\nCREATE INDEX FOR (n:CliPair) ON (n.a, n.b);\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "made_again\n1\n"
+    exit: 1
+    note: "The DROP lets the second CREATE make it again, and the third fails on it. Memgraph is sent CREATE INDEX ON :CliPair(a, b); FalkorDB an index on each property."
+
+  - name: "On Memgraph and FalkorDB, a uniqueness constraint on two properties is made in the store's own form, and in force"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE CONSTRAINT cli_pair FOR (n:CliPair) REQUIRE (n.a, n.b) IS UNIQUE;\nCREATE (:CliPair {a: 1, b: 1});\nCREATE (:CliPair {a: 1, b: 2});\nCREATE (:CliPair {a: 1, b: 1});\nDROP CONSTRAINT cli_pair;\nCREATE (:CliPair {a: 1, b: 1});\nMATCH (n:CliPair) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "s.cypher"]
+    stdout: "c\n3\n"
+    exit: 1
+    note: "The third CREATE fails on the constraint, and the one after the DROP doesn't. Memgraph is sent CREATE CONSTRAINT ON (n:CliPair) ASSERT n.a, n.b IS UNIQUE; FalkorDB an index on each property, then GRAPH.CONSTRAINT CREATE <graph> UNIQUE NODE CliPair PROPERTIES 2 a b."
+
+  - name: "A CREATE under a name the run gave another item, and a DROP INDEX that names a constraint, fail as a statement does, and the constraint stays in force"
+    only: [neo4j, memgraph, falkordb]
+    files: {"s.cypher": "CREATE CONSTRAINT cli_kind FOR (n:CliKind) REQUIRE n.key IS UNIQUE;\nCREATE INDEX cli_kind FOR (n:CliKindOther) ON (n.a);\nDROP INDEX cli_kind;\nCREATE (:CliKind {key: 1});\nCREATE (:CliKind {key: 1});\nMATCH (n:CliKind) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "s.cypher"]
+    stdout: "c\n1\n"
+    exit: 1
+    note: "On Memgraph and FalkorDB, which keep no name, the CLI knows cli_kind as the run's constraint: the CREATE INDEX under that name fails, and so does the DROP INDEX, which isn't sent to the store or skipped. The second CREATE (:CliKind) fails on the constraint."
+
+  - name: "On Memgraph and FalkorDB, a name the run gave an index that has since been dropped by another name can be given again"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE INDEX cli_again FOR (n:CliAgainA) ON (n.a);\nDROP INDEX CliAgainA_a_range;\nCREATE INDEX cli_again FOR (n:CliAgainB) ON (n.b);\nDROP INDEX cli_again;\nRETURN 1 AS ok;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "ok\n1\n"
+    exit: 0
+    note: "The DROP by the schema API's name drops the index on CliAgainA(a), so cli_again names nothing, and the second CREATE makes the index on CliAgainB(b) under it, as Neo4j would once its index of that name is gone; the DROP INDEX cli_again then drops that one."
+
+  - name: "On Memgraph and FalkorDB, a later run drops an index and a constraint made with no name by the schema API's names, where the label has both"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE CONSTRAINT FOR (n:CliMix) REQUIRE n.key IS UNIQUE;\nCREATE INDEX FOR (n:CliMix) ON (n.a);\n"}
+    before: [["-f", "s.cypher"], ["-c", "DROP INDEX CliMix_a_range"], ["-c", "DROP CONSTRAINT CliMix_key_unique"]]
+    args: ["--export"]
+    stdout: ""
+    exit: 0
+    note: "FalkorDB lists a label's range indexes as one item over all their properties, here the constraint's index on key and the index on a, so CliMix_a_range names the index on a among them. An export of no node and no index is empty."
+
+  - name: "On Memgraph and FalkorDB, a uniqueness constraint that nodes already break fails as a statement does, and isn't skipped"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": "CREATE (:CliTwice {key: 1});\nCREATE (:CliTwice {key: 1});\nCREATE CONSTRAINT cli_twice FOR (n:CliTwice) REQUIRE n.key IS UNIQUE;\nRETURN 1 AS not_reached;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: ""
+    exit: 1
+
+  - name: "On FalkorDB, a uniqueness constraint on a property whose name isn't a plain name is made as its index alone, with a warning"
+    only: [falkordb]
+    files: {"s.cypher": "CREATE CONSTRAINT FOR (n:CliOdd) REQUIRE n.`a key` IS UNIQUE;\nCREATE (:CliOdd {`a key`: 1});\nCREATE (:CliOdd {`a key`: 1});\nMATCH (n:CliOdd) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "c\n2\n"
+    stderr: "FalkorDB can't make a uniqueness constraint on a property whose name isn't a plain name, so only its index is made: on CliOdd(a key)"
+    exit: 0
+    note: "GRAPH.CONSTRAINT names a property by a plain name alone (FalkorDB/FalkorDB#551), so the nodes aren't held unique."
+
+  - name: "On Memgraph, a schema command first in a transaction runs on its own, as on a SQL store"
+    only: [memgraph]
+    files: {"s.cypher": ":begin\nCALL db.awaitIndexes(300);\nCREATE (:CliBegin {key: 1});\n:commit\nMATCH (n:CliBegin) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "c\n1\n"
+    stderr: "Memgraph can't run a schema command in a transaction; it runs and commits on its own"
+    exit: 0
+
+  - name: "An EXPLAIN statement before a schema command in a transaction is a statement of it on a SQL store"
+    only: [sql]
+    files: {"s.cypher": ":begin\nEXPLAIN MATCH (n:CliBegin) RETURN n;\nCREATE CONSTRAINT cli_begin_explain IF NOT EXISTS FOR (n:CliBegin) REQUIRE n.key IS UNIQUE;\n:commit\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stderr: "can't run a schema command after another statement of a transaction"
+    exit: 1
+    note: "The store plans the EXPLAIN in the transaction, as it evaluates a :param there."
+
+  - name: "A :param before a schema command in a transaction is a statement of it on a SQL store and Memgraph"
+    only: [memgraph, sql]
+    files: {"s.cypher": ":begin\n:param k => 1\nCREATE CONSTRAINT cli_begin_param IF NOT EXISTS FOR (n:CliBegin) REQUIRE n.key IS UNIQUE;\n:commit\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: ""
+    stderr: "can't run a schema command after another statement of a transaction"
+    exit: 1
+    note: "The store evaluates the :param in the transaction, which may then hold a lock that the schema command, on a connection of its own, would wait on."
+
+  - name: "On Memgraph and FalkorDB, a schema command in Neo4j's form that the CLI sends as it is and the store refuses is skipped, and the data still replays"
+    only: [memgraph, falkordb]
+    files: {"s.cypher": ":begin\nDROP CONSTRAINT cli_nothing;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nCREATE (:CliSkip {key: 1});\n:commit\nMATCH (n:CliSkip) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: "c\n1\n"
+    stderr: "refused a schema command, which is skipped: "
+    exit: 0
+    note: "No item goes by the name, so the DROP CONSTRAINT is sent as it is, and neither store takes a DROP CONSTRAINT by name."
+
+  - name: ":use moves to another database, and :use alone back to the default"
+    cypherShell: true
+    only: [neo4j]
+    files: {"u.cypher": ":use system\nSHOW DATABASES YIELD name RETURN name ORDER BY name;\n:use\nRETURN 1 AS n;\n"}
+    args: ["--format", "plain", "-f", "u.cypher"]
+    stdout: "name\n\"neo4j\"\n\"system\"\nn\n1\n"
+    exit: 0
+
+  - name: ":use takes a name in backticks, and ignores a trailing semicolon"
+    only: [neo4j]
+    files: {"u.cypher": ":use `system`;\nSHOW DATABASES YIELD name RETURN count(*) AS c;\n"}
+    args: ["--format", "plain", "-f", "u.cypher"]
+    stdout: "c\n2\n"
+    exit: 0
+
+  - name: ":use keeps the parameters set"
+    only: [neo4j]
+    files: {"u.cypher": ":param x => 5\n:use system\n:use\nRETURN $x AS x;\n"}
+    args: ["--format", "plain", "-f", "u.cypher"]
+    stdout: "x\n5\n"
+    exit: 0
+
+  - name: ":use moves to another database on Postgres"
+    only: [postgres]
+    files: {"u.cypher": ":use postgres\nRETURN 1 AS n;\n"}
+    args: ["--format", "plain", "-f", "u.cypher"]
+    stdout: "n\n1\n"
+    exit: 0
+    note: "The container's own postgres database: the statement :use runs makes Drivine's tables there."
+
+  - name: ":use of a database that isn't there fails as a statement does, and the run stays where it was"
+    only: [neo4j, memgraph, postgres, oracle]
+    files: {"u.cypher": ":use nope_db\nRETURN 1 AS n;\n"}
+    args: ["--format", "plain", "--continue", "-f", "u.cypher"]
+    stdout: "n\n1\n"
+    exit: 1
+
+  - name: ":use of a database that isn't there stops the run"
+    cypherShell: true
+    only: [neo4j, memgraph, postgres, oracle]
+    files: {"u.cypher": ":use nope_db\nRETURN 1 AS n;\n"}
+    args: ["--format", "plain", "-f", "u.cypher"]
+    stdout: ""
+    exit: 1
+
+  - name: ":use inside a transaction fails as a command does, and the transaction stays open"
+    only: [neo4j, memgraph, postgres, oracle]
+    files: {"u.cypher": ":begin\nCREATE (:CliUse);\n:use nope_db\n:commit\nMATCH (n:CliUse) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "u.cypher"]
+    stdout: "c\n1\n"
+    stderr: "There is an open transaction. You need to close it before you can switch database."
+    exit: 1
+
+  - name: ":use fails as a command does where the store names no database"
+    only: [falkordb, sqlite]
+    files: {"u.cypher": ":use x\nRETURN 1 AS n;\n"}
+    args: ["--format", "plain", "--continue", "-f", "u.cypher"]
+    stdout: "n\n1\n"
+    stderr: ":use"
+    exit: 1
+
+  - name: ":use alone fails as a command does on Oracle, which has no default service"
+    only: [oracle]
+    files: {"u.cypher": ":use\nRETURN 1 AS n;\n"}
+    args: ["--format", "plain", "--continue", "-f", "u.cypher"]
+    stdout: "n\n1\n"
+    stderr: ":use"
+    exit: 1
+
+  - name: ":source runs a file's statements in place, read from the working directory"
+    files: {"a.cypher": "RETURN 1 AS a;\n:source b.cypher\nRETURN 3 AS c;\n", "b.cypher": "RETURN 2 AS b;\n"}
+    args: ["--format", "plain", "-f", "a.cypher"]
+    stdout: "a\n1\nb\n2\nc\n3\n"
+    exit: 0
+
+  - name: "A :source file that can't be read fails as a statement does"
+    files: {"a.cypher": "RETURN 1 AS a;\n:source missing.cypher\nRETURN 3 AS c;\n"}
+    args: ["--format", "plain", "-f", "a.cypher"]
+    stdout: "a\n1\n"
+    exit: 1
+
+  - name: ":param takes a map, and :params clear clears the parameters"
+    files: {"p.cypher": ":param {a: 1, b: 'x'}\nRETURN $a AS a, $b AS b;\n:params clear\nRETURN $a AS a;\n"}
+    args: ["--format", "plain", "-f", "p.cypher"]
+    stdout: "a, b\n1, \"x\"\n"
+    exit: 1
+
+  - name: "An unknown command fails as a statement does"
+    cypherShell: true
+    files: {"u.cypher": ":nope\nRETURN 1 AS a;\n"}
+    args: ["--format", "plain", "-f", "u.cypher"]
+    stdout: ""
+    stderr: "Could not find command :nope, use :help to see available commands"
+    exit: 1
+
+  - name: ":params lists the parameters as a map, a line each"
+    cypherShell: true
+    files: {"p.cypher": ":param {a: 1, b: \"x\"}\n:params\n"}
+    args: ["--format", "plain", "-f", "p.cypher"]
+    stdout: "{\n  a: 1,\n  b: 'x'\n}\n"
+    exit: 0
+
+  - name: ":exit stops reading"
+    cypherShell: true
+    files: {"r.cypher": "RETURN 1 AS a;\n:exit\nRETURN 2 AS b;\n"}
+    args: ["--format", "plain", "-f", "r.cypher"]
+    stdout: "a\n1\n"
+    exit: 0
+
+  - name: "A file whose lines end in \\r\\n reads as one whose lines end in \\n"
+    cypherShell: true
+    files: {"w.cypher": "RETURN 1 AS a;\r\n:exit\r\nRETURN 2 AS b;\r\n"}
+    args: ["--format", "plain", "-f", "w.cypher"]
+    stdout: "a\n1\n"
+    exit: 0
+
+  - name: "A : line inside a statement no ; has ended is part of the statement"
+    cypherShell: true
+    files: {"s.cypher": "RETURN 1 AS a\n:exit\n;\nRETURN 2 AS b;\n"}
+    args: ["--format", "plain", "-f", "s.cypher"]
+    stdout: ""
+    exit: 1
+    note: "The statement is RETURN 1 AS a :exit, which doesn't parse."
+
+  - name: "A : line inside a string isn't a command, and plain prints a text's line breaks as they are"
+    cypherShell: true
+    files: {"t.cypher": "RETURN \"a\n:exit\nb\" AS s;\nRETURN 2 AS b;\n"}
+    args: ["--format", "plain", "-f", "t.cypher"]
+    stdout: "s\n\"a\n:exit\nb\"\nb\n2\n"
+    exit: 0
+
+  - name: "A file that ends inside a transaction rolls it back"
+    except: [falkordb]
+    files: {"h.cypher": ":begin\nCREATE (n:B);\n"}
+    args: ["--format", "plain", "-f", "h.cypher"]
+    exit: 0
+
+  - name: "With --continue, a statement that fails inside a transaction rolls it back, and the statements after it run on their own"
+    except: [falkordb]
+    files: {"t.cypher": ":begin\nCREATE (:Gone);\nRETURN 1/0;\nCREATE (:Kept);\n:commit\nMATCH (n) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "t.cypher"]
+    stdout: "c\n1\n"
+    exit: 1
+    note: "The failure rolls back :Gone, and :Kept then commits on its own, so one node is left; :commit fails, as no transaction is open."
+
+  - name: "With --continue, a :param whose expression fails inside a transaction rolls it back too"
+    except: [falkordb]
+    files: {"t.cypher": ":begin\nCREATE (:Gone);\n:param x => 1/0\n:commit\nMATCH (n) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "t.cypher"]
+    stdout: "c\n0\n"
+    exit: 1
+
+  - name: "With --continue, a command that fails inside a transaction leaves it open"
+    except: [falkordb]
+    files: {"t.cypher": ":begin\nCREATE (:Kept);\n:nope\n:commit\nMATCH (n:Kept) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "t.cypher"]
+    stdout: "c\n1\n"
+    stderr: "Could not find command :nope, use :help to see available commands"
+    exit: 1
+
+  - name: "With --continue, a :source file that can't be read inside a transaction leaves it open"
+    except: [falkordb]
+    files: {"t.cypher": ":begin\nCREATE (:Kept);\n:source missing.cypher\n:commit\nMATCH (n:Kept) RETURN count(n) AS c;\n"}
+    args: ["--format", "plain", "--continue", "-f", "t.cypher"]
+    stdout: "c\n1\n"
+    exit: 1
+    note: "Reading the file doesn't reach the store, so the transaction is still open, and :commit keeps :Kept."
+
+  - name: "Statements piped to stdin run"
+    cypherShell: true
+    stdin: "RETURN 3 AS three;\n"
+    args: ["--format", "plain"]
+    stdout: "three\n3\n"
+    exit: 0
+
+  - name: "Given a statement, stdin isn't read"
+    stdin: "RETURN 9 AS nine;\n"
+    args: ["--format", "plain", "RETURN 1 AS one"]
+    stdout: "one\n1\n"
+    exit: 0
+
+  - name: "Piped stdin, with no --format, is plain"
+    cypherShell: true
+    stdin: "RETURN 3 AS three;\n"
+    args: []
+    stdout: "three\n3\n"
+    exit: 0
+
+  - name: "-P takes NAME => EXPRESSION"
+    cypherShell: true
+    args: ["--format", "plain", "-P", "y => 7", "RETURN $y AS y"]
+    stdout: "y\n7\n"
+    exit: 0
+
+  - name: "-P takes a map"
+    cypherShell: true
+    args: ["--format", "plain", "-P", "{y: 8}", "RETURN $y AS y"]
+    stdout: "y\n8\n"
+    exit: 0
+
+  - name: "A -P whose expression fails exits with 1, and runs nothing"
+    args: ["--format", "plain", "-P", "x => 1/0", "RETURN 1 AS one"]
+    stdout: ""
+    exit: 1
+
+  - name: "A -P of neither form exits with 2"
+    store: false
+    args: ["-P", "y", "RETURN 1"]
+    stdout: ""
+    exit: 2
+
+  - name: "-P takes NAME=EXPRESSION, and a later parameter replaces an earlier one"
+    args: ["--format", "plain", "-P", "y=1", "--param", "y => 'z'", "RETURN $y AS y"]
+    stdout: "y\n\"z\"\n"
+    exit: 0
+
+  - name: "NEO4J_USERNAME and NEO4J_PASSWORD give the user and the password"
+    cypherShell: true
+    mode: cypher-shell
+    only: [neo4j, postgres, oracle]
+    env: {DRIVINE_USER: null, DRIVINE_PASSWORD: null, NEO4J_USERNAME: "$user", NEO4J_PASSWORD: "$password"}
+    args: ["--format", "plain", "RETURN 4 AS four"]
+    stdout: "four\n4\n"
+    exit: 0
+    note: "$user and $password are the store's, as the runner has them."
+
+  - name: "-p is taken, with a warning"
+    mode: cypher-shell
+    description: "-u comes before DRIVINE_USER and NEO4J_USERNAME, and -p before DRIVINE_PASSWORD."
+    only: [neo4j, postgres, oracle]
+    env: {DRIVINE_USER: "nobody", NEO4J_USERNAME: "nobody", DRIVINE_PASSWORD: "not-the-password"}
+    args: ["--format", "plain", "-u", "$user", "-p", "$password", "RETURN 5 AS five"]
+    stdout: "five\n5\n"
+    stderr: "a password given with -p shows in ps and in your shell history"
+    exit: 0
+
+  - name: "--user comes before DRIVINE_USER"
+    only: [neo4j, postgres, oracle]
+    env: {DRIVINE_USER: "nobody"}
+    args: ["--format", "plain", "--user", "$user", "RETURN 5 AS five"]
+    stdout: "five\n5\n"
+    exit: 0
+
+  - name: "-p is refused, pointing to DRIVINE_PASSWORD"
+    store: false
+    args: ["-u", "x", "-p", "y", "RETURN 1"]
+    stdout: ""
+    stderr: "use DRIVINE_PASSWORD, a profile or the prompt"
+    exit: 2
+
+  - name: "DRIVINE_PASSWORD comes before NEO4J_PASSWORD"
+    mode: cypher-shell
+    only: [neo4j, postgres, oracle]
+    env: {NEO4J_PASSWORD: "not-the-password"}
+    args: ["--format", "plain", "RETURN 6 AS six"]
+    stdout: "six\n6\n"
+    exit: 0
+
+  - name: "NEO4J_PASSWORD isn't read"
+    only: [neo4j, postgres, oracle]
+    env: {DRIVINE_PASSWORD: null, NEO4J_PASSWORD: "$password"}
+    args: ["--format", "plain", "RETURN 1"]
+    stdout: ""
+    exit: 3
+    note: "With no password, the store refuses the user."
+
+  - name: "With no user and no password, and stdin not a terminal, nothing prompts and the store refuses"
+    only: [neo4j, postgres, oracle]
+    env: {DRIVINE_USER: null, DRIVINE_PASSWORD: null}
+    args: ["--format", "plain", "RETURN 1"]
+    stdout: ""
+    exit: 3
+    note: "cypher-shell 2026.10.1 does the same, but exits with 1."
+
+  - name: "A wrong password exits with 3"
+    only: [neo4j, postgres, oracle]
+    env: {DRIVINE_PASSWORD: "not-the-password"}
+    args: ["--format", "plain", "RETURN 1"]
+    stdout: ""
+    exit: 3
+
+  - name: "A store that can't be reached exits with 3"
+    store: false
+    args: ["-a", "bolt://localhost:1", "--format", "plain", "RETURN 1"]
+    stdout: ""
+    exit: 3
+
+  - name: "An unknown flag exits with 2, naming it"
+    store: false
+    args: ["--nope", "RETURN 1"]
+    stdout: ""
+    stderr: "--nope"
+    exit: 2
+
+  - name: "A cypher-shell flag that isn't Drivine's, such as --change-password, is an unknown flag"
+    store: false
+    args: ["--change-password"]
+    stderr: "--change-password"
+    exit: 2
+
+  - name: "Two inputs exit with 2"
+    store: false
+    files: {"f.cypher": "RETURN 1;\n"}
+    args: ["-f", "f.cypher", "RETURN 2"]
+    exit: 2
+
+  - name: "A -f file that can't be read exits with 2"
+    store: false
+    args: ["-f", "missing.cypher"]
+    stdout: ""
+    exit: 2
+
+  - name: "--fail-fast with --fail-at-end exits with 1"
+    mode: cypher-shell
+    store: false
+    args: ["--fail-fast", "--fail-at-end", "RETURN 1"]
+    stdout: ""
+    exit: 1
+
+  - name: "A format that isn't one exits with 2"
+    store: false
+    args: ["--format", "xml", "RETURN 1"]
+    stdout: ""
+    exit: 2
+
+  - name: "verbose prints each kind of count cypher-shell gives, nodes and relationships"
+    cypherShell: true
+    mode: cypher-shell
+    only: [neo4j]
+    args: ["--format", "verbose", "CREATE (a:A)-[r:R {w: 1}]->(b:B) DELETE r, a, b"]
+    stdout: "0 rows\nCreated 2 nodes, deleted 2 nodes, created 1 relationship, deleted 1 relationship, set 1 property, added 2 labels\n"
+    exit: 0
+
+  - name: "table prints each kind of count cypher-shell gives, nodes and relationships"
+    only: [neo4j]
+    args: ["--format", "table", "CREATE (a:A)-[r:R {w: 1}]->(b:B) DELETE r, a, b"]
+    stdout: "0 rows\nCreated 2 nodes, deleted 2 nodes, created 1 relationship, deleted 1 relationship, set 1 property, added 2 labels\n"
+    exit: 0
+
+  - name: "verbose prints labels removed and properties set on a node it returns"
+    cypherShell: true
+    mode: cypher-shell
+    only: [neo4j]
+    args: ["--format", "verbose", "CREATE (n:A:B {x: 1}) REMOVE n:B SET n.y = 2 RETURN n.x AS x"]
+    stdout: "+---+\n| x |\n+---+\n| 1 |\n+---+\n\n1 row\nCreated 1 node, set 2 properties, added 2 labels, removed 1 label\n"
+    exit: 0
+
+  - name: "table prints labels removed and properties set on a node it returns"
+    only: [neo4j]
+    args: ["--format", "table", "CREATE (n:A:B {x: 1}) REMOVE n:B SET n.y = 2 RETURN n.x AS x"]
+    stdout: "+---+\n| x |\n+---+\n| 1 |\n+---+\n\n1 row\nCreated 1 node, set 2 properties, added 2 labels, removed 1 label\n"
+    exit: 0
+
+  - name: "verbose prints an index and a constraint added and removed"
+    cypherShell: true
+    mode: cypher-shell
+    only: [neo4j]
+    stdin: "CREATE INDEX i FOR (n:A) ON (n.x);\nDROP INDEX i;\nCREATE CONSTRAINT c FOR (n:A) REQUIRE n.y IS UNIQUE;\nDROP CONSTRAINT c;\n"
+    args: ["--format", "verbose"]
+    stdout: "0 rows\nAdded 1 index\n0 rows\nRemoved 1 index\n0 rows\nAdded 1 constraint\n0 rows\nRemoved 1 constraint\n"
+    exit: 0
+
+  - name: "table prints an index and a constraint added and removed"
+    only: [neo4j]
+    stdin: "CREATE INDEX i FOR (n:A) ON (n.x);\nDROP INDEX i;\nCREATE CONSTRAINT c FOR (n:A) REQUIRE n.y IS UNIQUE;\nDROP CONSTRAINT c;\n"
+    args: ["--format", "table"]
+    stdout: "0 rows\nAdded 1 index\n0 rows\nRemoved 1 index\n0 rows\nAdded 1 constraint\n0 rows\nRemoved 1 constraint\n"
+    exit: 0
+
+  - name: "verbose prints several results, a table of several rows, and a column as wide as its widest value"
+    cypherShell: true
+    mode: cypher-shell
+    stdin: "UNWIND [1, 22, 333] AS x RETURN x, 'a' AS s;\nRETURN 'longer text' AS t;\n"
+    args: ["--format", "verbose"]
+    stdout: "+-----------+\n| x   | s   |\n+-----------+\n| 1   | \"a\" |\n| 22  | \"a\" |\n| 333 | \"a\" |\n+-----------+\n\n3 rows\n+---------------+\n| t             |\n+---------------+\n| \"longer text\" |\n+---------------+\n\n1 row\n"
+    exit: 0
+
+  - name: "table prints several results, a table of several rows, and a column as wide as its widest value"
+    stdin: "UNWIND [1, 22, 333] AS x RETURN x, 'a' AS s;\nRETURN 'longer text' AS t;\n"
+    args: ["--format", "table"]
+    stdout: "+-----------+\n| x   | s   |\n+-----------+\n| 1   | \"a\" |\n| 22  | \"a\" |\n| 333 | \"a\" |\n+-----------+\n\n3 rows\n+---------------+\n| t             |\n+---------------+\n| \"longer text\" |\n+---------------+\n\n1 row\n"
+    exit: 0
+
+  - name: "verbose isn't a format"
+    store: false
+    args: ["--format", "verbose", "RETURN 1"]
+    stdout: ""
+    exit: 2
+    note: "table is what cypher-shell calls verbose. The compatibility mode takes verbose."
+
+  - name: "--help exits with 0"
+    store: false
+    args: ["--help"]
+    exit: 0
+
+  - name: "NEO4J_ADDRESS gives the address, before NEO4J_URI"
+    mode: cypher-shell
+    store: false
+    env: {NEO4J_ADDRESS: "sqlite::memory:", NEO4J_URI: "bolt://localhost:1"}
+    args: ["--format", "plain", "RETURN 1 AS one"]
+    stdout: "one\n1\n"
+    exit: 0
+
+  - name: "NEO4J_URI gives the address"
+    mode: cypher-shell
+    store: false
+    env: {NEO4J_URI: "sqlite::memory:"}
+    args: ["--format", "plain", "RETURN 1 AS one"]
+    stdout: "one\n1\n"
+    exit: 0
+
+  - name: "-a comes before NEO4J_ADDRESS"
+    mode: cypher-shell
+    store: false
+    env: {NEO4J_ADDRESS: "bolt://localhost:1"}
+    args: ["-a", "sqlite::memory:", "--format", "plain", "RETURN 1 AS one"]
+    stdout: "one\n1\n"
+    exit: 0
+
+  - name: "DRIVINE_ADDRESS gives the address"
+    store: false
+    env: {DRIVINE_ADDRESS: "sqlite::memory:"}
+    args: ["--format", "plain", "RETURN 1 AS one"]
+    stdout: "one\n1\n"
+    exit: 0
+
+  - name: "-a comes before DRIVINE_ADDRESS"
+    store: false
+    env: {DRIVINE_ADDRESS: "bolt://localhost:1"}
+    args: ["-a", "sqlite::memory:", "--format", "plain", "RETURN 1 AS one"]
+    stdout: "one\n1\n"
+    exit: 0
+
+  - name: "With no address, the invocation is refused"
+    store: false
+    args: ["--format", "plain", "RETURN 1"]
+    stdout: ""
+    stderr: "DRIVINE_ADDRESS"
+    exit: 2
+    note: "There is no default address. cypher-shell, and the compatibility mode, use neo4j://localhost:7687."
+
+  - name: "NEO4J_ADDRESS isn't read"
+    store: false
+    env: {NEO4J_ADDRESS: "sqlite::memory:"}
+    args: ["--format", "plain", "RETURN 1"]
+    stdout: ""
+    exit: 2
+
+  - name: "The default: key picks the profile"
+    store: false
+    files: {".drivine.yml": "default: \"mem\"\nprofiles:\n  mem:\n    address: \"sqlite::memory:\"\n"}
+    args: ["--format", "plain", "RETURN 1 AS one"]
+    stdout: "one\n1\n"
+    exit: 0
+
+  - name: "--profile picks a profile over the default"
+    store: false
+    files: {".drivine.yml": "default: \"far\"\nprofiles:\n  far:\n    address: \"bolt://localhost:1\"\n  mem:\n    address: \"sqlite::memory:\"\n"}
+    args: ["--profile", "mem", "--format", "plain", "RETURN 1 AS one"]
+    stdout: "one\n1\n"
+    exit: 0
+
+  - name: "An environment variable overrides the profile"
+    store: false
+    files: {".drivine.yml": "default: \"far\"\nprofiles:\n  far:\n    address: \"bolt://localhost:1\"\n"}
+    env: {DRIVINE_ADDRESS: "sqlite::memory:"}
+    args: ["--format", "plain", "RETURN 1 AS one"]
+    stdout: "one\n1\n"
+    exit: 0
+
+  - name: "A profile with an unknown key exits with 2"
+    store: false
+    files: {".drivine.yml": "profiles:\n  mem:\n    address: \"sqlite::memory:\"\n    host: \"x\"\n"}
+    args: ["--profile", "mem", "RETURN 1"]
+    stdout: ""
+    exit: 2
+
+  - name: "A --profile that names no profile exits with 2"
+    store: false
+    files: {".drivine.yml": "profiles:\n  mem:\n    address: \"sqlite::memory:\"\n"}
+    args: ["--profile", "nope", "RETURN 1"]
+    stdout: ""
+    exit: 2
+
+  - name: "A profile file that holds a password and others can read is refused"
+    store: false
+    os: [linux, macos]
+    files: {".drivine.yml": "profiles:\n  mem:\n    address: \"sqlite::memory:\"\n    password: \"x\"\n"}
+    args: ["--profile", "mem", "RETURN 1"]
+    stdout: ""
+    stderr: "chmod 600"
+    exit: 2
+    note: "The runner writes the file with mode 0644. On Windows, where the CLI doesn't check a file's mode, this case doesn't hold."
+
+  - name: "A profile file of mode 600 gives the password"
+    only: [neo4j, postgres, oracle]
+    files: {".drivine.yml": {text: "default: \"p\"\nprofiles:\n  p:\n    password: \"$password\"\n", mode: "600"}}
+    env: {DRIVINE_PASSWORD: null}
+    args: ["--format", "plain", "RETURN 7 AS seven"]
+    stdout: "seven\n7\n"
+    exit: 0
+    note: "The user is the runner's DRIVINE_USER, and the address its -a."
+
+  - name: "DRIVINE_PASSWORD comes before the profile's password"
+    only: [neo4j, postgres, oracle]
+    files: {".drivine.yml": {text: "default: \"p\"\nprofiles:\n  p:\n    password: \"not-the-password\"\n", mode: "600"}}
+    args: ["--format", "plain", "RETURN 8 AS eight"]
+    stdout: "eight\n8\n"
+    exit: 0
+    note: "The password is the runner's DRIVINE_PASSWORD."
+
+  - name: "-d is refused on SQLite"
+    only: [sqlite]
+    args: ["-d", "other", "RETURN 1"]
+    stdout: ""
+    exit: 2
+    note: "On SQLite, -a sqlite:path names the file."
+
+  - name: "--database is refused on FalkorDB"
+    only: [falkordb]
+    args: ["--database", "other", "RETURN 1"]
+    stdout: ""
+    exit: 2
+    note: "On FalkorDB, --graph names the graph."
+
+  - name: "--graph is refused on Neo4j and Memgraph"
+    only: [neo4j, memgraph]
+    args: ["-g", "other", "RETURN 1"]
+    stdout: ""
+    exit: 2
+    note: "On Neo4j and Memgraph, --database names the database."
+
+  - name: "DRIVINE_DATABASE is refused on SQLite, as -d is"
+    only: [sqlite]
+    env: {DRIVINE_DATABASE: "other"}
+    args: ["RETURN 1"]
+    stdout: ""
+    exit: 2
+
+  - name: "--version prints drivine's version"
+    store: false
+    args: ["--version"]
+    stdoutLines: ["^drivine \\S+$"]
+    exit: 0
+
+  - name: "--explain prints the SQL a statement compiles to, and runs nothing"
+    only: [sql]
+    args: ["--explain", "-P", "x => 1", "CREATE (n:Explained {x: $x}) RETURN n"]
+    stdoutLines: ["\\S", "^-- parameters: \\{.*\"x\":1.*\\}$"]
+    exit: 0
+
+  - name: "--explain prints the parameters a statement uses, in the order it first uses them, and no other"
+    only: [sql]
+    args: ["--explain", "-P", "a => 1", "-P", "b => 2", "-P", "c => 3", "RETURN $b AS x, $a AS y, $b AS z"]
+    stdoutLines: ['^-- parameters: \{"b":2,"a":1\}$']
+    exit: 0
+    note: "c is set and not used, so isn't printed; b, first used before a, comes first."
+
+  - name: "--explain prints no parameters for a statement that uses none"
+    only: [sql]
+    args: ["--explain", "-P", "a => 1", "RETURN 1 AS n"]
+    stdoutLines: ['^-- parameters: \{\}$']
+    exit: 0
+
+  - name: "--explain prints a graph engine's plan, then the parameters a statement uses"
+    only: [graph]
+    args: ["--explain", "-P", "x => 1", "MATCH (n:Explained) WHERE n.x = $x RETURN n"]
+    stdoutLines: ["^-- plan:$", "^-- .", '^-- parameters: \{"x":1\}$']
+    exit: 0
+
+  - name: "--explain=plan prints the SQL, then the store's plan of it, then the parameters"
+    only: [sql]
+    args: ["--explain=plan", "-P", "x => 1", "MATCH (n:Explained) WHERE n.x = $x RETURN n"]
+    stdoutLines: ["^(?!-- )\\S", "^-- plan:$", "^-- .", '^-- parameters: \{"x":1\}$']
+    exit: 0
+
+  - name: "--explain=sql prints what --explain prints"
+    only: [sql]
+    args: ["--explain=sql", "RETURN 1 AS n"]
+    stdoutLines: ["^(?!-- )\\S", '^-- parameters: \{\}$']
+    exit: 0
+
+  - name: "--explain takes no value but sql or plan"
+    args: ["--explain=nope", "RETURN 1"]
+    stdout: ""
+    exit: 2
+
+  - name: "A statement that starts with EXPLAIN prints its plan, isn't run, and those around it run"
+    args: ["--format", "plain", "EXPLAIN CREATE (n:Explained {x: 1}); MATCH (n:Explained) RETURN count(n) AS c"]
+    stdoutLines: ["^-- plan:", '^-- parameters: \{\}$', "^c$", "^0$"]
+    exit: 0
+    note: "The count is 0: the CREATE was explained, not run. Its plan may be the one line -- plan: none (…), where the store can't plan what a write compiles to."
+
+  - name: "EXPLAIN after a comment is still EXPLAIN"
+    args: ["--format", "plain", "// why\nexplain RETURN 1 AS n"]
+    stdoutLines: ["^-- plan:$", '^-- parameters: \{\}$']
+    exit: 0
+
+  - name: "--encryption is refused on a SQL store"
+    mode: cypher-shell
+    only: [sql]
+    args: ["--encryption", "true", "RETURN 1"]
+    stdout: ""
+    exit: 1
+
+  - name: "json prints a line per statement"
+    stdin: "RETURN 1 AS n, 'a' AS s, null AS z, [1.5, true] AS l, {k: 2} AS m, 2.0 AS w;\nUNWIND [1, 2] AS x RETURN x;\n"
+    args: ["--format", "json"]
+    stdout: "{\"columns\":[\"n\",\"s\",\"z\",\"l\",\"m\",\"w\"],\"rows\":[[1,\"a\",null,[1.5,true],{\"k\":2},2.0]]}\n{\"columns\":[\"x\"],\"rows\":[[1],[2]]}\n"
+    exit: 0
+
+  - name: "json writes NaN and the infinities as the spec does"
+    args: ["--format", "json", "RETURN 0.0 / 0.0 AS nan, 1.0 / 0.0 AS inf"]
+    stdout: "{\"columns\":[\"nan\",\"inf\"],\"rows\":[[{\"$float\":\"NaN\"},{\"$float\":\"Infinity\"}]]}\n"
+    exit: 0
+
+  - name: "json writes a float as plain prints it, and a whole number past 2^53 exactly"
+    args: ["--format", "json", "RETURN 1.0E10 AS a, 0.0001 AS b, 12345.678 AS c, 9007199254740993 AS i"]
+    stdout: "{\"columns\":[\"a\",\"b\",\"c\",\"i\"],\"rows\":[[1.0E10,1.0E-4,12345.678,9007199254740993]]}\n"
+    exit: 0
+
+  - name: "json writes a text's characters as they are"
+    args: ["--format", "json", "RETURN {k: 'é😀'} AS m, 'é😀\\n' AS t"]
+    stdout: "{\"columns\":[\"m\",\"t\"],\"rows\":[[{\"k\":\"é😀\"},\"é😀\\n\"]]}\n"
+    exit: 0
+
+  - name: "json writes a node, its labels sorted, and a relationship as objects tagged $t, with no store's ids"
+    args: ["--format", "json", "CREATE (n:Q:P {name: 'x'})-[r:K {w: 1}]->(m:Q) RETURN n, r, m"]
+    stdout: "{\"columns\":[\"n\",\"r\",\"m\"],\"rows\":[[{\"$t\":\"node\",\"labels\":[\"P\",\"Q\"],\"properties\":{\"name\":\"x\"}},{\"$t\":\"relationship\",\"type\":\"K\",\"properties\":{\"w\":1}},{\"$t\":\"node\",\"labels\":[\"Q\"],\"properties\":{}}]]}\n"
+    exit: 0
+
+  - name: "json writes a path, tagged $t, as its nodes and relationships, in the order it walks them, and which way it walks each"
+    except: [sql]
+    args: ["--format", "json", "CREATE (a:A)-[:R]->(:B)<-[:S]-(:C) WITH a MATCH p = (a)-[:R]->(:B)<-[:S]-(:C) RETURN p"]
+    stdout: "{\"columns\":[\"p\"],\"rows\":[[{\"$t\":\"path\",\"nodes\":[{\"$t\":\"node\",\"labels\":[\"A\"],\"properties\":{}},{\"$t\":\"node\",\"labels\":[\"B\"],\"properties\":{}},{\"$t\":\"node\",\"labels\":[\"C\"],\"properties\":{}}],\"relationships\":[{\"$t\":\"relationship\",\"type\":\"R\",\"properties\":{}},{\"$t\":\"relationship\",\"type\":\"S\",\"properties\":{}}],\"forward\":[true,false]}]]}\n"
+    exit: 0
+    note: "A SQL store refuses a path: liberation-data/drivine-cypher-spec#163."
+
+  - name: "json writes a map of the user's own that has a $t key inside a $t map, so it can't pass for a node"
+    args: ["--format", "json", "RETURN {`$t`: 'node'} AS m, [{`$t`: 1}] AS l, {k: {`$t`: 2}} AS p"]
+    stdout: "{\"columns\":[\"m\",\"l\",\"p\"],\"rows\":[[{\"$t\":\"map\",\"v\":{\"$t\":\"node\"}},[{\"$t\":\"map\",\"v\":{\"$t\":1}}],{\"k\":{\"$t\":\"map\",\"v\":{\"$t\":2}}}]]}\n"
+    exit: 0
+    note: "A map with no $t key is written as it is, and one in a list or a map is escaped too. The escape is typed output's (liberation-data/drivine-cypher-spec#161)."
+
+  - name: "json writes a temporal value as its ISO 8601 text, a string"
+    only: [neo4j, sql]
+    stdin: "RETURN date('2024-01-01') AS d;\n"
+    args: ["--format", "json"]
+    stdout: "{\"columns\":[\"d\"],\"rows\":[[\"2024-01-01\"]]}\n"
+    exit: 0
+
+  - name: "csv quotes a field only where it holds a , a \" or a line break, and null is an empty field"
+    args: ["--format", "csv", "RETURN 1 AS n, 'a' AS t, 'a,b' AS s, 'say \"hi\"' AS q, null AS z, [1, 2] AS l"]
+    stdout: "n,t,s,q,z,l\n1,a,\"a,b\",\"say \"\"hi\"\"\",,\"[1,2]\"\n"
+    exit: 0
+
+  - name: "csv writes a node and a relationship as their compact JSON, in \"…\""
+    args: ["--format", "csv", "CREATE (n:P {name: 'x'})-[r:K {w: 1}]->(:Q) RETURN n, r"]
+    stdout: "n,r\n\"{\"\"$t\"\":\"\"node\"\",\"\"labels\"\":[\"\"P\"\"],\"\"properties\"\":{\"\"name\"\":\"\"x\"\"}}\",\"{\"\"$t\"\":\"\"relationship\"\",\"\"type\"\":\"\"K\"\",\"\"properties\"\":{\"\"w\"\":1}}\"\n"
+    exit: 0
+
+  - name: "csv separates results with one empty line"
+    stdin: "RETURN 1 AS a;\nRETURN 2 AS b;\n"
+    args: ["--format", "csv"]
+    stdout: "a\n1\n\nb\n2\n"
+    exit: 0
+
+  - name: "An -a address that holds a password is refused, as -p is"
+    store: false
+    args: ["-a", "postgresql://u:secret@localhost:1/db", "RETURN 1"]
+    stdout: ""
+    stderr: "a password on the command line shows in ps"
+    exit: 2
+
+  - name: ":commit with no transaction open fails as a command does"
+    except: [falkordb]
+    note: "On FalkorDB :commit does nothing, as the README's FalkorDB rule says."
+    files: {"c.cypher": "RETURN 1 AS a;\n:commit\nRETURN 2 AS b;\n"}
+    args: ["--format", "plain", "-f", "c.cypher"]
+    stdout: "a\n1\n"
+    exit: 1
+
+  - name: "--export writes a graph as apoc.export.cypher does, the same text from every store"
+    note: "Several labels, a label and keys in backticks, a text with quotes, a backslash and line breaks, whole numbers past 2^53, floats, lists, relationships with and without properties, and a stamp. Recorded with apoc.export.cypher.all(null, {format: 'cypher-shell', batchSize: 1000, useOptimizations: {type: 'UNWIND_BATCH', unwindBatchSize: 100}}) from APOC 2026.10.1 on Neo4j 2026.10.1, ordered as the README's 'Where it differs from APOC' says."
+    files:
+      "seed.cypher": "CREATE (bob:Actor:Person {name: 'Bob \"the builder\"', born: 1964, score: 2.5, managedBy: 'embabel'})\nCREATE (movie:Movie {title: 'Line one\\nLine two\\ttabbed \\\\ backslash \\'single\\'', released: 1999, rating: 1.0E10, big: 9007199254740993, small: 0.001, neg: -42, ratings: [1.5, 2.0], ids: [1, 2, 3], flags: [true, false], managedBy: 'embabel'})\nCREATE (odd:`Odd Label` {`__drivine.stamp`: '3fa9c1d27b40e8a6:', `key with space`: 'v'})\nCREATE (cy:Person {name: 'Cy', active: false, tags: ['x', 'y'], managedBy: 'other'})\nCREATE (ada:Person {name: 'Ada', born: 1815, managedBy: 'embabel'})\nCREATE (bob)-[:ACTED_IN {roles: ['Neo'], note: 'say \"hi\"'}]->(movie)\nCREATE (cy)-[:KNOWS]->(ada)\nCREATE (cy)-[:LIKES {stars: 5}]->(movie)\nCREATE (ada)-[:ACTED_IN]->(movie)\nCREATE (ada)-[:KNOWS {since: 2001, weight: 0.5}]->(bob);\n"
+    before: [["-f", "seed.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{born:1964, managedBy:\"embabel\", name:\"Bob \\\"the builder\\\"\", score:2.5}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Actor:Person;\nUNWIND [{_id:1, properties:{big:9007199254740993, flags:[true, false], ids:[1, 2, 3], managedBy:\"embabel\", neg:-42, rating:1.0E10, ratings:[1.5, 2.0], released:1999, small:0.001, title:\"Line one\\nLine two\\ttabbed \\\\ backslash 'single'\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{_id:2, properties:{`__drivine.stamp`:\"3fa9c1d27b40e8a6:\", `key with space`:\"v\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:`Odd Label`;\nUNWIND [{_id:3, properties:{active:false, managedBy:\"other\", name:\"Cy\", tags:[\"x\", \"y\"]}}, {_id:4, properties:{born:1815, managedBy:\"embabel\", name:\"Ada\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Person;\n:commit\n:begin\nUNWIND [{start: {_id:0}, end: {_id:1}, properties:{note:\"say \\\"hi\\\"\", roles:[\"Neo\"]}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:4}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:1}, properties:{stars:5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:LIKES]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:1}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:0}, properties:{since:2001, weight:0.5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "--export orders nodes by their labels as lists, then by the text of their properties, and quotes names as APOC does"
+    except: [falkordb]
+    note: "FalkorDB 6.0.3 refuses the seed's key with a backtick in it, `back``tick`, as an inlined property (Encountered unhandled type in inlined properties), so the case isn't FalkorDB's. A node with no labels comes first, and `Has Space`:X:Y before X, as the labels compare name by name; of the two X nodes, the one whose written properties start with a backtick comes first. The values and names are those apoc.export.cypher.all wrote from APOC 2026.10.1 on Neo4j 2026.10.1, ordered as the README's 'Where it differs from APOC' says."
+    files:
+      "seed.cypher": "CREATE ({x: 1});\nCREATE (:X {k: 'texts', es: '', uni: 'é😀', cr: 'a\\rb', bs: 'a\\\\b', sq: 'it\\'s', dq: 'say \"x\"', bt: 'a`b'});\nCREATE (:X {k: 'order', b: 1, a: 2, aa: 3, `back``tick`: 4, `1digit`: 5, `with-dash`: 6, Upper: 7, `_under`: 8, `ünï`: 9});\nCREATE (:X:Y:`Has Space` {k: 'labels'});\n"
+    before: [["-f", "seed.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{x:1}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties;\nUNWIND [{_id:1, properties:{k:\"labels\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:`Has Space`:X:Y;\nUNWIND [{_id:2, properties:{`1digit`:5, Upper:7, _under:8, a:2, aa:3, b:1, `back``tick`:4, k:\"order\", `with-dash`:6, ünï:9}}, {_id:3, properties:{bs:\"a\\\\b\", bt:\"a`b\", cr:\"a\\rb\", dq:\"say \\\"x\\\"\", es:\"\", k:\"texts\", sq:\"it's\", uni:\"é😀\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:X;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "--export writes each temporal kind as apoc.export.cypher does"
+    only: [neo4j, sql]
+    note: "A time's seconds are written, 00 too, unlike plain's. Memgraph and FalkorDB hold fewer temporal kinds. Recorded with apoc.export.cypher.all(null, {format: 'cypher-shell', batchSize: 1000, useOptimizations: {type: 'UNWIND_BATCH', unwindBatchSize: 100}}) from APOC 2026.10.1 on Neo4j 2026.10.1, ordered as the README's 'Where it differs from APOC' says."
+    files:
+      "seed.cypher": "CREATE (u:Moment {name: 'u', d: date('1969-07-20')})\nCREATE (t:Moment {name: 't', d: date('2024-02-29'), lt: localtime('01:02:03.5'), t: time('12:34:56+01:00'), ldt: localdatetime('2024-02-29T12:00'), dt: datetime('2024-02-29T12:34:56.789+05:30'), dtz: datetime('2024-02-29T12:00Z'), dur: duration('P1Y2M3DT4H5M6.7S'), dur2: duration('P14M'), days: [date('2024-01-01'), date('2024-12-31')]})\nCREATE (t)-[:BEFORE {gap: duration('P2W'), at: datetime('2024-03-01T00:00Z')}]->(u);\n"
+    before: [["-f", "seed.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{d:date('1969-07-20'), name:\"u\"}}, {_id:1, properties:{d:date('2024-02-29'), days:[date('2024-01-01'), date('2024-12-31')], dt:datetime('2024-02-29T12:34:56.789+05:30'), dtz:datetime('2024-02-29T12:00:00Z'), dur:duration('P1Y2M3DT4H5M6.7S'), dur2:duration('P1Y2M'), ldt:localdatetime('2024-02-29T12:00:00'), lt:localtime('01:02:03.5'), name:\"t\", t:time('12:34:56+01:00')}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Moment;\n:commit\n:begin\nUNWIND [{start: {_id:1}, end: {_id:0}, properties:{at:datetime('2024-03-01T00:00:00Z'), gap:duration('P14D')}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:BEFORE]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "--export writes the range indexes and uniqueness constraints, and names each full-text and vector index in a comment"
+    only: [neo4j, sql]
+    note: "A node of a label with a uniqueness constraint is written and matched by its key, as APOC writes it. APOC writes the full-text and vector indexes as statements, the vector one with no dimensions; the export names them instead. Recorded with apoc.export.cypher.all(null, {format: 'cypher-shell', batchSize: 1000, useOptimizations: {type: 'UNWIND_BATCH', unwindBatchSize: 100}}) from APOC 2026.10.1 on Neo4j 2026.10.1, ordered as the README's 'Where it differs from APOC' says."
+    files:
+      "seed.cypher": "CREATE CONSTRAINT person_name FOR (p:Person) REQUIRE p.name IS UNIQUE;\nCREATE RANGE INDEX movie_title FOR (m:Movie) ON (m.title);\nCREATE FULLTEXT INDEX doc_text FOR (d:Doc) ON EACH [d.text];\nCREATE VECTOR INDEX doc_embedding FOR (d:Doc) ON (d.embedding) OPTIONS {indexConfig: {`vector.dimensions`: 3, `vector.similarity_function`: 'cosine'}};\nCALL db.awaitIndexes(300);\nCREATE (doc:Doc {text: 'hello', embedding: [0.1, 0.2, 0.3]})\nCREATE (movie:Movie {title: 'M'})\nCREATE (ada:Person {name: 'Ada'})\nCREATE (bob:Person {name: 'Bob'})\nCREATE (ada)-[:WATCHED]->(movie)\nCREATE (ada)-[:WROTE]->(doc);\n"
+    before: [["-f", "seed.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\n// not exported: full-text index doc_text on Doc(text); make it again after the import\n// not exported: vector index doc_embedding on Doc(embedding); make it again after the import\nCREATE RANGE INDEX FOR (n:Movie) ON (n.title);\nCREATE CONSTRAINT person_name FOR (node:Person) REQUIRE (node.name) IS UNIQUE;\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{embedding:[0.1, 0.2, 0.3], text:\"hello\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Doc;\nUNWIND [{_id:1, properties:{title:\"M\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{name:\"Ada\", properties:{}}, {name:\"Bob\", properties:{}}] AS row\nCREATE (n:Person{name: row.name}) SET n += row.properties;\n:commit\n:begin\nUNWIND [{start: {name:\"Ada\"}, end: {_id:1}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WATCHED]->(end) SET r += row.properties;\nUNWIND [{start: {name:\"Ada\"}, end: {_id:0}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WROTE]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "--export writes a constraint made with no name with the schema API's name"
+    only: [neo4j, sql]
+    note: "Neo4j named the constraints constraint_43bf92ef and constraint_20c37f0f, the same names in two fresh containers, and APOC wrote those; the export writes the schema API's names instead, as Memgraph, which keeps no name, gives them in the next case. Recorded with apoc.export.cypher.all(null, {format: 'cypher-shell', batchSize: 1000, useOptimizations: {type: 'UNWIND_BATCH', unwindBatchSize: 100}}) from APOC 2026.10.1 on Neo4j 2026.10.1, ordered and named as the README's 'Where it differs from APOC' says."
+    files:
+      "seed.cypher": "CREATE CONSTRAINT FOR (p:Person) REQUIRE p.name IS UNIQUE;\nCREATE CONSTRAINT FOR (t:`Odd Label`) REQUIRE t.`a key` IS UNIQUE;\nCREATE (ada:Person {name: 'Ada'})\nCREATE (o:`Odd Label` {`a key`: 'k'})\nCREATE (m:Movie {title: 'M'})\nCREATE (ada)-[:WATCHED]->(m);\n"
+    before: [["-f", "seed.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\nCREATE CONSTRAINT Person_name_unique FOR (node:Person) REQUIRE (node.name) IS UNIQUE;\nCREATE CONSTRAINT `Odd Label_a key_unique` FOR (node:`Odd Label`) REQUIRE (node.`a key`) IS UNIQUE;\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{title:\"M\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{`a key`:\"k\", properties:{}}] AS row\nCREATE (n:`Odd Label`{`a key`: row.`a key`}) SET n += row.properties;\nUNWIND [{name:\"Ada\", properties:{}}] AS row\nCREATE (n:Person{name: row.name}) SET n += row.properties;\n:commit\n:begin\nUNWIND [{start: {name:\"Ada\"}, end: {_id:0}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WATCHED]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "--export writes a Memgraph constraint, which has no name, as every store writes one made with no name"
+    only: [memgraph, sql]
+    note: "The seed makes the constraints in Memgraph's own form, which the SQL stores read too; the text is the previous case's."
+    files:
+      "seed.cypher": "CREATE CONSTRAINT ON (p:Person) ASSERT p.name IS UNIQUE;\nCREATE CONSTRAINT ON (t:`Odd Label`) ASSERT t.`a key` IS UNIQUE;\nCREATE (ada:Person {name: 'Ada'})\nCREATE (o:`Odd Label` {`a key`: 'k'})\nCREATE (m:Movie {title: 'M'})\nCREATE (ada)-[:WATCHED]->(m);\n"
+    before: [["-f", "seed.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\nCREATE CONSTRAINT Person_name_unique FOR (node:Person) REQUIRE (node.name) IS UNIQUE;\nCREATE CONSTRAINT `Odd Label_a key_unique` FOR (node:`Odd Label`) REQUIRE (node.`a key`) IS UNIQUE;\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{title:\"M\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{`a key`:\"k\", properties:{}}] AS row\nCREATE (n:`Odd Label`{`a key`: row.`a key`}) SET n += row.properties;\nUNWIND [{name:\"Ada\", properties:{}}] AS row\nCREATE (n:Person{name: row.name}) SET n += row.properties;\n:commit\n:begin\nUNWIND [{start: {name:\"Ada\"}, end: {_id:0}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WATCHED]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "An export of a constraint made with no name replays with -f and exports the same text again"
+    only: [neo4j, memgraph, sql]
+    note: "The replay makes the constraint under the schema API's name, which the export writes again; Memgraph keeps no name, and the export gives it that one. Not FalkorDB's, which makes the constraint on `a key` as its index alone (README, 'Files')."
+    files:
+      "export.cypher": ":begin\nCREATE CONSTRAINT Person_name_unique FOR (node:Person) REQUIRE (node.name) IS UNIQUE;\nCREATE CONSTRAINT `Odd Label_a key_unique` FOR (node:`Odd Label`) REQUIRE (node.`a key`) IS UNIQUE;\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{title:\"M\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{`a key`:\"k\", properties:{}}] AS row\nCREATE (n:`Odd Label`{`a key`: row.`a key`}) SET n += row.properties;\nUNWIND [{name:\"Ada\", properties:{}}] AS row\nCREATE (n:Person{name: row.name}) SET n += row.properties;\n:commit\n:begin\nUNWIND [{start: {name:\"Ada\"}, end: {_id:0}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WATCHED]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    before: [["-f", "export.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\nCREATE CONSTRAINT Person_name_unique FOR (node:Person) REQUIRE (node.name) IS UNIQUE;\nCREATE CONSTRAINT `Odd Label_a key_unique` FOR (node:`Odd Label`) REQUIRE (node.`a key`) IS UNIQUE;\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{title:\"M\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{`a key`:\"k\", properties:{}}] AS row\nCREATE (n:`Odd Label`{`a key`: row.`a key`}) SET n += row.properties;\nUNWIND [{name:\"Ada\", properties:{}}] AS row\nCREATE (n:Person{name: row.name}) SET n += row.properties;\n:commit\n:begin\nUNWIND [{start: {name:\"Ada\"}, end: {_id:0}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WATCHED]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "An export with a range index and a uniqueness constraint replays with -f onto every store, and exports the same text again"
+    note: "On Memgraph and FalkorDB the replay makes the index and the constraints in their own forms, APOC's import constraint on FalkorDB as its index alone, and drops that one at the end, as the README's 'Files' says; the second export finds the index and the person's constraint, and nothing of the import's."
+    files:
+      "export.cypher": ":begin\nCREATE RANGE INDEX FOR (n:Movie) ON (n.title);\nCREATE CONSTRAINT Person_name_unique FOR (node:Person) REQUIRE (node.name) IS UNIQUE;\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{title:\"M\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{name:\"Ada\", properties:{}}] AS row\nCREATE (n:Person{name: row.name}) SET n += row.properties;\n:commit\n:begin\nUNWIND [{start: {name:\"Ada\"}, end: {_id:0}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WATCHED]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    before: [["-f", "export.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\nCREATE RANGE INDEX FOR (n:Movie) ON (n.title);\nCREATE CONSTRAINT Person_name_unique FOR (node:Person) REQUIRE (node.name) IS UNIQUE;\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{title:\"M\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{name:\"Ada\", properties:{}}] AS row\nCREATE (n:Person{name: row.name}) SET n += row.properties;\n:commit\n:begin\nUNWIND [{start: {name:\"Ada\"}, end: {_id:0}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WATCHED]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "An export replays with -f and exports the same text again"
+    note: "The round trip. On Neo4j, cypher-shell's replay of this text, exported again with APOC, gave it again."
+    files:
+      "export.cypher": ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{born:1964, managedBy:\"embabel\", name:\"Bob \\\"the builder\\\"\", score:2.5}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Actor:Person;\nUNWIND [{_id:1, properties:{big:9007199254740993, flags:[true, false], ids:[1, 2, 3], managedBy:\"embabel\", neg:-42, rating:1.0E10, ratings:[1.5, 2.0], released:1999, small:0.001, title:\"Line one\\nLine two\\ttabbed \\\\ backslash 'single'\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{_id:2, properties:{`__drivine.stamp`:\"3fa9c1d27b40e8a6:\", `key with space`:\"v\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:`Odd Label`;\nUNWIND [{_id:3, properties:{active:false, managedBy:\"other\", name:\"Cy\", tags:[\"x\", \"y\"]}}, {_id:4, properties:{born:1815, managedBy:\"embabel\", name:\"Ada\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Person;\n:commit\n:begin\nUNWIND [{start: {_id:0}, end: {_id:1}, properties:{note:\"say \\\"hi\\\"\", roles:[\"Neo\"]}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:4}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:1}, properties:{stars:5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:LIKES]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:1}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:0}, properties:{since:2001, weight:0.5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    before: [["-f", "export.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{born:1964, managedBy:\"embabel\", name:\"Bob \\\"the builder\\\"\", score:2.5}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Actor:Person;\nUNWIND [{_id:1, properties:{big:9007199254740993, flags:[true, false], ids:[1, 2, 3], managedBy:\"embabel\", neg:-42, rating:1.0E10, ratings:[1.5, 2.0], released:1999, small:0.001, title:\"Line one\\nLine two\\ttabbed \\\\ backslash 'single'\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{_id:2, properties:{`__drivine.stamp`:\"3fa9c1d27b40e8a6:\", `key with space`:\"v\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:`Odd Label`;\nUNWIND [{_id:3, properties:{active:false, managedBy:\"other\", name:\"Cy\", tags:[\"x\", \"y\"]}}, {_id:4, properties:{born:1815, managedBy:\"embabel\", name:\"Ada\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Person;\n:commit\n:begin\nUNWIND [{start: {_id:0}, end: {_id:1}, properties:{note:\"say \\\"hi\\\"\", roles:[\"Neo\"]}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:4}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:1}, properties:{stars:5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:LIKES]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:1}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:0}, properties:{since:2001, weight:0.5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "An export of temporal values replays with -f and exports the same text again"
+    only: [neo4j, sql]
+    files:
+      "export.cypher": ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{d:date('1969-07-20'), name:\"u\"}}, {_id:1, properties:{d:date('2024-02-29'), days:[date('2024-01-01'), date('2024-12-31')], dt:datetime('2024-02-29T12:34:56.789+05:30'), dtz:datetime('2024-02-29T12:00:00Z'), dur:duration('P1Y2M3DT4H5M6.7S'), dur2:duration('P1Y2M'), ldt:localdatetime('2024-02-29T12:00:00'), lt:localtime('01:02:03.5'), name:\"t\", t:time('12:34:56+01:00')}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Moment;\n:commit\n:begin\nUNWIND [{start: {_id:1}, end: {_id:0}, properties:{at:datetime('2024-03-01T00:00:00Z'), gap:duration('P14D')}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:BEFORE]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    before: [["-f", "export.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{d:date('1969-07-20'), name:\"u\"}}, {_id:1, properties:{d:date('2024-02-29'), days:[date('2024-01-01'), date('2024-12-31')], dt:datetime('2024-02-29T12:34:56.789+05:30'), dtz:datetime('2024-02-29T12:00:00Z'), dur:duration('P1Y2M3DT4H5M6.7S'), dur2:duration('P1Y2M'), ldt:localdatetime('2024-02-29T12:00:00'), lt:localtime('01:02:03.5'), name:\"t\", t:time('12:34:56+01:00')}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Moment;\n:commit\n:begin\nUNWIND [{start: {_id:1}, end: {_id:0}, properties:{at:datetime('2024-03-01T00:00:00Z'), gap:duration('P14D')}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:BEFORE]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "An export with a schema replays with -f and exports the same text again, but for the indexes it named"
+    only: [neo4j, sql]
+    note: "The full-text and vector indexes weren't exported, so the replay doesn't make them, and the second export has no comment for them, as APOC's export of the replayed graph on Neo4j had none."
+    files:
+      "export.cypher": ":begin\n// not exported: full-text index doc_text on Doc(text); make it again after the import\n// not exported: vector index doc_embedding on Doc(embedding); make it again after the import\nCREATE RANGE INDEX FOR (n:Movie) ON (n.title);\nCREATE CONSTRAINT person_name FOR (node:Person) REQUIRE (node.name) IS UNIQUE;\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{embedding:[0.1, 0.2, 0.3], text:\"hello\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Doc;\nUNWIND [{_id:1, properties:{title:\"M\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{name:\"Ada\", properties:{}}, {name:\"Bob\", properties:{}}] AS row\nCREATE (n:Person{name: row.name}) SET n += row.properties;\n:commit\n:begin\nUNWIND [{start: {name:\"Ada\"}, end: {_id:1}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WATCHED]->(end) SET r += row.properties;\nUNWIND [{start: {name:\"Ada\"}, end: {_id:0}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WROTE]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    before: [["-f", "export.cypher"]]
+    args: ["--export"]
+    stdout: ":begin\nCREATE RANGE INDEX FOR (n:Movie) ON (n.title);\nCREATE CONSTRAINT person_name FOR (node:Person) REQUIRE (node.name) IS UNIQUE;\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{embedding:[0.1, 0.2, 0.3], text:\"hello\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Doc;\nUNWIND [{_id:1, properties:{title:\"M\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{name:\"Ada\", properties:{}}, {name:\"Bob\", properties:{}}] AS row\nCREATE (n:Person{name: row.name}) SET n += row.properties;\n:commit\n:begin\nUNWIND [{start: {name:\"Ada\"}, end: {_id:1}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WATCHED]->(end) SET r += row.properties;\nUNWIND [{start: {name:\"Ada\"}, end: {_id:0}, properties:{}}] AS row\nMATCH (start:Person{name: row.start.name})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:WROTE]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "An export replays with -f, as cypher-shell replays it"
+    cypherShell: true
+    note: "cypher-shell prints nothing for the export's statements. Memgraph and FalkorDB are sent the schema commands in their own forms, and stdout is the same. The count leaves out the schema marker that a schema command makes on a SQL store (marker.yaml), which Neo4j has none of."
+    files:
+      "r.cypher": ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{born:1964, managedBy:\"embabel\", name:\"Bob \\\"the builder\\\"\", score:2.5}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Actor:Person;\nUNWIND [{_id:1, properties:{big:9007199254740993, flags:[true, false], ids:[1, 2, 3], managedBy:\"embabel\", neg:-42, rating:1.0E10, ratings:[1.5, 2.0], released:1999, small:0.001, title:\"Line one\\nLine two\\ttabbed \\\\ backslash 'single'\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{_id:2, properties:{`__drivine.stamp`:\"3fa9c1d27b40e8a6:\", `key with space`:\"v\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:`Odd Label`;\nUNWIND [{_id:3, properties:{active:false, managedBy:\"other\", name:\"Cy\", tags:[\"x\", \"y\"]}}, {_id:4, properties:{born:1815, managedBy:\"embabel\", name:\"Ada\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Person;\n:commit\n:begin\nUNWIND [{start: {_id:0}, end: {_id:1}, properties:{note:\"say \\\"hi\\\"\", roles:[\"Neo\"]}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:4}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:1}, properties:{stars:5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:LIKES]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:1}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:0}, properties:{since:2001, weight:0.5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\nMATCH (n) WHERE NOT n:_DrivineSchema RETURN count(n) AS nodes;\nMATCH ()-[r]->() RETURN count(r) AS relationships;\nMATCH (n:`UNIQUE IMPORT LABEL`) RETURN count(n) AS imported;\nMATCH (n:Movie) RETURN n.big AS big, n.title AS title;\nMATCH (:Person {name: 'Ada'})-[k:KNOWS]->(b) RETURN k.since AS since, b.name AS name;\n"
+    args: ["--format", "plain", "-f", "r.cypher"]
+    stdout: "nodes\n5\nrelationships\n5\nimported\n0\nbig, title\n9007199254740993, \"Line one\nLine two\ttabbed \\ backslash 'single'\"\nsince, name\n2001, \"Bob \\\"the builder\\\"\"\n"
+    exit: 0
+
+  - name: "Two nodes of the same labels and properties that differ in their relationships replay to the same graph"
+    note: "Which :Tag node comes first is the store's ids' to decide, so the export's text isn't pinned, as the README's 'Its order' says; its replay is. Each run but the case's own must exit with 0."
+    files:
+      "seed.cypher": "CREATE (ada:Person {name: 'Ada'})\nCREATE (bob:Person {name: 'Bob'})\nCREATE (t1:Tag)-[:TAGS]->(ada)\nCREATE (t2:Tag)-[:TAGS]->(bob);\n"
+    before: [["-f", "seed.cypher"], ["--export", "-o", "export.cypher"], ["-c", "MATCH (n) WHERE n:Person OR n:Tag DETACH DELETE n"], ["-f", "export.cypher"]]
+    args: ["--format", "plain", "MATCH (t:Tag)-[:TAGS]->(p:Person) RETURN count(DISTINCT t) AS tags, count(DISTINCT p) AS people, collect(p.name) = ['Ada', 'Bob'] OR collect(p.name) = ['Bob', 'Ada'] AS both"]
+    stdout: "tags, people, both\n2, 2, TRUE\n"
+    exit: 0
+
+  - name: "--export-where writes the nodes the predicate holds and the relationships between them"
+    note: "Guide's slice. Recorded with apoc.export.cypher.query(\"MATCH (n) WHERE n.managedBy = 'embabel' OPTIONAL MATCH (n)-[r]->(m) WHERE m.managedBy = 'embabel' RETURN n, r, m\", null, {…}) on Neo4j 2026.10.1: with no index on a held label, there is no CALL db.awaitIndexes. The _ids are the held nodes' places, 0 to 2, where APOC wrote the store's ids, 0, 1 and 4."
+    files:
+      "seed.cypher": "CREATE (bob:Actor:Person {name: 'Bob \"the builder\"', born: 1964, score: 2.5, managedBy: 'embabel'})\nCREATE (movie:Movie {title: 'Line one\\nLine two\\ttabbed \\\\ backslash \\'single\\'', released: 1999, rating: 1.0E10, big: 9007199254740993, small: 0.001, neg: -42, ratings: [1.5, 2.0], ids: [1, 2, 3], flags: [true, false], managedBy: 'embabel'})\nCREATE (odd:`Odd Label` {`__drivine.stamp`: '3fa9c1d27b40e8a6:', `key with space`: 'v'})\nCREATE (cy:Person {name: 'Cy', active: false, tags: ['x', 'y'], managedBy: 'other'})\nCREATE (ada:Person {name: 'Ada', born: 1815, managedBy: 'embabel'})\nCREATE (bob)-[:ACTED_IN {roles: ['Neo'], note: 'say \"hi\"'}]->(movie)\nCREATE (cy)-[:KNOWS]->(ada)\nCREATE (cy)-[:LIKES {stars: 5}]->(movie)\nCREATE (ada)-[:ACTED_IN]->(movie)\nCREATE (ada)-[:KNOWS {since: 2001, weight: 0.5}]->(bob);\n"
+    before: [["-f", "seed.cypher"]]
+    args: ["--export", "--export-where", "n.managedBy = 'embabel'"]
+    stdout: ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\n:begin\nUNWIND [{_id:0, properties:{born:1964, managedBy:\"embabel\", name:\"Bob \\\"the builder\\\"\", score:2.5}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Actor:Person;\nUNWIND [{_id:1, properties:{big:9007199254740993, flags:[true, false], ids:[1, 2, 3], managedBy:\"embabel\", neg:-42, rating:1.0E10, ratings:[1.5, 2.0], released:1999, small:0.001, title:\"Line one\\nLine two\\ttabbed \\\\ backslash 'single'\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{_id:2, properties:{born:1815, managedBy:\"embabel\", name:\"Ada\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Person;\n:commit\n:begin\nUNWIND [{start: {_id:0}, end: {_id:1}, properties:{note:\"say \\\"hi\\\"\", roles:[\"Neo\"]}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:2}, end: {_id:1}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:2}, end: {_id:0}, properties:{since:2001, weight:0.5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "A slice replays with -f and exports the same slice again"
+    files:
+      "export.cypher": ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\n:begin\nUNWIND [{_id:0, properties:{born:1964, managedBy:\"embabel\", name:\"Bob \\\"the builder\\\"\", score:2.5}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Actor:Person;\nUNWIND [{_id:1, properties:{big:9007199254740993, flags:[true, false], ids:[1, 2, 3], managedBy:\"embabel\", neg:-42, rating:1.0E10, ratings:[1.5, 2.0], released:1999, small:0.001, title:\"Line one\\nLine two\\ttabbed \\\\ backslash 'single'\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{_id:2, properties:{born:1815, managedBy:\"embabel\", name:\"Ada\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Person;\n:commit\n:begin\nUNWIND [{start: {_id:0}, end: {_id:1}, properties:{note:\"say \\\"hi\\\"\", roles:[\"Neo\"]}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:2}, end: {_id:1}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:2}, end: {_id:0}, properties:{since:2001, weight:0.5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    before: [["-f", "export.cypher"]]
+    args: ["--export", "--export-where", "n.managedBy = 'embabel'"]
+    stdout: ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\n:begin\nUNWIND [{_id:0, properties:{born:1964, managedBy:\"embabel\", name:\"Bob \\\"the builder\\\"\", score:2.5}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Actor:Person;\nUNWIND [{_id:1, properties:{big:9007199254740993, flags:[true, false], ids:[1, 2, 3], managedBy:\"embabel\", neg:-42, rating:1.0E10, ratings:[1.5, 2.0], released:1999, small:0.001, title:\"Line one\\nLine two\\ttabbed \\\\ backslash 'single'\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{_id:2, properties:{born:1815, managedBy:\"embabel\", name:\"Ada\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Person;\n:commit\n:begin\nUNWIND [{start: {_id:0}, end: {_id:1}, properties:{note:\"say \\\"hi\\\"\", roles:[\"Neo\"]}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:2}, end: {_id:1}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:2}, end: {_id:0}, properties:{since:2001, weight:0.5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "-o writes the export to the file, and nothing to stdout"
+    files:
+      "seed.cypher": "CREATE (bob:Actor:Person {name: 'Bob \"the builder\"', born: 1964, score: 2.5, managedBy: 'embabel'})\nCREATE (movie:Movie {title: 'Line one\\nLine two\\ttabbed \\\\ backslash \\'single\\'', released: 1999, rating: 1.0E10, big: 9007199254740993, small: 0.001, neg: -42, ratings: [1.5, 2.0], ids: [1, 2, 3], flags: [true, false], managedBy: 'embabel'})\nCREATE (odd:`Odd Label` {`__drivine.stamp`: '3fa9c1d27b40e8a6:', `key with space`: 'v'})\nCREATE (cy:Person {name: 'Cy', active: false, tags: ['x', 'y'], managedBy: 'other'})\nCREATE (ada:Person {name: 'Ada', born: 1815, managedBy: 'embabel'})\nCREATE (bob)-[:ACTED_IN {roles: ['Neo'], note: 'say \"hi\"'}]->(movie)\nCREATE (cy)-[:KNOWS]->(ada)\nCREATE (cy)-[:LIKES {stars: 5}]->(movie)\nCREATE (ada)-[:ACTED_IN]->(movie)\nCREATE (ada)-[:KNOWS {since: 2001, weight: 0.5}]->(bob);\n"
+    before: [["-f", "seed.cypher"]]
+    args: ["--export", "-o", "export.cypher"]
+    stdout: ""
+    written:
+      "export.cypher": ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{born:1964, managedBy:\"embabel\", name:\"Bob \\\"the builder\\\"\", score:2.5}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Actor:Person;\nUNWIND [{_id:1, properties:{big:9007199254740993, flags:[true, false], ids:[1, 2, 3], managedBy:\"embabel\", neg:-42, rating:1.0E10, ratings:[1.5, 2.0], released:1999, small:0.001, title:\"Line one\\nLine two\\ttabbed \\\\ backslash 'single'\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{_id:2, properties:{`__drivine.stamp`:\"3fa9c1d27b40e8a6:\", `key with space`:\"v\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:`Odd Label`;\nUNWIND [{_id:3, properties:{active:false, managedBy:\"other\", name:\"Cy\", tags:[\"x\", \"y\"]}}, {_id:4, properties:{born:1815, managedBy:\"embabel\", name:\"Ada\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Person;\n:commit\n:begin\nUNWIND [{start: {_id:0}, end: {_id:1}, properties:{note:\"say \\\"hi\\\"\", roles:[\"Neo\"]}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:4}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:1}, properties:{stars:5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:LIKES]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:1}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:0}, properties:{since:2001, weight:0.5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "--output replaces the file"
+    files:
+      "seed.cypher": "CREATE (bob:Actor:Person {name: 'Bob \"the builder\"', born: 1964, score: 2.5, managedBy: 'embabel'})\nCREATE (movie:Movie {title: 'Line one\\nLine two\\ttabbed \\\\ backslash \\'single\\'', released: 1999, rating: 1.0E10, big: 9007199254740993, small: 0.001, neg: -42, ratings: [1.5, 2.0], ids: [1, 2, 3], flags: [true, false], managedBy: 'embabel'})\nCREATE (odd:`Odd Label` {`__drivine.stamp`: '3fa9c1d27b40e8a6:', `key with space`: 'v'})\nCREATE (cy:Person {name: 'Cy', active: false, tags: ['x', 'y'], managedBy: 'other'})\nCREATE (ada:Person {name: 'Ada', born: 1815, managedBy: 'embabel'})\nCREATE (bob)-[:ACTED_IN {roles: ['Neo'], note: 'say \"hi\"'}]->(movie)\nCREATE (cy)-[:KNOWS]->(ada)\nCREATE (cy)-[:LIKES {stars: 5}]->(movie)\nCREATE (ada)-[:ACTED_IN]->(movie)\nCREATE (ada)-[:KNOWS {since: 2001, weight: 0.5}]->(bob);\n"
+      "export.cypher": "old\n"
+    before: [["-f", "seed.cypher"]]
+    args: ["--export", "--output", "export.cypher"]
+    stdout: ""
+    written:
+      "export.cypher": ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\nCALL db.awaitIndexes(300);\n:begin\nUNWIND [{_id:0, properties:{born:1964, managedBy:\"embabel\", name:\"Bob \\\"the builder\\\"\", score:2.5}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Actor:Person;\nUNWIND [{_id:1, properties:{big:9007199254740993, flags:[true, false], ids:[1, 2, 3], managedBy:\"embabel\", neg:-42, rating:1.0E10, ratings:[1.5, 2.0], released:1999, small:0.001, title:\"Line one\\nLine two\\ttabbed \\\\ backslash 'single'\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Movie;\nUNWIND [{_id:2, properties:{`__drivine.stamp`:\"3fa9c1d27b40e8a6:\", `key with space`:\"v\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:`Odd Label`;\nUNWIND [{_id:3, properties:{active:false, managedBy:\"other\", name:\"Cy\", tags:[\"x\", \"y\"]}}, {_id:4, properties:{born:1815, managedBy:\"embabel\", name:\"Ada\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Person;\n:commit\n:begin\nUNWIND [{start: {_id:0}, end: {_id:1}, properties:{note:\"say \\\"hi\\\"\", roles:[\"Neo\"]}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:4}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\nUNWIND [{start: {_id:3}, end: {_id:1}, properties:{stars:5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:LIKES]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:1}, properties:{}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:ACTED_IN]->(end) SET r += row.properties;\nUNWIND [{start: {_id:4}, end: {_id:0}, properties:{since:2001, weight:0.5}}] AS row\nMATCH (start:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.start._id})\nMATCH (end:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row.end._id})\nCREATE (start)-[r:KNOWS]->(end) SET r += row.properties;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "An empty graph exports as nothing"
+    note: "Recorded: apoc.export.cypher.all on an empty Neo4j 2026.10.1 gave an empty text."
+    args: ["--export"]
+    stdout: ""
+    exit: 0
+
+  - name: "An empty graph exports to an empty -o file"
+    files: {"export.cypher": "old\n"}
+    args: ["--export", "-o", "export.cypher"]
+    stdout: ""
+    written: {"export.cypher": ""}
+    exit: 0
+
+  - name: "--export doesn't read stdin"
+    stdin: "CREATE (:CliExport);\n"
+    args: ["--export"]
+    stdout: ""
+    exit: 0
+
+  - name: "--export with a statement exits with 2"
+    store: false
+    args: ["--export", "RETURN 1"]
+    stdout: ""
+    exit: 2
+
+  - name: "--export with -c exits with 2"
+    store: false
+    args: ["--export", "-c", "RETURN 1"]
+    stdout: ""
+    exit: 2
+
+  - name: "--export with -f exits with 2"
+    store: false
+    files:
+      "f.cypher": "RETURN 1;\n"
+    args: ["--export", "-f", "f.cypher"]
+    stdout: ""
+    exit: 2
+
+  - name: "--export with --explain exits with 2"
+    store: false
+    args: ["--export", "--explain"]
+    stdout: ""
+    exit: 2
+
+  - name: "-P binds a parameter in --export-where, as in a statement"
+    files:
+      "seed.cypher": "CREATE (:Person {name: 'Ada', managedBy: 'embabel'}), (:Person {name: 'Cy', managedBy: 'other'});\n"
+    before: [["-f", "seed.cypher"]]
+    args: ["--export", "--export-where", "n.managedBy = $owner", "-P", "owner='embabel'"]
+    stdout: ":begin\nCREATE CONSTRAINT UNIQUE_IMPORT_NAME FOR (node:`UNIQUE IMPORT LABEL`) REQUIRE (node.`UNIQUE IMPORT ID`) IS UNIQUE;\n:commit\n:begin\nUNWIND [{_id:0, properties:{managedBy:\"embabel\", name:\"Ada\"}}] AS row\nCREATE (n:`UNIQUE IMPORT LABEL`{`UNIQUE IMPORT ID`: row._id}) SET n += row.properties SET n:Person;\n:commit\n:begin\nMATCH (n:`UNIQUE IMPORT LABEL`)  WITH n LIMIT 1000 REMOVE n:`UNIQUE IMPORT LABEL` REMOVE n.`UNIQUE IMPORT ID`;\n:commit\n:begin\nDROP CONSTRAINT UNIQUE_IMPORT_NAME;\n:commit\n"
+    exit: 0
+
+  - name: "--export with --format exits with 2, naming both"
+    store: false
+    note: "An export is always Cypher text. The address can't be reached, so a CLI that connected first would exit with 3."
+    args: ["-a", "bolt://localhost:1", "--export", "--format", "plain"]
+    stdout: ""
+    stderr: "--format can't be given with --export"
+    exit: 2
+
+  - name: "--export with --continue exits with 2, naming both"
+    store: false
+    note: "An export runs no statements. The address can't be reached, so a CLI that connected first would exit with 3."
+    args: ["-a", "bolt://localhost:1", "--export", "--continue"]
+    stdout: ""
+    stderr: "--continue can't be given with --export"
+    exit: 2
+
+  - name: "--export-where without --export exits with 2"
+    store: false
+    args: ["--export-where", "n.x = 1"]
+    stdout: ""
+    exit: 2
+
+  - name: "-o without --export exits with 2"
+    store: false
+    note: "The statement isn't run, and no file is made."
+    args: ["-o", "out.cypher", "RETURN 1"]
+    stdout: ""
+    exit: 2
+
+  - name: "--export-where with no predicate exits with 2"
+    store: false
+    args: ["--export", "--export-where"]
+    stdout: ""
+    exit: 2
+
+  - name: "-o with no file exits with 2"
+    store: false
+    args: ["--export", "-o"]
+    stdout: ""
+    exit: 2
+
+  - name: "An empty --export-where exits with 2"
+    store: false
+    args: ["--export", "--export-where", ""]
+    stdout: ""
+    stderr: "--export-where"
+    exit: 2
+
+  - name: "An --export-where of spaces alone exits with 2"
+    store: false
+    args: ["--export", "--export-where", "  "]
+    stdout: ""
+    stderr: "--export-where"
+    exit: 2
+
+  - name: "An empty -o exits with 2"
+    store: false
+    args: ["--export", "-o", ""]
+    stdout: ""
+    stderr: "-o"
+    exit: 2
+
+  - name: "An -o file that can't be written exits with 2"
+    store: false
+    note: "Its directory doesn't exist. The invocation is checked before the CLI connects, so it exits with 2, not 3, though the address can't be reached."
+    args: ["-a", "bolt://localhost:1", "--export", "-o", "missing/export.cypher"]
+    stdout: ""
+    exit: 2
+
+  - name: "A predicate that fails exits with 1 and leaves the -o file as it was"
+    files:
+      "export.cypher": "old\n"
+    args: ["--export", "--export-where", "n.name =", "-o", "export.cypher"]
+    stdout: ""
+    written:
+      "export.cypher": "old\n"
+    exit: 1
+
+  - name: "A -P whose expression fails fails the export with 1 and leaves the -o file as it was"
+    note: "There is no --export-where to use it; it fails the export all the same."
+    files:
+      "export.cypher": "old\n"
+    args: ["--export", "-P", "x => 1/0", "-o", "export.cypher"]
+    stdout: ""
+    written:
+      "export.cypher": "old\n"
+    exit: 1
+
+  - name: "A predicate on a variable other than n fails"
+    args: ["--export", "--export-where", "m.name = 'Ada'"]
+    stdout: ""
+    exit: 1

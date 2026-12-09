@@ -1,0 +1,928 @@
+neo4j	SET	abs	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = abs(n.vs)
+neo4j	SET	abs	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = abs(n.vn)
+neo4j	SET	abs	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = abs(n.ls)
+neo4j	SET	abs	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = abs(n.li)
+neo4j	SET	abs	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function abs() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = abs($m)
+neo4j	SET	abs	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = abs(n.vb)
+neo4j	SET	abs	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = abs(n.d)
+neo4j	SET	abs	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = abs(n.du)
+neo4j	SET	abs	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = abs(n.none)
+neo4j	SET	abs	int	OK []	[['CyProbe',I1]]	MATCH (n:CyProbe) SET n.x = abs(n.vi)
+neo4j	SET	abs	float	OK []	[['CyProbe',D0.5]]	MATCH (n:CyProbe) SET n.x = abs(n.vf)
+neo4j	SET	abs	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function abs(). Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = abs('a')
+neo4j	SET	abs	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function abs() parameter: s. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = abs($s)
+neo4j	SET	abs	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function abs() parameter: sn. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = abs($sn)
+neo4j	SET	abs	paramint	OK []	[['CyProbe',I1]]	MATCH (n:CyProbe) SET n.x = abs($pn)
+neo4j	SET	abs	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = abs(u)
+neo4j	SET	abs	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function abs(). Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = abs(properties(n))
+neo4j	SET	sign	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sign(n.vs)
+neo4j	SET	sign	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sign(n.vn)
+neo4j	SET	sign	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sign(n.ls)
+neo4j	SET	sign	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sign(n.li)
+neo4j	SET	sign	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sign() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sign($m)
+neo4j	SET	sign	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sign(n.vb)
+neo4j	SET	sign	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sign(n.d)
+neo4j	SET	sign	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sign(n.du)
+neo4j	SET	sign	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sign(n.none)
+neo4j	SET	sign	int	OK []	[['CyProbe',I1]]	MATCH (n:CyProbe) SET n.x = sign(n.vi)
+neo4j	SET	sign	float	OK []	[['CyProbe',I1]]	MATCH (n:CyProbe) SET n.x = sign(n.vf)
+neo4j	SET	sign	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function sign(). Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sign('a')
+neo4j	SET	sign	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function sign() parameter: s. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sign($s)
+neo4j	SET	sign	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function sign() parameter: sn. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sign($sn)
+neo4j	SET	sign	paramint	OK []	[['CyProbe',I1]]	MATCH (n:CyProbe) SET n.x = sign($pn)
+neo4j	SET	sign	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = sign(u)
+neo4j	SET	sign	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sign(). Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sign(properties(n))
+neo4j	SET	round1	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.vs)
+neo4j	SET	round1	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.vn)
+neo4j	SET	round1	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.ls)
+neo4j	SET	round1	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.li)
+neo4j	SET	round1	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round($m)
+neo4j	SET	round1	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.vb)
+neo4j	SET	round1	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.d)
+neo4j	SET	round1	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.du)
+neo4j	SET	round1	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.none)
+neo4j	SET	round1	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = round(n.vi)
+neo4j	SET	round1	float	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = round(n.vf)
+neo4j	SET	round1	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function round(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round('a')
+neo4j	SET	round1	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function round() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round($s)
+neo4j	SET	round1	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function round() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round($sn)
+neo4j	SET	round1	paramint	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = round($pn)
+neo4j	SET	round1	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = round(u)
+neo4j	SET	round1	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(properties(n))
+neo4j	SET	round2	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.vs, 1)
+neo4j	SET	round2	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.vn, 1)
+neo4j	SET	round2	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.ls, 1)
+neo4j	SET	round2	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.li, 1)
+neo4j	SET	round2	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round($m, 1)
+neo4j	SET	round2	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.vb, 1)
+neo4j	SET	round2	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.d, 1)
+neo4j	SET	round2	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.du, 1)
+neo4j	SET	round2	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.none, 1)
+neo4j	SET	round2	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = round(n.vi, 1)
+neo4j	SET	round2	float	OK []	[['CyProbe',D0.5]]	MATCH (n:CyProbe) SET n.x = round(n.vf, 1)
+neo4j	SET	round2	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function round(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round('a', 1)
+neo4j	SET	round2	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function round() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round($s, 1)
+neo4j	SET	round2	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function round() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round($sn, 1)
+neo4j	SET	round2	paramint	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = round($pn, 1)
+neo4j	SET	round2	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = round(u, 1)
+neo4j	SET	round2	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(properties(n), 1)
+neo4j	SET	round3	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.vs, 1, 'UP')
+neo4j	SET	round3	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.vn, 1, 'UP')
+neo4j	SET	round3	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.ls, 1, 'UP')
+neo4j	SET	round3	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.li, 1, 'UP')
+neo4j	SET	round3	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round($m, 1, 'UP')
+neo4j	SET	round3	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.vb, 1, 'UP')
+neo4j	SET	round3	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.d, 1, 'UP')
+neo4j	SET	round3	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.du, 1, 'UP')
+neo4j	SET	round3	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(n.none, 1, 'UP')
+neo4j	SET	round3	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = round(n.vi, 1, 'UP')
+neo4j	SET	round3	float	OK []	[['CyProbe',D0.5]]	MATCH (n:CyProbe) SET n.x = round(n.vf, 1, 'UP')
+neo4j	SET	round3	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function round(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round('a', 1, 'UP')
+neo4j	SET	round3	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function round() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round($s, 1, 'UP')
+neo4j	SET	round3	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function round() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round($sn, 1, 'UP')
+neo4j	SET	round3	paramint	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = round($pn, 1, 'UP')
+neo4j	SET	round3	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = round(u, 1, 'UP')
+neo4j	SET	round3	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(properties(n), 1, 'UP')
+neo4j	SET	roundp	text	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.vs)
+neo4j	SET	roundp	numtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.vn)
+neo4j	SET	roundp	list	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.ls)
+neo4j	SET	roundp	numlist	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.li)
+neo4j	SET	roundp	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function round() parameter: m. Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, $m)
+neo4j	SET	roundp	bool	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.vb)
+neo4j	SET	roundp	date	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.d)
+neo4j	SET	roundp	duration	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.du)
+neo4j	SET	roundp	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.none)
+neo4j	SET	roundp	int	OK []	[['CyProbe',D2.5]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.vi)
+neo4j	SET	roundp	float	OK []	[['CyProbe',D3.0]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.vf)
+neo4j	SET	roundp	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 1 of function round(). Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, 'a')
+neo4j	SET	roundp	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 1 of function round() parameter: s. Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, $s)
+neo4j	SET	roundp	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 1 of function round() parameter: sn. Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, $sn)
+neo4j	SET	roundp	paramint	OK []	[['CyProbe',D2.5]]	MATCH (n:CyProbe) SET n.x = round(2.5, $pn)
+neo4j	SET	roundp	unwoundtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = round(2.5, u)
+neo4j	SET	roundp	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function round(). Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, properties(n))
+neo4j	SET	roundp3	text	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.vs, 'UP')
+neo4j	SET	roundp3	numtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.vn, 'UP')
+neo4j	SET	roundp3	list	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.ls, 'UP')
+neo4j	SET	roundp3	numlist	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.li, 'UP')
+neo4j	SET	roundp3	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function round() parameter: m. Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, $m, 'UP')
+neo4j	SET	roundp3	bool	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.vb, 'UP')
+neo4j	SET	roundp3	date	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.d, 'UP')
+neo4j	SET	roundp3	duration	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.du, 'UP')
+neo4j	SET	roundp3	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.none, 'UP')
+neo4j	SET	roundp3	int	OK []	[['CyProbe',D2.5]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.vi, 'UP')
+neo4j	SET	roundp3	float	OK []	[['CyProbe',D3.0]]	MATCH (n:CyProbe) SET n.x = round(2.5, n.vf, 'UP')
+neo4j	SET	roundp3	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 1 of function round(). Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, 'a', 'UP')
+neo4j	SET	roundp3	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 1 of function round() parameter: s. Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, $s, 'UP')
+neo4j	SET	roundp3	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 1 of function round() parameter: sn. Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, $sn, 'UP')
+neo4j	SET	roundp3	paramint	OK []	[['CyProbe',D2.5]]	MATCH (n:CyProbe) SET n.x = round(2.5, $pn, 'UP')
+neo4j	SET	roundp3	unwoundtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = round(2.5, u, 'UP')
+neo4j	SET	roundp3	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function round(). Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = round(2.5, properties(n), 'UP')
+neo4j	SET	ceil	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = ceil(n.vs)
+neo4j	SET	ceil	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = ceil(n.vn)
+neo4j	SET	ceil	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = ceil(n.ls)
+neo4j	SET	ceil	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = ceil(n.li)
+neo4j	SET	ceil	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function ceil() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = ceil($m)
+neo4j	SET	ceil	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = ceil(n.vb)
+neo4j	SET	ceil	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = ceil(n.d)
+neo4j	SET	ceil	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = ceil(n.du)
+neo4j	SET	ceil	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = ceil(n.none)
+neo4j	SET	ceil	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = ceil(n.vi)
+neo4j	SET	ceil	float	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = ceil(n.vf)
+neo4j	SET	ceil	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function ceil(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = ceil('a')
+neo4j	SET	ceil	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function ceil() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = ceil($s)
+neo4j	SET	ceil	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function ceil() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = ceil($sn)
+neo4j	SET	ceil	paramint	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = ceil($pn)
+neo4j	SET	ceil	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = ceil(u)
+neo4j	SET	ceil	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function ceil(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = ceil(properties(n))
+neo4j	SET	floor	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = floor(n.vs)
+neo4j	SET	floor	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = floor(n.vn)
+neo4j	SET	floor	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = floor(n.ls)
+neo4j	SET	floor	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = floor(n.li)
+neo4j	SET	floor	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function floor() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = floor($m)
+neo4j	SET	floor	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = floor(n.vb)
+neo4j	SET	floor	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = floor(n.d)
+neo4j	SET	floor	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = floor(n.du)
+neo4j	SET	floor	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = floor(n.none)
+neo4j	SET	floor	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = floor(n.vi)
+neo4j	SET	floor	float	OK []	[['CyProbe',D0.0]]	MATCH (n:CyProbe) SET n.x = floor(n.vf)
+neo4j	SET	floor	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function floor(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = floor('a')
+neo4j	SET	floor	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function floor() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = floor($s)
+neo4j	SET	floor	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function floor() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = floor($sn)
+neo4j	SET	floor	paramint	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = floor($pn)
+neo4j	SET	floor	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = floor(u)
+neo4j	SET	floor	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function floor(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = floor(properties(n))
+neo4j	SET	sqrt	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sqrt(n.vs)
+neo4j	SET	sqrt	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sqrt(n.vn)
+neo4j	SET	sqrt	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sqrt(n.ls)
+neo4j	SET	sqrt	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sqrt(n.li)
+neo4j	SET	sqrt	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sqrt() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sqrt($m)
+neo4j	SET	sqrt	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sqrt(n.vb)
+neo4j	SET	sqrt	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sqrt(n.d)
+neo4j	SET	sqrt	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sqrt(n.du)
+neo4j	SET	sqrt	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sqrt(n.none)
+neo4j	SET	sqrt	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = sqrt(n.vi)
+neo4j	SET	sqrt	float	OK []	[['CyProbe',D0.7071067811865476]]	MATCH (n:CyProbe) SET n.x = sqrt(n.vf)
+neo4j	SET	sqrt	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function sqrt(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sqrt('a')
+neo4j	SET	sqrt	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function sqrt() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sqrt($s)
+neo4j	SET	sqrt	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function sqrt() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sqrt($sn)
+neo4j	SET	sqrt	paramint	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = sqrt($pn)
+neo4j	SET	sqrt	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = sqrt(u)
+neo4j	SET	sqrt	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sqrt(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sqrt(properties(n))
+neo4j	SET	exp	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = exp(n.vs)
+neo4j	SET	exp	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = exp(n.vn)
+neo4j	SET	exp	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = exp(n.ls)
+neo4j	SET	exp	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = exp(n.li)
+neo4j	SET	exp	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function exp() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = exp($m)
+neo4j	SET	exp	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = exp(n.vb)
+neo4j	SET	exp	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = exp(n.d)
+neo4j	SET	exp	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = exp(n.du)
+neo4j	SET	exp	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = exp(n.none)
+neo4j	SET	exp	int	OK []	[['CyProbe',D2.7182818284590455]]	MATCH (n:CyProbe) SET n.x = exp(n.vi)
+neo4j	SET	exp	float	OK []	[['CyProbe',D1.6487212707001282]]	MATCH (n:CyProbe) SET n.x = exp(n.vf)
+neo4j	SET	exp	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function exp(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = exp('a')
+neo4j	SET	exp	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function exp() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = exp($s)
+neo4j	SET	exp	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function exp() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = exp($sn)
+neo4j	SET	exp	paramint	OK []	[['CyProbe',D2.7182818284590455]]	MATCH (n:CyProbe) SET n.x = exp($pn)
+neo4j	SET	exp	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = exp(u)
+neo4j	SET	exp	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function exp(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = exp(properties(n))
+neo4j	SET	log	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log(n.vs)
+neo4j	SET	log	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log(n.vn)
+neo4j	SET	log	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log(n.ls)
+neo4j	SET	log	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log(n.li)
+neo4j	SET	log	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function log() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log($m)
+neo4j	SET	log	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log(n.vb)
+neo4j	SET	log	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log(n.d)
+neo4j	SET	log	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log(n.du)
+neo4j	SET	log	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log(n.none)
+neo4j	SET	log	int	OK []	[['CyProbe',D0.0]]	MATCH (n:CyProbe) SET n.x = log(n.vi)
+neo4j	SET	log	float	OK []	[['CyProbe',D-0.6931471805599453]]	MATCH (n:CyProbe) SET n.x = log(n.vf)
+neo4j	SET	log	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function log(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log('a')
+neo4j	SET	log	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function log() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log($s)
+neo4j	SET	log	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function log() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log($sn)
+neo4j	SET	log	paramint	OK []	[['CyProbe',D0.0]]	MATCH (n:CyProbe) SET n.x = log($pn)
+neo4j	SET	log	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = log(u)
+neo4j	SET	log	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function log(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log(properties(n))
+neo4j	SET	log10	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log10(n.vs)
+neo4j	SET	log10	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log10(n.vn)
+neo4j	SET	log10	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log10(n.ls)
+neo4j	SET	log10	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log10(n.li)
+neo4j	SET	log10	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function log10() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log10($m)
+neo4j	SET	log10	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log10(n.vb)
+neo4j	SET	log10	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log10(n.d)
+neo4j	SET	log10	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log10(n.du)
+neo4j	SET	log10	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log10(n.none)
+neo4j	SET	log10	int	OK []	[['CyProbe',D0.0]]	MATCH (n:CyProbe) SET n.x = log10(n.vi)
+neo4j	SET	log10	float	OK []	[['CyProbe',D-0.3010299956639812]]	MATCH (n:CyProbe) SET n.x = log10(n.vf)
+neo4j	SET	log10	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function log10(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log10('a')
+neo4j	SET	log10	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function log10() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log10($s)
+neo4j	SET	log10	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function log10() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log10($sn)
+neo4j	SET	log10	paramint	OK []	[['CyProbe',D0.0]]	MATCH (n:CyProbe) SET n.x = log10($pn)
+neo4j	SET	log10	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = log10(u)
+neo4j	SET	log10	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function log10(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = log10(properties(n))
+neo4j	SET	sin	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sin(n.vs)
+neo4j	SET	sin	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sin(n.vn)
+neo4j	SET	sin	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sin(n.ls)
+neo4j	SET	sin	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sin(n.li)
+neo4j	SET	sin	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sin() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sin($m)
+neo4j	SET	sin	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sin(n.vb)
+neo4j	SET	sin	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sin(n.d)
+neo4j	SET	sin	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sin(n.du)
+neo4j	SET	sin	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sin(n.none)
+neo4j	SET	sin	int	OK []	[['CyProbe',D0.8414709848078965]]	MATCH (n:CyProbe) SET n.x = sin(n.vi)
+neo4j	SET	sin	float	OK []	[['CyProbe',D0.479425538604203]]	MATCH (n:CyProbe) SET n.x = sin(n.vf)
+neo4j	SET	sin	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function sin(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sin('a')
+neo4j	SET	sin	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function sin() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sin($s)
+neo4j	SET	sin	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function sin() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sin($sn)
+neo4j	SET	sin	paramint	OK []	[['CyProbe',D0.8414709848078965]]	MATCH (n:CyProbe) SET n.x = sin($pn)
+neo4j	SET	sin	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = sin(u)
+neo4j	SET	sin	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sin(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = sin(properties(n))
+neo4j	SET	cos	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cos(n.vs)
+neo4j	SET	cos	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cos(n.vn)
+neo4j	SET	cos	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cos(n.ls)
+neo4j	SET	cos	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cos(n.li)
+neo4j	SET	cos	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function cos() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cos($m)
+neo4j	SET	cos	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cos(n.vb)
+neo4j	SET	cos	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cos(n.d)
+neo4j	SET	cos	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cos(n.du)
+neo4j	SET	cos	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cos(n.none)
+neo4j	SET	cos	int	OK []	[['CyProbe',D0.5403023058681398]]	MATCH (n:CyProbe) SET n.x = cos(n.vi)
+neo4j	SET	cos	float	OK []	[['CyProbe',D0.8775825618903728]]	MATCH (n:CyProbe) SET n.x = cos(n.vf)
+neo4j	SET	cos	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function cos(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cos('a')
+neo4j	SET	cos	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function cos() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cos($s)
+neo4j	SET	cos	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function cos() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cos($sn)
+neo4j	SET	cos	paramint	OK []	[['CyProbe',D0.5403023058681398]]	MATCH (n:CyProbe) SET n.x = cos($pn)
+neo4j	SET	cos	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = cos(u)
+neo4j	SET	cos	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function cos(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cos(properties(n))
+neo4j	SET	tan	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = tan(n.vs)
+neo4j	SET	tan	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = tan(n.vn)
+neo4j	SET	tan	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = tan(n.ls)
+neo4j	SET	tan	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = tan(n.li)
+neo4j	SET	tan	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function tan() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = tan($m)
+neo4j	SET	tan	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = tan(n.vb)
+neo4j	SET	tan	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = tan(n.d)
+neo4j	SET	tan	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = tan(n.du)
+neo4j	SET	tan	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = tan(n.none)
+neo4j	SET	tan	int	OK []	[['CyProbe',D1.5574077246549023]]	MATCH (n:CyProbe) SET n.x = tan(n.vi)
+neo4j	SET	tan	float	OK []	[['CyProbe',D0.5463024898437905]]	MATCH (n:CyProbe) SET n.x = tan(n.vf)
+neo4j	SET	tan	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function tan(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = tan('a')
+neo4j	SET	tan	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function tan() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = tan($s)
+neo4j	SET	tan	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function tan() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = tan($sn)
+neo4j	SET	tan	paramint	OK []	[['CyProbe',D1.5574077246549023]]	MATCH (n:CyProbe) SET n.x = tan($pn)
+neo4j	SET	tan	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = tan(u)
+neo4j	SET	tan	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function tan(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = tan(properties(n))
+neo4j	SET	cot	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cot(n.vs)
+neo4j	SET	cot	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cot(n.vn)
+neo4j	SET	cot	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cot(n.ls)
+neo4j	SET	cot	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cot(n.li)
+neo4j	SET	cot	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function cot() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cot($m)
+neo4j	SET	cot	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cot(n.vb)
+neo4j	SET	cot	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cot(n.d)
+neo4j	SET	cot	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cot(n.du)
+neo4j	SET	cot	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cot(n.none)
+neo4j	SET	cot	int	OK []	[['CyProbe',D0.6420926159343306]]	MATCH (n:CyProbe) SET n.x = cot(n.vi)
+neo4j	SET	cot	float	OK []	[['CyProbe',D1.830487721712452]]	MATCH (n:CyProbe) SET n.x = cot(n.vf)
+neo4j	SET	cot	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function cot(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cot('a')
+neo4j	SET	cot	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function cot() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cot($s)
+neo4j	SET	cot	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function cot() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cot($sn)
+neo4j	SET	cot	paramint	OK []	[['CyProbe',D0.6420926159343306]]	MATCH (n:CyProbe) SET n.x = cot($pn)
+neo4j	SET	cot	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = cot(u)
+neo4j	SET	cot	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function cot(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = cot(properties(n))
+neo4j	SET	asin	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = asin(n.vs)
+neo4j	SET	asin	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = asin(n.vn)
+neo4j	SET	asin	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = asin(n.ls)
+neo4j	SET	asin	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = asin(n.li)
+neo4j	SET	asin	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function asin() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = asin($m)
+neo4j	SET	asin	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = asin(n.vb)
+neo4j	SET	asin	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = asin(n.d)
+neo4j	SET	asin	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = asin(n.du)
+neo4j	SET	asin	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = asin(n.none)
+neo4j	SET	asin	int	OK []	[['CyProbe',D1.5707963267948966]]	MATCH (n:CyProbe) SET n.x = asin(n.vi)
+neo4j	SET	asin	float	OK []	[['CyProbe',D0.5235987755982989]]	MATCH (n:CyProbe) SET n.x = asin(n.vf)
+neo4j	SET	asin	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function asin(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = asin('a')
+neo4j	SET	asin	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function asin() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = asin($s)
+neo4j	SET	asin	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function asin() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = asin($sn)
+neo4j	SET	asin	paramint	OK []	[['CyProbe',D1.5707963267948966]]	MATCH (n:CyProbe) SET n.x = asin($pn)
+neo4j	SET	asin	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = asin(u)
+neo4j	SET	asin	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function asin(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = asin(properties(n))
+neo4j	SET	acos	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = acos(n.vs)
+neo4j	SET	acos	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = acos(n.vn)
+neo4j	SET	acos	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = acos(n.ls)
+neo4j	SET	acos	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = acos(n.li)
+neo4j	SET	acos	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function acos() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = acos($m)
+neo4j	SET	acos	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = acos(n.vb)
+neo4j	SET	acos	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = acos(n.d)
+neo4j	SET	acos	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = acos(n.du)
+neo4j	SET	acos	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = acos(n.none)
+neo4j	SET	acos	int	OK []	[['CyProbe',D0.0]]	MATCH (n:CyProbe) SET n.x = acos(n.vi)
+neo4j	SET	acos	float	OK []	[['CyProbe',D1.0471975511965979]]	MATCH (n:CyProbe) SET n.x = acos(n.vf)
+neo4j	SET	acos	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function acos(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = acos('a')
+neo4j	SET	acos	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function acos() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = acos($s)
+neo4j	SET	acos	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function acos() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = acos($sn)
+neo4j	SET	acos	paramint	OK []	[['CyProbe',D0.0]]	MATCH (n:CyProbe) SET n.x = acos($pn)
+neo4j	SET	acos	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = acos(u)
+neo4j	SET	acos	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function acos(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = acos(properties(n))
+neo4j	SET	atan	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan(n.vs)
+neo4j	SET	atan	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan(n.vn)
+neo4j	SET	atan	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan(n.ls)
+neo4j	SET	atan	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan(n.li)
+neo4j	SET	atan	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function atan() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan($m)
+neo4j	SET	atan	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan(n.vb)
+neo4j	SET	atan	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan(n.d)
+neo4j	SET	atan	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan(n.du)
+neo4j	SET	atan	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan(n.none)
+neo4j	SET	atan	int	OK []	[['CyProbe',D0.7853981633974483]]	MATCH (n:CyProbe) SET n.x = atan(n.vi)
+neo4j	SET	atan	float	OK []	[['CyProbe',D0.4636476090008061]]	MATCH (n:CyProbe) SET n.x = atan(n.vf)
+neo4j	SET	atan	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function atan(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan('a')
+neo4j	SET	atan	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function atan() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan($s)
+neo4j	SET	atan	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function atan() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan($sn)
+neo4j	SET	atan	paramint	OK []	[['CyProbe',D0.7853981633974483]]	MATCH (n:CyProbe) SET n.x = atan($pn)
+neo4j	SET	atan	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = atan(u)
+neo4j	SET	atan	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function atan(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan(properties(n))
+neo4j	SET	atan2a	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(n.vs, 1)
+neo4j	SET	atan2a	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(n.vn, 1)
+neo4j	SET	atan2a	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(n.ls, 1)
+neo4j	SET	atan2a	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(n.li, 1)
+neo4j	SET	atan2a	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function atan2() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2($m, 1)
+neo4j	SET	atan2a	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(n.vb, 1)
+neo4j	SET	atan2a	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(n.d, 1)
+neo4j	SET	atan2a	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(n.du, 1)
+neo4j	SET	atan2a	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(n.none, 1)
+neo4j	SET	atan2a	int	OK []	[['CyProbe',D0.7853981633974483]]	MATCH (n:CyProbe) SET n.x = atan2(n.vi, 1)
+neo4j	SET	atan2a	float	OK []	[['CyProbe',D0.4636476090008061]]	MATCH (n:CyProbe) SET n.x = atan2(n.vf, 1)
+neo4j	SET	atan2a	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function atan2(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2('a', 1)
+neo4j	SET	atan2a	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function atan2() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2($s, 1)
+neo4j	SET	atan2a	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function atan2() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2($sn, 1)
+neo4j	SET	atan2a	paramint	OK []	[['CyProbe',D0.7853981633974483]]	MATCH (n:CyProbe) SET n.x = atan2($pn, 1)
+neo4j	SET	atan2a	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = atan2(u, 1)
+neo4j	SET	atan2a	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function atan2(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(properties(n), 1)
+neo4j	SET	atan2b	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(1, n.vs)
+neo4j	SET	atan2b	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(1, n.vn)
+neo4j	SET	atan2b	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(1, n.ls)
+neo4j	SET	atan2b	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(1, n.li)
+neo4j	SET	atan2b	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function atan2() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(1, $m)
+neo4j	SET	atan2b	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(1, n.vb)
+neo4j	SET	atan2b	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(1, n.d)
+neo4j	SET	atan2b	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(1, n.du)
+neo4j	SET	atan2b	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(1, n.none)
+neo4j	SET	atan2b	int	OK []	[['CyProbe',D0.7853981633974483]]	MATCH (n:CyProbe) SET n.x = atan2(1, n.vi)
+neo4j	SET	atan2b	float	OK []	[['CyProbe',D1.1071487177940904]]	MATCH (n:CyProbe) SET n.x = atan2(1, n.vf)
+neo4j	SET	atan2b	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 1 of function atan2(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(1, 'a')
+neo4j	SET	atan2b	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 1 of function atan2() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(1, $s)
+neo4j	SET	atan2b	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 1 of function atan2() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(1, $sn)
+neo4j	SET	atan2b	paramint	OK []	[['CyProbe',D0.7853981633974483]]	MATCH (n:CyProbe) SET n.x = atan2(1, $pn)
+neo4j	SET	atan2b	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = atan2(1, u)
+neo4j	SET	atan2b	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function atan2(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = atan2(1, properties(n))
+neo4j	SET	degrees	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = degrees(n.vs)
+neo4j	SET	degrees	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = degrees(n.vn)
+neo4j	SET	degrees	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = degrees(n.ls)
+neo4j	SET	degrees	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = degrees(n.li)
+neo4j	SET	degrees	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function degrees() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = degrees($m)
+neo4j	SET	degrees	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = degrees(n.vb)
+neo4j	SET	degrees	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = degrees(n.d)
+neo4j	SET	degrees	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = degrees(n.du)
+neo4j	SET	degrees	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = degrees(n.none)
+neo4j	SET	degrees	int	OK []	[['CyProbe',D57.29577951308232]]	MATCH (n:CyProbe) SET n.x = degrees(n.vi)
+neo4j	SET	degrees	float	OK []	[['CyProbe',D28.64788975654116]]	MATCH (n:CyProbe) SET n.x = degrees(n.vf)
+neo4j	SET	degrees	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function degrees(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = degrees('a')
+neo4j	SET	degrees	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function degrees() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = degrees($s)
+neo4j	SET	degrees	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function degrees() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = degrees($sn)
+neo4j	SET	degrees	paramint	OK []	[['CyProbe',D57.29577951308232]]	MATCH (n:CyProbe) SET n.x = degrees($pn)
+neo4j	SET	degrees	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = degrees(u)
+neo4j	SET	degrees	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function degrees(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = degrees(properties(n))
+neo4j	SET	radians	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = radians(n.vs)
+neo4j	SET	radians	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = radians(n.vn)
+neo4j	SET	radians	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = radians(n.ls)
+neo4j	SET	radians	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = radians(n.li)
+neo4j	SET	radians	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function radians() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = radians($m)
+neo4j	SET	radians	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = radians(n.vb)
+neo4j	SET	radians	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = radians(n.d)
+neo4j	SET	radians	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = radians(n.du)
+neo4j	SET	radians	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = radians(n.none)
+neo4j	SET	radians	int	OK []	[['CyProbe',D0.017453292519943295]]	MATCH (n:CyProbe) SET n.x = radians(n.vi)
+neo4j	SET	radians	float	OK []	[['CyProbe',D0.008726646259971648]]	MATCH (n:CyProbe) SET n.x = radians(n.vf)
+neo4j	SET	radians	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function radians(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = radians('a')
+neo4j	SET	radians	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function radians() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = radians($s)
+neo4j	SET	radians	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function radians() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = radians($sn)
+neo4j	SET	radians	paramint	OK []	[['CyProbe',D0.017453292519943295]]	MATCH (n:CyProbe) SET n.x = radians($pn)
+neo4j	SET	radians	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = radians(u)
+neo4j	SET	radians	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function radians(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = radians(properties(n))
+neo4j	SET	haversin	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = haversin(n.vs)
+neo4j	SET	haversin	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = haversin(n.vn)
+neo4j	SET	haversin	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = haversin(n.ls)
+neo4j	SET	haversin	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = haversin(n.li)
+neo4j	SET	haversin	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function haversin() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = haversin($m)
+neo4j	SET	haversin	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = haversin(n.vb)
+neo4j	SET	haversin	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = haversin(n.d)
+neo4j	SET	haversin	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = haversin(n.du)
+neo4j	SET	haversin	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = haversin(n.none)
+neo4j	SET	haversin	int	OK []	[['CyProbe',D0.22984884706593012]]	MATCH (n:CyProbe) SET n.x = haversin(n.vi)
+neo4j	SET	haversin	float	OK []	[['CyProbe',D0.06120871905481362]]	MATCH (n:CyProbe) SET n.x = haversin(n.vf)
+neo4j	SET	haversin	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function haversin(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = haversin('a')
+neo4j	SET	haversin	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function haversin() parameter: s. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = haversin($s)
+neo4j	SET	haversin	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function haversin() parameter: sn. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = haversin($sn)
+neo4j	SET	haversin	paramint	OK []	[['CyProbe',D0.22984884706593012]]	MATCH (n:CyProbe) SET n.x = haversin($pn)
+neo4j	SET	haversin	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = haversin(u)
+neo4j	SET	haversin	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function haversin(). Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = haversin(properties(n))
+neo4j	SET	isnan	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = isNaN(n.vs)
+neo4j	SET	isnan	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = isNaN(n.vn)
+neo4j	SET	isnan	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = isNaN(n.ls)
+neo4j	SET	isnan	numlist	FAIL 22N01: Expected the value [1, 2] to be of type INTEGER or FLOAT, but was of type LIST<INTEGER NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = isNaN(n.li)
+neo4j	SET	isnan	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function isNaN() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = isNaN($m)
+neo4j	SET	isnan	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = isNaN(n.vb)
+neo4j	SET	isnan	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = isNaN(n.d)
+neo4j	SET	isnan	duration	FAIL 22N01: Expected the value P1D to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = isNaN(n.du)
+neo4j	SET	isnan	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = isNaN(n.none)
+neo4j	SET	isnan	int	OK []	[['CyProbe',false]]	MATCH (n:CyProbe) SET n.x = isNaN(n.vi)
+neo4j	SET	isnan	float	OK []	[['CyProbe',false]]	MATCH (n:CyProbe) SET n.x = isNaN(n.vf)
+neo4j	SET	isnan	littext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function isNaN(). Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = isNaN('a')
+neo4j	SET	isnan	paramtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function isNaN() parameter: s. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = isNaN($s)
+neo4j	SET	isnan	paramnumtext	FAIL 22N27: Invalid input 'STRING' for argument at index 0 of function isNaN() parameter: sn. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = isNaN($sn)
+neo4j	SET	isnan	paramint	OK []	[['CyProbe',false]]	MATCH (n:CyProbe) SET n.x = isNaN($pn)
+neo4j	SET	isnan	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = isNaN(u)
+neo4j	SET	isnan	propsmap	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function isNaN(). Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = isNaN(properties(n))
+neo4j	CREATE	abs	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: abs(n.vs)})
+neo4j	CREATE	abs	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: abs(n.vn)})
+neo4j	CREATE	abs	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: abs(n.ls)})
+neo4j	CREATE	abs	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function abs() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: abs($m)})
+neo4j	CREATE	abs	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: abs(n.vb)})
+neo4j	CREATE	abs	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: abs(n.d)})
+neo4j	CREATE	abs	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: abs(n.none)})
+neo4j	CREATE	abs	int	OK []	[['CyProbe',null],['CyProbeU',I1]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: abs(n.vi)})
+neo4j	CREATE	abs	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u CREATE (:CyProbeU {x: abs(u)})
+neo4j	CREATE	sign	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sign(n.vs)})
+neo4j	CREATE	sign	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sign(n.vn)})
+neo4j	CREATE	sign	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sign(n.ls)})
+neo4j	CREATE	sign	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sign() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sign($m)})
+neo4j	CREATE	sign	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sign(n.vb)})
+neo4j	CREATE	sign	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sign(n.d)})
+neo4j	CREATE	sign	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sign(n.none)})
+neo4j	CREATE	sign	int	OK []	[['CyProbe',null],['CyProbeU',I1]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sign(n.vi)})
+neo4j	CREATE	sign	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u CREATE (:CyProbeU {x: sign(u)})
+neo4j	CREATE	round1	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.vs)})
+neo4j	CREATE	round1	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.vn)})
+neo4j	CREATE	round1	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.ls)})
+neo4j	CREATE	round1	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round($m)})
+neo4j	CREATE	round1	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.vb)})
+neo4j	CREATE	round1	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.d)})
+neo4j	CREATE	round1	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.none)})
+neo4j	CREATE	round1	int	OK []	[['CyProbe',null],['CyProbeU',D1.0]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.vi)})
+neo4j	CREATE	round1	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u CREATE (:CyProbeU {x: round(u)})
+neo4j	CREATE	round3	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.vs, 1, 'UP')})
+neo4j	CREATE	round3	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.vn, 1, 'UP')})
+neo4j	CREATE	round3	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.ls, 1, 'UP')})
+neo4j	CREATE	round3	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round($m, 1, 'UP')})
+neo4j	CREATE	round3	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.vb, 1, 'UP')})
+neo4j	CREATE	round3	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.d, 1, 'UP')})
+neo4j	CREATE	round3	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.none, 1, 'UP')})
+neo4j	CREATE	round3	int	OK []	[['CyProbe',null],['CyProbeU',D1.0]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(n.vi, 1, 'UP')})
+neo4j	CREATE	round3	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u CREATE (:CyProbeU {x: round(u, 1, 'UP')})
+neo4j	CREATE	roundp	text	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(2.5, n.vs)})
+neo4j	CREATE	roundp	numtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(2.5, n.vn)})
+neo4j	CREATE	roundp	list	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(2.5, n.ls)})
+neo4j	CREATE	roundp	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function round() parameter: m. Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(2.5, $m)})
+neo4j	CREATE	roundp	bool	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(2.5, n.vb)})
+neo4j	CREATE	roundp	date	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(2.5, n.d)})
+neo4j	CREATE	roundp	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(2.5, n.none)})
+neo4j	CREATE	roundp	int	OK []	[['CyProbe',null],['CyProbeU',D2.5]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: round(2.5, n.vi)})
+neo4j	CREATE	roundp	unwoundtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u CREATE (:CyProbeU {x: round(2.5, u)})
+neo4j	CREATE	sqrt	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sqrt(n.vs)})
+neo4j	CREATE	sqrt	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sqrt(n.vn)})
+neo4j	CREATE	sqrt	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sqrt(n.ls)})
+neo4j	CREATE	sqrt	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sqrt() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sqrt($m)})
+neo4j	CREATE	sqrt	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sqrt(n.vb)})
+neo4j	CREATE	sqrt	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sqrt(n.d)})
+neo4j	CREATE	sqrt	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sqrt(n.none)})
+neo4j	CREATE	sqrt	int	OK []	[['CyProbe',null],['CyProbeU',D1.0]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: sqrt(n.vi)})
+neo4j	CREATE	sqrt	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u CREATE (:CyProbeU {x: sqrt(u)})
+neo4j	CREATE	ceil	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: ceil(n.vs)})
+neo4j	CREATE	ceil	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: ceil(n.vn)})
+neo4j	CREATE	ceil	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: ceil(n.ls)})
+neo4j	CREATE	ceil	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function ceil() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: ceil($m)})
+neo4j	CREATE	ceil	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: ceil(n.vb)})
+neo4j	CREATE	ceil	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: ceil(n.d)})
+neo4j	CREATE	ceil	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: ceil(n.none)})
+neo4j	CREATE	ceil	int	OK []	[['CyProbe',null],['CyProbeU',D1.0]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: ceil(n.vi)})
+neo4j	CREATE	ceil	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u CREATE (:CyProbeU {x: ceil(u)})
+neo4j	CREATE	atan2b	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: atan2(1, n.vs)})
+neo4j	CREATE	atan2b	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: atan2(1, n.vn)})
+neo4j	CREATE	atan2b	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: atan2(1, n.ls)})
+neo4j	CREATE	atan2b	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function atan2() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: atan2(1, $m)})
+neo4j	CREATE	atan2b	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: atan2(1, n.vb)})
+neo4j	CREATE	atan2b	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: atan2(1, n.d)})
+neo4j	CREATE	atan2b	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: atan2(1, n.none)})
+neo4j	CREATE	atan2b	int	OK []	[['CyProbe',null],['CyProbeU',D0.7853981633974483]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: atan2(1, n.vi)})
+neo4j	CREATE	atan2b	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u CREATE (:CyProbeU {x: atan2(1, u)})
+neo4j	CREATE	isnan	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: isNaN(n.vs)})
+neo4j	CREATE	isnan	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: isNaN(n.vn)})
+neo4j	CREATE	isnan	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: isNaN(n.ls)})
+neo4j	CREATE	isnan	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function isNaN() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: isNaN($m)})
+neo4j	CREATE	isnan	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: isNaN(n.vb)})
+neo4j	CREATE	isnan	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: isNaN(n.d)})
+neo4j	CREATE	isnan	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: isNaN(n.none)})
+neo4j	CREATE	isnan	int	OK []	[['CyProbe',null],['CyProbeU',false]]	MATCH (n:CyProbe) CREATE (:CyProbeU {x: isNaN(n.vi)})
+neo4j	CREATE	isnan	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u CREATE (:CyProbeU {x: isNaN(u)})
+neo4j	MERGE	abs	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = abs(n.vs)
+neo4j	MERGE	abs	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = abs(n.vn)
+neo4j	MERGE	abs	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = abs(n.ls)
+neo4j	MERGE	abs	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function abs() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = abs($m)
+neo4j	MERGE	abs	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = abs(n.vb)
+neo4j	MERGE	abs	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = abs(n.d)
+neo4j	MERGE	abs	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = abs(n.none)
+neo4j	MERGE	abs	int	OK []	[['CyProbe',null],['CyProbeU',I1]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = abs(n.vi)
+neo4j	MERGE	abs	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = abs(u)
+neo4j	MERGE	sign	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sign(n.vs)
+neo4j	MERGE	sign	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sign(n.vn)
+neo4j	MERGE	sign	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sign(n.ls)
+neo4j	MERGE	sign	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sign() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sign($m)
+neo4j	MERGE	sign	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sign(n.vb)
+neo4j	MERGE	sign	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sign(n.d)
+neo4j	MERGE	sign	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sign(n.none)
+neo4j	MERGE	sign	int	OK []	[['CyProbe',null],['CyProbeU',I1]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sign(n.vi)
+neo4j	MERGE	sign	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sign(u)
+neo4j	MERGE	round1	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.vs)
+neo4j	MERGE	round1	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.vn)
+neo4j	MERGE	round1	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.ls)
+neo4j	MERGE	round1	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round($m)
+neo4j	MERGE	round1	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.vb)
+neo4j	MERGE	round1	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.d)
+neo4j	MERGE	round1	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.none)
+neo4j	MERGE	round1	int	OK []	[['CyProbe',null],['CyProbeU',D1.0]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.vi)
+neo4j	MERGE	round1	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(u)
+neo4j	MERGE	round3	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.vs, 1, 'UP')
+neo4j	MERGE	round3	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.vn, 1, 'UP')
+neo4j	MERGE	round3	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.ls, 1, 'UP')
+neo4j	MERGE	round3	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round($m, 1, 'UP')
+neo4j	MERGE	round3	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.vb, 1, 'UP')
+neo4j	MERGE	round3	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.d, 1, 'UP')
+neo4j	MERGE	round3	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.none, 1, 'UP')
+neo4j	MERGE	round3	int	OK []	[['CyProbe',null],['CyProbeU',D1.0]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(n.vi, 1, 'UP')
+neo4j	MERGE	round3	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(u, 1, 'UP')
+neo4j	MERGE	roundp	text	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(2.5, n.vs)
+neo4j	MERGE	roundp	numtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(2.5, n.vn)
+neo4j	MERGE	roundp	list	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(2.5, n.ls)
+neo4j	MERGE	roundp	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function round() parameter: m. Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(2.5, $m)
+neo4j	MERGE	roundp	bool	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(2.5, n.vb)
+neo4j	MERGE	roundp	date	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(2.5, n.d)
+neo4j	MERGE	roundp	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(2.5, n.none)
+neo4j	MERGE	roundp	int	OK []	[['CyProbe',null],['CyProbeU',D2.5]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(2.5, n.vi)
+neo4j	MERGE	roundp	unwoundtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = round(2.5, u)
+neo4j	MERGE	sqrt	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sqrt(n.vs)
+neo4j	MERGE	sqrt	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sqrt(n.vn)
+neo4j	MERGE	sqrt	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sqrt(n.ls)
+neo4j	MERGE	sqrt	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sqrt() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sqrt($m)
+neo4j	MERGE	sqrt	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sqrt(n.vb)
+neo4j	MERGE	sqrt	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sqrt(n.d)
+neo4j	MERGE	sqrt	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sqrt(n.none)
+neo4j	MERGE	sqrt	int	OK []	[['CyProbe',null],['CyProbeU',D1.0]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sqrt(n.vi)
+neo4j	MERGE	sqrt	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = sqrt(u)
+neo4j	MERGE	ceil	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = ceil(n.vs)
+neo4j	MERGE	ceil	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = ceil(n.vn)
+neo4j	MERGE	ceil	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = ceil(n.ls)
+neo4j	MERGE	ceil	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function ceil() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = ceil($m)
+neo4j	MERGE	ceil	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = ceil(n.vb)
+neo4j	MERGE	ceil	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = ceil(n.d)
+neo4j	MERGE	ceil	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = ceil(n.none)
+neo4j	MERGE	ceil	int	OK []	[['CyProbe',null],['CyProbeU',D1.0]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = ceil(n.vi)
+neo4j	MERGE	ceil	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = ceil(u)
+neo4j	MERGE	atan2b	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = atan2(1, n.vs)
+neo4j	MERGE	atan2b	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = atan2(1, n.vn)
+neo4j	MERGE	atan2b	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = atan2(1, n.ls)
+neo4j	MERGE	atan2b	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function atan2() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = atan2(1, $m)
+neo4j	MERGE	atan2b	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = atan2(1, n.vb)
+neo4j	MERGE	atan2b	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = atan2(1, n.d)
+neo4j	MERGE	atan2b	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = atan2(1, n.none)
+neo4j	MERGE	atan2b	int	OK []	[['CyProbe',null],['CyProbeU',D0.7853981633974483]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = atan2(1, n.vi)
+neo4j	MERGE	atan2b	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = atan2(1, u)
+neo4j	MERGE	isnan	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = isNaN(n.vs)
+neo4j	MERGE	isnan	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = isNaN(n.vn)
+neo4j	MERGE	isnan	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = isNaN(n.ls)
+neo4j	MERGE	isnan	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function isNaN() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = isNaN($m)
+neo4j	MERGE	isnan	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = isNaN(n.vb)
+neo4j	MERGE	isnan	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = isNaN(n.d)
+neo4j	MERGE	isnan	null	OK []	[['CyProbe',null],['CyProbeU',null]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = isNaN(n.none)
+neo4j	MERGE	isnan	int	OK []	[['CyProbe',null],['CyProbeU',false]]	MATCH (n:CyProbe) MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = isNaN(n.vi)
+neo4j	MERGE	isnan	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u MERGE (w:CyProbeU {k: 1}) ON CREATE SET w.x = isNaN(u)
+neo4j	CASE	abs	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN abs(n.vs) ELSE 0 END
+neo4j	CASE	abs	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN abs(n.vn) ELSE 0 END
+neo4j	CASE	abs	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN abs(n.ls) ELSE 0 END
+neo4j	CASE	abs	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function abs() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN abs($m) ELSE 0 END
+neo4j	CASE	abs	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN abs(n.vb) ELSE 0 END
+neo4j	CASE	abs	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN abs(n.d) ELSE 0 END
+neo4j	CASE	abs	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN abs(n.none) ELSE 0 END
+neo4j	CASE	abs	int	OK []	[['CyProbe',I1]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN abs(n.vi) ELSE 0 END
+neo4j	CASE	abs	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = CASE WHEN n.vi = 1 THEN abs(u) ELSE 0 END
+neo4j	CASE	sign	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sign(n.vs) ELSE 0 END
+neo4j	CASE	sign	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sign(n.vn) ELSE 0 END
+neo4j	CASE	sign	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sign(n.ls) ELSE 0 END
+neo4j	CASE	sign	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sign() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sign($m) ELSE 0 END
+neo4j	CASE	sign	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sign(n.vb) ELSE 0 END
+neo4j	CASE	sign	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sign(n.d) ELSE 0 END
+neo4j	CASE	sign	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sign(n.none) ELSE 0 END
+neo4j	CASE	sign	int	OK []	[['CyProbe',I1]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sign(n.vi) ELSE 0 END
+neo4j	CASE	sign	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = CASE WHEN n.vi = 1 THEN sign(u) ELSE 0 END
+neo4j	CASE	round1	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.vs) ELSE 0 END
+neo4j	CASE	round1	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.vn) ELSE 0 END
+neo4j	CASE	round1	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.ls) ELSE 0 END
+neo4j	CASE	round1	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round($m) ELSE 0 END
+neo4j	CASE	round1	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.vb) ELSE 0 END
+neo4j	CASE	round1	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.d) ELSE 0 END
+neo4j	CASE	round1	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.none) ELSE 0 END
+neo4j	CASE	round1	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.vi) ELSE 0 END
+neo4j	CASE	round1	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = CASE WHEN n.vi = 1 THEN round(u) ELSE 0 END
+neo4j	CASE	round3	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.vs, 1, 'UP') ELSE 0 END
+neo4j	CASE	round3	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.vn, 1, 'UP') ELSE 0 END
+neo4j	CASE	round3	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.ls, 1, 'UP') ELSE 0 END
+neo4j	CASE	round3	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round($m, 1, 'UP') ELSE 0 END
+neo4j	CASE	round3	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.vb, 1, 'UP') ELSE 0 END
+neo4j	CASE	round3	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.d, 1, 'UP') ELSE 0 END
+neo4j	CASE	round3	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.none, 1, 'UP') ELSE 0 END
+neo4j	CASE	round3	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(n.vi, 1, 'UP') ELSE 0 END
+neo4j	CASE	round3	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = CASE WHEN n.vi = 1 THEN round(u, 1, 'UP') ELSE 0 END
+neo4j	CASE	roundp	text	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(2.5, n.vs) ELSE 0 END
+neo4j	CASE	roundp	numtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(2.5, n.vn) ELSE 0 END
+neo4j	CASE	roundp	list	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(2.5, n.ls) ELSE 0 END
+neo4j	CASE	roundp	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function round() parameter: m. Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(2.5, $m) ELSE 0 END
+neo4j	CASE	roundp	bool	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(2.5, n.vb) ELSE 0 END
+neo4j	CASE	roundp	date	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(2.5, n.d) ELSE 0 END
+neo4j	CASE	roundp	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(2.5, n.none) ELSE 0 END
+neo4j	CASE	roundp	int	OK []	[['CyProbe',D2.5]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN round(2.5, n.vi) ELSE 0 END
+neo4j	CASE	roundp	unwoundtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = CASE WHEN n.vi = 1 THEN round(2.5, u) ELSE 0 END
+neo4j	CASE	sqrt	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sqrt(n.vs) ELSE 0 END
+neo4j	CASE	sqrt	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sqrt(n.vn) ELSE 0 END
+neo4j	CASE	sqrt	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sqrt(n.ls) ELSE 0 END
+neo4j	CASE	sqrt	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sqrt() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sqrt($m) ELSE 0 END
+neo4j	CASE	sqrt	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sqrt(n.vb) ELSE 0 END
+neo4j	CASE	sqrt	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sqrt(n.d) ELSE 0 END
+neo4j	CASE	sqrt	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sqrt(n.none) ELSE 0 END
+neo4j	CASE	sqrt	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN sqrt(n.vi) ELSE 0 END
+neo4j	CASE	sqrt	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = CASE WHEN n.vi = 1 THEN sqrt(u) ELSE 0 END
+neo4j	CASE	ceil	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN ceil(n.vs) ELSE 0 END
+neo4j	CASE	ceil	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN ceil(n.vn) ELSE 0 END
+neo4j	CASE	ceil	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN ceil(n.ls) ELSE 0 END
+neo4j	CASE	ceil	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function ceil() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN ceil($m) ELSE 0 END
+neo4j	CASE	ceil	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN ceil(n.vb) ELSE 0 END
+neo4j	CASE	ceil	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN ceil(n.d) ELSE 0 END
+neo4j	CASE	ceil	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN ceil(n.none) ELSE 0 END
+neo4j	CASE	ceil	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN ceil(n.vi) ELSE 0 END
+neo4j	CASE	ceil	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = CASE WHEN n.vi = 1 THEN ceil(u) ELSE 0 END
+neo4j	CASE	atan2b	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN atan2(1, n.vs) ELSE 0 END
+neo4j	CASE	atan2b	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN atan2(1, n.vn) ELSE 0 END
+neo4j	CASE	atan2b	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN atan2(1, n.ls) ELSE 0 END
+neo4j	CASE	atan2b	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function atan2() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN atan2(1, $m) ELSE 0 END
+neo4j	CASE	atan2b	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN atan2(1, n.vb) ELSE 0 END
+neo4j	CASE	atan2b	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN atan2(1, n.d) ELSE 0 END
+neo4j	CASE	atan2b	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN atan2(1, n.none) ELSE 0 END
+neo4j	CASE	atan2b	int	OK []	[['CyProbe',D0.7853981633974483]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN atan2(1, n.vi) ELSE 0 END
+neo4j	CASE	atan2b	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = CASE WHEN n.vi = 1 THEN atan2(1, u) ELSE 0 END
+neo4j	CASE	isnan	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN isNaN(n.vs) ELSE 0 END
+neo4j	CASE	isnan	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN isNaN(n.vn) ELSE 0 END
+neo4j	CASE	isnan	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN isNaN(n.ls) ELSE 0 END
+neo4j	CASE	isnan	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function isNaN() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN isNaN($m) ELSE 0 END
+neo4j	CASE	isnan	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN isNaN(n.vb) ELSE 0 END
+neo4j	CASE	isnan	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN isNaN(n.d) ELSE 0 END
+neo4j	CASE	isnan	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN isNaN(n.none) ELSE 0 END
+neo4j	CASE	isnan	int	OK []	[['CyProbe',false]]	MATCH (n:CyProbe) SET n.x = CASE WHEN n.vi = 1 THEN isNaN(n.vi) ELSE 0 END
+neo4j	CASE	isnan	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u SET n.x = CASE WHEN n.vi = 1 THEN isNaN(u) ELSE 0 END
+neo4j	DELETE	abs	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE abs(n.vs) IS NULL DETACH DELETE n
+neo4j	DELETE	abs	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE abs(n.vn) IS NULL DETACH DELETE n
+neo4j	DELETE	abs	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE abs(n.ls) IS NULL DETACH DELETE n
+neo4j	DELETE	abs	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function abs() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE abs($m) IS NULL DETACH DELETE n
+neo4j	DELETE	abs	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE abs(n.vb) IS NULL DETACH DELETE n
+neo4j	DELETE	abs	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE abs(n.d) IS NULL DETACH DELETE n
+neo4j	DELETE	abs	null	OK []	[]	MATCH (n:CyProbe) WITH * WHERE abs(n.none) IS NULL DETACH DELETE n
+neo4j	DELETE	abs	int	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE abs(n.vi) IS NULL DETACH DELETE n
+neo4j	DELETE	abs	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u WITH * WHERE abs(u) IS NULL DETACH DELETE n
+neo4j	DELETE	sign	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sign(n.vs) IS NULL DETACH DELETE n
+neo4j	DELETE	sign	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sign(n.vn) IS NULL DETACH DELETE n
+neo4j	DELETE	sign	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sign(n.ls) IS NULL DETACH DELETE n
+neo4j	DELETE	sign	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sign() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sign($m) IS NULL DETACH DELETE n
+neo4j	DELETE	sign	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sign(n.vb) IS NULL DETACH DELETE n
+neo4j	DELETE	sign	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sign(n.d) IS NULL DETACH DELETE n
+neo4j	DELETE	sign	null	OK []	[]	MATCH (n:CyProbe) WITH * WHERE sign(n.none) IS NULL DETACH DELETE n
+neo4j	DELETE	sign	int	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sign(n.vi) IS NULL DETACH DELETE n
+neo4j	DELETE	sign	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u WITH * WHERE sign(u) IS NULL DETACH DELETE n
+neo4j	DELETE	round1	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(n.vs) IS NULL DETACH DELETE n
+neo4j	DELETE	round1	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(n.vn) IS NULL DETACH DELETE n
+neo4j	DELETE	round1	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(n.ls) IS NULL DETACH DELETE n
+neo4j	DELETE	round1	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round($m) IS NULL DETACH DELETE n
+neo4j	DELETE	round1	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(n.vb) IS NULL DETACH DELETE n
+neo4j	DELETE	round1	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(n.d) IS NULL DETACH DELETE n
+neo4j	DELETE	round1	null	OK []	[]	MATCH (n:CyProbe) WITH * WHERE round(n.none) IS NULL DETACH DELETE n
+neo4j	DELETE	round1	int	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(n.vi) IS NULL DETACH DELETE n
+neo4j	DELETE	round1	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u WITH * WHERE round(u) IS NULL DETACH DELETE n
+neo4j	DELETE	round3	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(n.vs, 1, 'UP') IS NULL DETACH DELETE n
+neo4j	DELETE	round3	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(n.vn, 1, 'UP') IS NULL DETACH DELETE n
+neo4j	DELETE	round3	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(n.ls, 1, 'UP') IS NULL DETACH DELETE n
+neo4j	DELETE	round3	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round($m, 1, 'UP') IS NULL DETACH DELETE n
+neo4j	DELETE	round3	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(n.vb, 1, 'UP') IS NULL DETACH DELETE n
+neo4j	DELETE	round3	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(n.d, 1, 'UP') IS NULL DETACH DELETE n
+neo4j	DELETE	round3	null	OK []	[]	MATCH (n:CyProbe) WITH * WHERE round(n.none, 1, 'UP') IS NULL DETACH DELETE n
+neo4j	DELETE	round3	int	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(n.vi, 1, 'UP') IS NULL DETACH DELETE n
+neo4j	DELETE	round3	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u WITH * WHERE round(u, 1, 'UP') IS NULL DETACH DELETE n
+neo4j	DELETE	roundp	text	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(2.5, n.vs) IS NULL DETACH DELETE n
+neo4j	DELETE	roundp	numtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(2.5, n.vn) IS NULL DETACH DELETE n
+neo4j	DELETE	roundp	list	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(2.5, n.ls) IS NULL DETACH DELETE n
+neo4j	DELETE	roundp	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function round() parameter: m. Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(2.5, $m) IS NULL DETACH DELETE n
+neo4j	DELETE	roundp	bool	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(2.5, n.vb) IS NULL DETACH DELETE n
+neo4j	DELETE	roundp	date	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(2.5, n.d) IS NULL DETACH DELETE n
+neo4j	DELETE	roundp	null	OK []	[]	MATCH (n:CyProbe) WITH * WHERE round(2.5, n.none) IS NULL DETACH DELETE n
+neo4j	DELETE	roundp	int	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE round(2.5, n.vi) IS NULL DETACH DELETE n
+neo4j	DELETE	roundp	unwoundtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u WITH * WHERE round(2.5, u) IS NULL DETACH DELETE n
+neo4j	DELETE	sqrt	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sqrt(n.vs) IS NULL DETACH DELETE n
+neo4j	DELETE	sqrt	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sqrt(n.vn) IS NULL DETACH DELETE n
+neo4j	DELETE	sqrt	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sqrt(n.ls) IS NULL DETACH DELETE n
+neo4j	DELETE	sqrt	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sqrt() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sqrt($m) IS NULL DETACH DELETE n
+neo4j	DELETE	sqrt	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sqrt(n.vb) IS NULL DETACH DELETE n
+neo4j	DELETE	sqrt	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sqrt(n.d) IS NULL DETACH DELETE n
+neo4j	DELETE	sqrt	null	OK []	[]	MATCH (n:CyProbe) WITH * WHERE sqrt(n.none) IS NULL DETACH DELETE n
+neo4j	DELETE	sqrt	int	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE sqrt(n.vi) IS NULL DETACH DELETE n
+neo4j	DELETE	sqrt	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u WITH * WHERE sqrt(u) IS NULL DETACH DELETE n
+neo4j	DELETE	ceil	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE ceil(n.vs) IS NULL DETACH DELETE n
+neo4j	DELETE	ceil	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE ceil(n.vn) IS NULL DETACH DELETE n
+neo4j	DELETE	ceil	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE ceil(n.ls) IS NULL DETACH DELETE n
+neo4j	DELETE	ceil	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function ceil() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE ceil($m) IS NULL DETACH DELETE n
+neo4j	DELETE	ceil	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE ceil(n.vb) IS NULL DETACH DELETE n
+neo4j	DELETE	ceil	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE ceil(n.d) IS NULL DETACH DELETE n
+neo4j	DELETE	ceil	null	OK []	[]	MATCH (n:CyProbe) WITH * WHERE ceil(n.none) IS NULL DETACH DELETE n
+neo4j	DELETE	ceil	int	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE ceil(n.vi) IS NULL DETACH DELETE n
+neo4j	DELETE	ceil	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u WITH * WHERE ceil(u) IS NULL DETACH DELETE n
+neo4j	DELETE	atan2b	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE atan2(1, n.vs) IS NULL DETACH DELETE n
+neo4j	DELETE	atan2b	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE atan2(1, n.vn) IS NULL DETACH DELETE n
+neo4j	DELETE	atan2b	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE atan2(1, n.ls) IS NULL DETACH DELETE n
+neo4j	DELETE	atan2b	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function atan2() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE atan2(1, $m) IS NULL DETACH DELETE n
+neo4j	DELETE	atan2b	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE atan2(1, n.vb) IS NULL DETACH DELETE n
+neo4j	DELETE	atan2b	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE atan2(1, n.d) IS NULL DETACH DELETE n
+neo4j	DELETE	atan2b	null	OK []	[]	MATCH (n:CyProbe) WITH * WHERE atan2(1, n.none) IS NULL DETACH DELETE n
+neo4j	DELETE	atan2b	int	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE atan2(1, n.vi) IS NULL DETACH DELETE n
+neo4j	DELETE	atan2b	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u WITH * WHERE atan2(1, u) IS NULL DETACH DELETE n
+neo4j	DELETE	isnan	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE isNaN(n.vs) IS NULL DETACH DELETE n
+neo4j	DELETE	isnan	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE isNaN(n.vn) IS NULL DETACH DELETE n
+neo4j	DELETE	isnan	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE isNaN(n.ls) IS NULL DETACH DELETE n
+neo4j	DELETE	isnan	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function isNaN() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE isNaN($m) IS NULL DETACH DELETE n
+neo4j	DELETE	isnan	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE isNaN(n.vb) IS NULL DETACH DELETE n
+neo4j	DELETE	isnan	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE isNaN(n.d) IS NULL DETACH DELETE n
+neo4j	DELETE	isnan	null	OK []	[]	MATCH (n:CyProbe) WITH * WHERE isNaN(n.none) IS NULL DETACH DELETE n
+neo4j	DELETE	isnan	int	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) WITH * WHERE isNaN(n.vi) IS NULL DETACH DELETE n
+neo4j	DELETE	isnan	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u WITH * WHERE isNaN(u) IS NULL DETACH DELETE n
+neo4j	FOREACH	abs	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = abs(n.vs))
+neo4j	FOREACH	abs	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = abs(n.vn))
+neo4j	FOREACH	abs	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = abs(n.ls))
+neo4j	FOREACH	abs	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function abs() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = abs($m))
+neo4j	FOREACH	abs	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = abs(n.vb))
+neo4j	FOREACH	abs	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = abs(n.d))
+neo4j	FOREACH	abs	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = abs(n.none))
+neo4j	FOREACH	abs	int	OK []	[['CyProbe',I1]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = abs(n.vi))
+neo4j	FOREACH	abs	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u FOREACH (i IN [1] | SET n.x = abs(u))
+neo4j	FOREACH	sign	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sign(n.vs))
+neo4j	FOREACH	sign	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sign(n.vn))
+neo4j	FOREACH	sign	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sign(n.ls))
+neo4j	FOREACH	sign	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sign() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sign($m))
+neo4j	FOREACH	sign	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sign(n.vb))
+neo4j	FOREACH	sign	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sign(n.d))
+neo4j	FOREACH	sign	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sign(n.none))
+neo4j	FOREACH	sign	int	OK []	[['CyProbe',I1]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sign(n.vi))
+neo4j	FOREACH	sign	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u FOREACH (i IN [1] | SET n.x = sign(u))
+neo4j	FOREACH	round1	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.vs))
+neo4j	FOREACH	round1	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.vn))
+neo4j	FOREACH	round1	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.ls))
+neo4j	FOREACH	round1	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round($m))
+neo4j	FOREACH	round1	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.vb))
+neo4j	FOREACH	round1	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.d))
+neo4j	FOREACH	round1	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.none))
+neo4j	FOREACH	round1	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.vi))
+neo4j	FOREACH	round1	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u FOREACH (i IN [1] | SET n.x = round(u))
+neo4j	FOREACH	round3	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.vs, 1, 'UP'))
+neo4j	FOREACH	round3	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.vn, 1, 'UP'))
+neo4j	FOREACH	round3	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.ls, 1, 'UP'))
+neo4j	FOREACH	round3	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round($m, 1, 'UP'))
+neo4j	FOREACH	round3	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.vb, 1, 'UP'))
+neo4j	FOREACH	round3	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.d, 1, 'UP'))
+neo4j	FOREACH	round3	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.none, 1, 'UP'))
+neo4j	FOREACH	round3	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(n.vi, 1, 'UP'))
+neo4j	FOREACH	round3	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u FOREACH (i IN [1] | SET n.x = round(u, 1, 'UP'))
+neo4j	FOREACH	roundp	text	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(2.5, n.vs))
+neo4j	FOREACH	roundp	numtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(2.5, n.vn))
+neo4j	FOREACH	roundp	list	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(2.5, n.ls))
+neo4j	FOREACH	roundp	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function round() parameter: m. Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(2.5, $m))
+neo4j	FOREACH	roundp	bool	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(2.5, n.vb))
+neo4j	FOREACH	roundp	date	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(2.5, n.d))
+neo4j	FOREACH	roundp	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(2.5, n.none))
+neo4j	FOREACH	roundp	int	OK []	[['CyProbe',D2.5]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = round(2.5, n.vi))
+neo4j	FOREACH	roundp	unwoundtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u FOREACH (i IN [1] | SET n.x = round(2.5, u))
+neo4j	FOREACH	sqrt	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sqrt(n.vs))
+neo4j	FOREACH	sqrt	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sqrt(n.vn))
+neo4j	FOREACH	sqrt	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sqrt(n.ls))
+neo4j	FOREACH	sqrt	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sqrt() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sqrt($m))
+neo4j	FOREACH	sqrt	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sqrt(n.vb))
+neo4j	FOREACH	sqrt	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sqrt(n.d))
+neo4j	FOREACH	sqrt	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sqrt(n.none))
+neo4j	FOREACH	sqrt	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = sqrt(n.vi))
+neo4j	FOREACH	sqrt	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u FOREACH (i IN [1] | SET n.x = sqrt(u))
+neo4j	FOREACH	ceil	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = ceil(n.vs))
+neo4j	FOREACH	ceil	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = ceil(n.vn))
+neo4j	FOREACH	ceil	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = ceil(n.ls))
+neo4j	FOREACH	ceil	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function ceil() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = ceil($m))
+neo4j	FOREACH	ceil	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = ceil(n.vb))
+neo4j	FOREACH	ceil	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = ceil(n.d))
+neo4j	FOREACH	ceil	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = ceil(n.none))
+neo4j	FOREACH	ceil	int	OK []	[['CyProbe',D1.0]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = ceil(n.vi))
+neo4j	FOREACH	ceil	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u FOREACH (i IN [1] | SET n.x = ceil(u))
+neo4j	FOREACH	atan2b	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = atan2(1, n.vs))
+neo4j	FOREACH	atan2b	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = atan2(1, n.vn))
+neo4j	FOREACH	atan2b	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = atan2(1, n.ls))
+neo4j	FOREACH	atan2b	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function atan2() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = atan2(1, $m))
+neo4j	FOREACH	atan2b	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = atan2(1, n.vb))
+neo4j	FOREACH	atan2b	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = atan2(1, n.d))
+neo4j	FOREACH	atan2b	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = atan2(1, n.none))
+neo4j	FOREACH	atan2b	int	OK []	[['CyProbe',D0.7853981633974483]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = atan2(1, n.vi))
+neo4j	FOREACH	atan2b	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u FOREACH (i IN [1] | SET n.x = atan2(1, u))
+neo4j	FOREACH	isnan	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = isNaN(n.vs))
+neo4j	FOREACH	isnan	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = isNaN(n.vn))
+neo4j	FOREACH	isnan	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = isNaN(n.ls))
+neo4j	FOREACH	isnan	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function isNaN() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = isNaN($m))
+neo4j	FOREACH	isnan	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = isNaN(n.vb))
+neo4j	FOREACH	isnan	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = isNaN(n.d))
+neo4j	FOREACH	isnan	null	OK []	[['CyProbe',null]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = isNaN(n.none))
+neo4j	FOREACH	isnan	int	OK []	[['CyProbe',false]]	MATCH (n:CyProbe) FOREACH (i IN [1] | SET n.x = isNaN(n.vi))
+neo4j	FOREACH	isnan	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u FOREACH (i IN [1] | SET n.x = isNaN(u))
+neo4j	READ	abs	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN abs(n.vs) AS r
+neo4j	READ	abs	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN abs(n.vn) AS r
+neo4j	READ	abs	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN abs(n.ls) AS r
+neo4j	READ	abs	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function abs() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN abs($m) AS r
+neo4j	READ	abs	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN abs(n.vb) AS r
+neo4j	READ	abs	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN abs(n.d) AS r
+neo4j	READ	abs	null	OK [null]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN abs(n.none) AS r
+neo4j	READ	abs	int	OK [I1]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN abs(n.vi) AS r
+neo4j	READ	abs	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u RETURN abs(u) AS r
+neo4j	READ	sign	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sign(n.vs) AS r
+neo4j	READ	sign	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sign(n.vn) AS r
+neo4j	READ	sign	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sign(n.ls) AS r
+neo4j	READ	sign	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sign() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sign($m) AS r
+neo4j	READ	sign	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sign(n.vb) AS r
+neo4j	READ	sign	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sign(n.d) AS r
+neo4j	READ	sign	null	OK [null]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sign(n.none) AS r
+neo4j	READ	sign	int	OK [I1]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sign(n.vi) AS r
+neo4j	READ	sign	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u RETURN sign(u) AS r
+neo4j	READ	round1	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.vs) AS r
+neo4j	READ	round1	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.vn) AS r
+neo4j	READ	round1	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.ls) AS r
+neo4j	READ	round1	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round($m) AS r
+neo4j	READ	round1	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.vb) AS r
+neo4j	READ	round1	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.d) AS r
+neo4j	READ	round1	null	OK [null]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.none) AS r
+neo4j	READ	round1	int	OK [D1.0]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.vi) AS r
+neo4j	READ	round1	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u RETURN round(u) AS r
+neo4j	READ	round3	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.vs, 1, 'UP') AS r
+neo4j	READ	round3	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.vn, 1, 'UP') AS r
+neo4j	READ	round3	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.ls, 1, 'UP') AS r
+neo4j	READ	round3	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function round() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round($m, 1, 'UP') AS r
+neo4j	READ	round3	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.vb, 1, 'UP') AS r
+neo4j	READ	round3	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.d, 1, 'UP') AS r
+neo4j	READ	round3	null	OK [null]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.none, 1, 'UP') AS r
+neo4j	READ	round3	int	OK [D1.0]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(n.vi, 1, 'UP') AS r
+neo4j	READ	round3	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u RETURN round(u, 1, 'UP') AS r
+neo4j	READ	roundp	text	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(2.5, n.vs) AS r
+neo4j	READ	roundp	numtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(2.5, n.vn) AS r
+neo4j	READ	roundp	list	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(2.5, n.ls) AS r
+neo4j	READ	roundp	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function round() parameter: m. Expected to be INTEGER | FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(2.5, $m) AS r
+neo4j	READ	roundp	bool	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(2.5, n.vb) AS r
+neo4j	READ	roundp	date	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(2.5, n.d) AS r
+neo4j	READ	roundp	null	OK [null]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(2.5, n.none) AS r
+neo4j	READ	roundp	int	OK [D2.5]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN round(2.5, n.vi) AS r
+neo4j	READ	roundp	unwoundtext	FAIL 22N01: Expected the value 2.5 to be of type INTEGER or FLOAT, but was of type FLOAT NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u RETURN round(2.5, u) AS r
+neo4j	READ	sqrt	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sqrt(n.vs) AS r
+neo4j	READ	sqrt	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sqrt(n.vn) AS r
+neo4j	READ	sqrt	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sqrt(n.ls) AS r
+neo4j	READ	sqrt	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function sqrt() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sqrt($m) AS r
+neo4j	READ	sqrt	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sqrt(n.vb) AS r
+neo4j	READ	sqrt	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sqrt(n.d) AS r
+neo4j	READ	sqrt	null	OK [null]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sqrt(n.none) AS r
+neo4j	READ	sqrt	int	OK [D1.0]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN sqrt(n.vi) AS r
+neo4j	READ	sqrt	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u RETURN sqrt(u) AS r
+neo4j	READ	ceil	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN ceil(n.vs) AS r
+neo4j	READ	ceil	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN ceil(n.vn) AS r
+neo4j	READ	ceil	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN ceil(n.ls) AS r
+neo4j	READ	ceil	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function ceil() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN ceil($m) AS r
+neo4j	READ	ceil	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN ceil(n.vb) AS r
+neo4j	READ	ceil	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN ceil(n.d) AS r
+neo4j	READ	ceil	null	OK [null]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN ceil(n.none) AS r
+neo4j	READ	ceil	int	OK [D1.0]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN ceil(n.vi) AS r
+neo4j	READ	ceil	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u RETURN ceil(u) AS r
+neo4j	READ	atan2b	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN atan2(1, n.vs) AS r
+neo4j	READ	atan2b	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN atan2(1, n.vn) AS r
+neo4j	READ	atan2b	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN atan2(1, n.ls) AS r
+neo4j	READ	atan2b	map	FAIL 22N27: Invalid input 'MAP' for argument at index 1 of function atan2() parameter: m. Expected to be FLOAT.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN atan2(1, $m) AS r
+neo4j	READ	atan2b	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN atan2(1, n.vb) AS r
+neo4j	READ	atan2b	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN atan2(1, n.d) AS r
+neo4j	READ	atan2b	null	OK [null]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN atan2(1, n.none) AS r
+neo4j	READ	atan2b	int	OK [D0.7853981633974483]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN atan2(1, n.vi) AS r
+neo4j	READ	atan2b	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u RETURN atan2(1, u) AS r
+neo4j	READ	isnan	text	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN isNaN(n.vs) AS r
+neo4j	READ	isnan	numtext	FAIL 22N01: Expected the value "1" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN isNaN(n.vn) AS r
+neo4j	READ	isnan	list	FAIL 22N01: Expected the value ["a", "b"] to be of type INTEGER or FLOAT, but was of type LIST<STRING NOT NULL> NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN isNaN(n.ls) AS r
+neo4j	READ	isnan	map	FAIL 22N27: Invalid input 'MAP' for argument at index 0 of function isNaN() parameter: m. Expected to be FLOAT or INTEGER.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN isNaN($m) AS r
+neo4j	READ	isnan	bool	FAIL 22N01: Expected the value true to be of type INTEGER or FLOAT, but was of type BOOLEAN NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN isNaN(n.vb) AS r
+neo4j	READ	isnan	date	FAIL 22N01: Expected the value {date: "2020-01-02"} to be of type INTEGER or FLOAT, but was of type DATE NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN isNaN(n.d) AS r
+neo4j	READ	isnan	null	OK [null]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN isNaN(n.none) AS r
+neo4j	READ	isnan	int	OK [false]	[['CyProbe',null]]	MATCH (n:CyProbe) RETURN isNaN(n.vi) AS r
+neo4j	READ	isnan	unwoundtext	FAIL 22N01: Expected the value "a" to be of type INTEGER or FLOAT, but was of type STRING NOT NULL.	[['CyProbe',null]]	MATCH (n:CyProbe) UNWIND [n.vs] AS u RETURN isNaN(u) AS r
