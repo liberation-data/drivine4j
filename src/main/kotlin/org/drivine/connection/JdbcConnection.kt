@@ -263,6 +263,11 @@ class JdbcConnection(
         if (finalizedSpec.statement!!.language != QueryLanguage.SQL) {
             throw DrivineException("This database speaks SQL, and was given a ${finalizedSpec.statement!!.language} statement.", spec = spec)
         }
+        // The object manager's SQL notes the graph's stored functions its fragments call, as it can't be compiled again without
+        // them where the session may not call one: it is refused, saying why, before it runs (#973).
+        if (!compiledFromCypher && type == DatabaseType.ORACLE) {
+            OracleStoredFunctions.refusal(connection, graphName, finalizedSpec.statement!!.text)?.let { throw DrivineException(it, spec = spec) }
+        }
         val compiled = SpecCompiler(finalizedSpec).compile()
         val parameters = applyParameterCoercers(finalizedSpec, compiled.parameters)
         val positional = SqlParameters.positional(compiled.statement)

@@ -233,7 +233,9 @@ know, as a property's, as Neo4j writes it, `[1, a]`. Making them takes `CREATE P
 user that makes the graph may not make a function, the graph is made without them, and Drivine logs a warning once
 for the graph when a statement would call one, and looks for it again a minute later. Without `<graph>_nulls_equal`, a statement that writes, or the step of a `reduce`, compares two
 lists or maps that hold a null and differ as JSON as false, where Cypher may give null (`[null] = [1]`), and a read
-declares the function itself. Without the era functions or `<graph>_temporal_key`, a statement calls none of the three
+declares the function itself. The object manager's own SQL can't be written without them: a query DSL condition that
+compares such a list or map, as `n.meta = {a: null}`, is refused before it runs, naming the function the session may not
+call. Without the era functions or `<graph>_temporal_key`, a statement calls none of the three
 and gives the same rows, renumbering a year and working out a key inline, but Oracle takes longer to plan one of temporal
 arithmetic: seconds, and over a minute for a moment two `CALL`s deep. Without `<graph>_temporal_arith`, which calls the
 other three and so is not valid without them, `+`, `-`, `*` or `/` of a temporal value read from the store fails by name

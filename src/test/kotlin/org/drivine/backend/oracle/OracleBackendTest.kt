@@ -553,6 +553,17 @@ class OracleBackendTest {
     }
 
     @Test
+    fun `a patch's predicate notes the stored function its fragments call, after the hints, in the text the block runs (#973)`() {
+        val note = OracleStoredFunctions.noted(setOf(OracleStoredFunctions.NULLS_EQUAL))
+        val conditions = listOf(WhereCondition.PropertyCondition("claim.meta", ComparisonOperator.EQUALS, mapOf("a" to null)))
+        val patch = backend().patch(ClaimView::class.java, 7.0, linkedMapOf("text" to "two"), conditions)
+        // In the text the block runs as a statement of its own, which the connection reads the note from.
+        val asked = patch.statement.substringAfter("EXECUTE IMMEDIATE '").substringBefore("'\n        INTO v_met")
+        assertContains(asked, "g_nulls_equal(")
+        assertContains(asked.squashed(), "SELECT /*+ NO_JSON_TABLE_TRANSFORM */ $note COUNT(*) FROM g_node claim_")
+    }
+
+    @Test
     fun `a property of a patch's predicate whose name looks like a parameter is left as the name it is`() {
         val conditions = listOf(
             WhereCondition.PropertyCondition("n.cost\$_p0", ComparisonOperator.IS_NULL, null),

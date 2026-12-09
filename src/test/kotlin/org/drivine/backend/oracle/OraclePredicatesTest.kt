@@ -152,6 +152,22 @@ class OraclePredicatesTest {
     }
 
     @Test
+    fun `a condition that calls a stored function of the graph is noted on its statement after the hints, and one that calls none is not`() {
+        // #973: the object manager's SQL can't be compiled again without the function, so the session is asked of it as it runs.
+        val select = fragment()
+        val sql = assertNotNull(select.predicate(listOf(PropertyCondition("n.meta", ComparisonOperator.EQUALS, mapOf("a" to null)))))
+        assertTrue("g_nulls_equal(" in sql, sql)
+        val statement = select.load(listOf(sql)).statement
+        val note = OracleStoredFunctions.noted(setOf(OracleStoredFunctions.NULLS_EQUAL))
+        assertTrue(Regex("""^SELECT( /\*\+ [^*]+ \*/)? \Q$note\E """).containsMatchIn(statement), statement)
+        assertEquals(1, Regex(Regex.escape(note)).findAll(statement).count(), statement)
+
+        val plain = fragment()
+        val text = assertNotNull(plain.predicate(listOf(PropertyCondition("n.text", ComparisonOperator.EQUALS, "x"))))
+        assertFalse("drivine:calls" in plain.load(listOf(text)).statement)
+    }
+
+    @Test
     fun `list membership on the root is the value in the list the property holds`() {
         val select = fragment()
         val sql = select.predicate(listOf(WhereCondition.ListMembershipCondition("n.tags", "x")))

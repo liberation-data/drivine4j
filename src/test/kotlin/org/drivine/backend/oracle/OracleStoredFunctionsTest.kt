@@ -16,6 +16,8 @@ import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -73,6 +75,22 @@ class OracleStoredFunctionsTest {
             assertTrue(ask(session.connection), flag)
             assertEquals(listOf(probes.getValue(flag)), session.statements, flag)
         }
+    }
+
+    @Test
+    fun `a statement noting a stored function the session may not call is refused by the function's name, and one noting none asks nothing`() {
+        // #973: the object manager's SQL calls what its fragments call, and can't be compiled again without it.
+        val noted = "SELECT ${OracleStoredFunctions.noted(setOf(OracleStoredFunctions.NULLS_EQUAL))} 1 FROM DUAL"
+        val refusal = assertNotNull(OracleStoredFunctions.refusal(Session(904).connection, graph, noted))
+        assertTrue("calls ${graph}_nulls_equal, a function the Oracle graph '$graph' keeps, which this session may not call" in refusal, refusal)
+        assertNull(OracleStoredFunctions.refusal(Session().connection, "${graph}_kept", noted))
+        val plain = Session(904)
+        assertNull(OracleStoredFunctions.refusal(plain.connection, graph, "SELECT 1 FROM DUAL"))
+        assertTrue(plain.statements.isEmpty())
+        val both = OracleStoredFunctions.refusal(Session(904).connection, "${graph}_both", "SELECT ${OracleStoredFunctions.noted(setOf(OracleStoredFunctions.NULLS_EQUAL, OracleStoredFunctions.ERA))} 1 FROM DUAL")
+        assertTrue("${graph}_both_era_date and ${graph}_both_temporal_key, functions" in assertNotNull(both), both)
+        val arithmetic = OracleStoredFunctions.refusal(Session(904).connection, "${graph}_arith", "SELECT ${OracleStoredFunctions.noted(setOf(OracleStoredFunctions.TEMPORAL_ARITHMETIC))} 1 FROM DUAL")
+        assertTrue("calls ${graph}_arith_temporal_arith, a function" in assertNotNull(arithmetic), arithmetic)
     }
 
     @Test

@@ -1,6 +1,8 @@
 package org.drivine.oracle
 
+import org.drivine.DrivineException
 import org.drivine.backend.oracle.OracleGraph
+import org.drivine.backend.oracle.OracleSelect
 import org.drivine.backend.oracle.OracleStoredFunctions
 import org.drivine.connection.DatabaseType
 import org.drivine.connection.JdbcConnectionProvider
@@ -8,12 +10,15 @@ import org.drivine.manager.NonTransactionalPersistenceManager
 import org.drivine.mapper.SubtypeRegistry
 import org.drivine.query.CypherStatement
 import org.drivine.query.QuerySpecification
+import org.drivine.query.dsl.ComparisonOperator
+import org.drivine.query.dsl.WhereCondition.PropertyCondition
 import org.drivine.query.sqlStatement
 import org.drivine.schema.SchemaVersionStore
 import org.drivine.store.StoreIdentityResolver
 import org.drivine.test.OracleTestContainer
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import sample.stateless.Claim
 import java.sql.DriverManager
 import java.sql.SQLException
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -23,6 +28,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -227,6 +233,15 @@ class OracleFreshGraphTest {
             // A year BC is renumbered inline, as before the store kept its era functions (drivine#572).
             assertEquals(listOf(listOf("0000-12-31", "-0044-03-16", -44L)), query("RETURN [toString(date('0001-01-01') - duration('P1D')), toString(date('-0044-03-15') + duration('P1D')), date('-0044-03-15').year]"))
             assertEquals(listOf("-0044-03-16"), query("CREATE (n:CyTemporal {day: date('-0044-03-15') + duration('P1D')}) RETURN toString(n.day)"))
+            // The object manager's SQL can't be compiled again without the function its fragments call: it is refused, saying
+            // why, where it failed with ORA-00904 (#973).
+            fun filtered(): QuerySpecification<Any> {
+                val select = OracleSelect(OracleGraph(graph), Claim::class.java)
+                val predicate = assertNotNull(select.predicate(listOf(PropertyCondition("n.meta", ComparisonOperator.EQUALS, mapOf("a" to null)))))
+                return select.load(listOf(predicate)).spec()
+            }
+            val refused = assertFailsWith<DrivineException> { restricted.query(filtered()) }
+            assertTrue("calls ${graph}_nulls_equal, a function the Oracle graph '$graph' keeps, which this session may not call" in refused.message.orEmpty(), refused.message)
         } finally {
             provider.end()
             asSystem("DROP USER IF EXISTS $user CASCADE")

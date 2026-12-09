@@ -1,6 +1,7 @@
 package org.drivine.connection
 
 import org.drivine.DrivineException
+import org.drivine.backend.oracle.OracleStoredFunctions
 import org.drivine.backend.sqlite.SqliteSql
 import org.drivine.cypher.CompilerException
 import org.drivine.cypher.api.Store
@@ -73,7 +74,9 @@ internal object CypherCompile {
     /**
      * The compiler of one Oracle statement's fragments over the graph [graph], which reads an equality of a label's
      * property through the labelled index of each of [indexedProperties]: see [FragmentCompiler]. A fragment is written
-     * into the object manager's own SQL, which calls the functions the store keeps as its statements always have.
+     * into the object manager's own SQL, which calls the functions the store keeps as its statements always have: the
+     * statement says which ([FragmentCompiler.calls], noted by `OracleSelect.hint`), and is refused, saying why, where the
+     * session may not call one ([org.drivine.backend.oracle.OracleStoredFunctions.refusal]).
      */
     fun oracleFragments(graph: String, indexedProperties: Set<Pair<String, String>>): FragmentCompiler = refusing {
         FragmentCompiler(OracleCypherCompiler(graph, nullsEqualStored = true, eraStored = true, indexedProperties = indexedProperties, encoder = JacksonEncoder))
@@ -86,17 +89,37 @@ internal object CypherCompile {
      */
     class FragmentCompiler internal constructor(private val compiler: SqlCypherCompiler) {
 
+        /**
+         * The stored functions of the graph that the fragments compiled so far call, by the names
+         * [org.drivine.backend.oracle.OracleStoredFunctions.refusal] reads: on Oracle, which compiles a fragment to call those
+         * the store keeps, as no fragment can be compiled again without them as a statement is (drivine4j#973). Empty
+         * elsewhere. Each fragment starts the compiler's own flags afresh, so they are read after each.
+         */
+        val calls: Set<String> get() = called
+
+        private val called = linkedSetOf<String>()
+
         /** See [SqlCypherCompiler.condition]. */
         fun condition(cypher: String, variables: Map<String, FragmentVariable>, parameters: Map<String, Any?> = emptyMap()): SqlFragment =
-            refusing { compiler.condition(cypher, variables, drained(parameters)) }
+            noted(refusing { compiler.condition(cypher, variables, drained(parameters)) })
 
         /** See [SqlCypherCompiler.value]. */
         fun value(cypher: String, variables: Map<String, FragmentVariable>, parameters: Map<String, Any?> = emptyMap()): SqlFragment =
-            refusing { compiler.value(cypher, variables, drained(parameters)) }
+            noted(refusing { compiler.value(cypher, variables, drained(parameters)) })
 
         /** See [SqlCypherCompiler.order]. */
         fun order(cypher: String, descending: Boolean, variables: Map<String, FragmentVariable>, parameters: Map<String, Any?> = emptyMap()): SqlFragment =
-            refusing { compiler.order(cypher, descending, variables, drained(parameters)) }
+            noted(refusing { compiler.order(cypher, descending, variables, drained(parameters)) })
+
+        /** [fragment], once the stored functions it calls are kept in [calls]. */
+        private fun noted(fragment: SqlFragment): SqlFragment {
+            (compiler as? OracleCypherCompiler)?.let { oracle ->
+                if (oracle.callsStoredNullsEqual) called += OracleStoredFunctions.NULLS_EQUAL
+                if (oracle.callsStoredEra) called += OracleStoredFunctions.ERA
+                if (oracle.callsStoredTemporalArithmetic) called += OracleStoredFunctions.TEMPORAL_ARITHMETIC
+            }
+            return fragment
+        }
     }
 
     /**
