@@ -95,3 +95,79 @@ class TestConfig {
 }
 ```
 
+
+### Holding a store to the Cypher spec
+
+[drivine-cypher-spec](https://github.com/liberation-data/drivine-cypher-spec) says what each Cypher statement gives on
+each store. drivine4j publishes its runner beside the library, as its test-jar (classifier `tests`). A store you
+reach through a `ConnectionProvider` of your own can then be held to the same cases.
+
+The jar holds `CypherSpec`, which reads a spec file, and `CypherSpecHarness`, which runs one on a store. It also holds the
+spec files any Cypher store can be held to (`CypherSpecHarness.FILES`): `queries.yaml`, `writes.yaml`, `temporal.yaml`
+and `results.yaml`, at the spec tag this version of drivine4j runs. It doesn't hold the files that belong to a SQL store
+or are run through Drivine's own API, such as refusals, tables, plans, search and the schema marker.
+
+The jar declares no dependencies of its own, so add what it uses beside it:
+
+```xml
+<dependency>
+    <groupId>org.drivine</groupId>
+    <artifactId>drivine4j</artifactId>
+    <version>${drivine.version}</version>
+    <classifier>tests</classifier>
+    <scope>test</scope>
+</dependency>
+<!-- What the runner uses: JUnit Jupiter's API, kotlin-test, and Jackson's YAML format and Kotlin module -->
+<dependency>
+    <groupId>org.junit.jupiter</groupId>
+    <artifactId>junit-jupiter</artifactId>
+    <scope>test</scope>
+</dependency>
+<dependency>
+    <groupId>org.jetbrains.kotlin</groupId>
+    <artifactId>kotlin-test</artifactId>
+    <scope>test</scope>
+</dependency>
+<dependency>
+    <groupId>com.fasterxml.jackson.dataformat</groupId>
+    <artifactId>jackson-dataformat-yaml</artifactId>
+    <scope>test</scope>
+</dependency>
+<dependency>
+    <groupId>com.fasterxml.jackson.module</groupId>
+    <artifactId>jackson-module-kotlin</artifactId>
+    <scope>test</scope>
+</dependency>
+```
+
+In Gradle, `testImplementation("org.drivine:drivine4j:<version>:tests")` and the same four.
+
+Run it from a JUnit 5 `@TestFactory`. You get a container for each file and a test for each case:
+
+```kotlin
+class MyStoreSpecTest {
+    private val provider: ConnectionProvider = myStoreProvider()
+
+    @TestFactory
+    fun spec() = CypherSpecHarness(
+        provider,
+        holds = mapOf(
+            "temporal.yaml" to mapOf(
+                "A case's name" to listOf(CypherSpec.Hold("no duration arithmetic yet", on = listOf("neo4j"), steps = listOf(2, 3))),
+            ),
+        ),
+    ).tests()
+}
+```
+
+- **Expected rows.** Each step is chosen, and its rows expected, as for the store the harness is told. That's `neo4j` by
+  default, so a store meant to answer as Neo4j does is held to Neo4j's rows. Hold to Neo4j's answers by keeping the default.
+- **Holds.** A step the store can't pass yet is held, by file and case, with why: a tracked issue or a capability the
+  store lacks.
+  - A held step is still run and must still fail. When a fix makes it pass, the case fails and says so, so the hold
+    comes out.
+  - `skip = true` runs neither that step nor the rest of its case, for a step that would harm what follows.
+  - A hold that names a case, a step or a file the run doesn't have fails at once.
+- **Clearing and seeding.** Before each case the harness removes every node (`MATCH (n) DETACH DELETE n`). For
+  `queries.yaml` and `results.yaml` it then writes the file's graph. Pass `clear` and `seed` to the constructor that
+  takes a `PersistenceManager` where your store needs them done otherwise.

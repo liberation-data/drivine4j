@@ -392,6 +392,47 @@ tasks.named('test') {
 	inputs.files(fileTree(fixture070)).withPropertyName('migrationFixture070').withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
+// The Cypher spec's runner (CypherSpec, CypherSpecHarness) and the spec's files any Cypher store can be held to, a
+// source set of their own, so drivine4j's tests run them and they are published beside the library as its test-jar,
+// classifier `tests` (#975): a build that drives a store of its own through a ConnectionProvider holds it to the same
+// cases. The jar holds no dependencies: see docs/12-testing.md.
+def specRunnerFiles = ['queries.yaml', 'writes.yaml', 'temporal.yaml', 'results.yaml']
+sourceSets {
+	specRunner {
+		compileClasspath += sourceSets.main.output
+		runtimeClasspath += sourceSets.main.output
+		resources {
+			srcDirs = ['src/test/resources']
+			include specRunnerFiles.collect { "cypher/$it" }
+		}
+	}
+	test {
+		compileClasspath += sourceSets.specRunner.output
+		runtimeClasspath += sourceSets.specRunner.output
+	}
+}
+configurations {
+	specRunnerImplementation.extendsFrom implementation, api
+	specRunnerRuntimeOnly.extendsFrom runtimeOnly
+}
+dependencies {
+	specRunnerImplementation platform('com.fasterxml.jackson:jackson-bom:2.19.2')
+	specRunnerImplementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-yaml'
+	specRunnerImplementation platform('org.junit:junit-bom:5.12.2')
+	specRunnerImplementation 'org.junit.jupiter:junit-jupiter-api'
+	specRunnerImplementation 'org.jetbrains.kotlin:kotlin-test'
+}
+kotlin.target.compilations.named('specRunner') { associateWith(kotlin.target.compilations.getByName('main')) }
+def specRunnerJar = tasks.register('specRunnerJar', Jar) {
+	description = "The Cypher spec's runner and the files any Cypher store can be held to: drivine4j's test-jar."
+	group = 'build'
+	archiveClassifier = 'tests'
+	from sourceSets.specRunner.output
+}
+tasks.named('assemble') { dependsOn specRunnerJar }
+// Published beside the library's own jar, under the same POM.
+publishing.publications.named('mavenJava') { artifact specRunnerJar }
+
 // The openCypher TCK, run against each store through Drivine: a source set, a configuration and a task of their
 // own, so `test`, `check` and `build` run none of it: `check` compiles the harness and runs its own tests only. See TCK.md.
 //   ./gradlew tck -Ptck.store=postgres [-Ptck.features=Match1,Match2] [-Ptck.timeout=30]
@@ -401,8 +442,8 @@ def tckFeaturesVersion = '2024.2'
 def tckApiVersion = '1.0.0-M23'
 sourceSets {
 	tck {
-		compileClasspath += sourceSets.main.output + sourceSets.test.output
-		runtimeClasspath += sourceSets.main.output + sourceSets.test.output
+		compileClasspath += sourceSets.main.output + sourceSets.specRunner.output + sourceSets.test.output
+		runtimeClasspath += sourceSets.main.output + sourceSets.specRunner.output + sourceSets.test.output
 	}
 }
 configurations {

@@ -1,0 +1,63 @@
+package org.drivine.cypher.spec
+
+import org.drivine.cypher.spec.CypherSpec.Hold
+import org.drivine.sqlite.SqliteTestDatabase
+import org.junit.jupiter.api.DynamicContainer
+import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestFactory
+import org.junit.jupiter.api.assertThrows
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The harness a store of any kind is held to the spec by (#975), run as one would run it, on SQLite, which needs no
+ * container: each file a container of its cases, the steps chosen for the store it is told, and a store's own holds named.
+ */
+class CypherSpecHarnessTest {
+
+    private val manager = SqliteTestDatabase.graphManager("spec_harness")
+
+    private fun harness(store: String = "sqlite", holds: Map<String, Map<String, List<Hold>>> = emptyMap()) = CypherSpecHarness(
+        manager, store, holds, clear = { SqliteTestDatabase.clear(manager) }, seed = { SqliteTestDatabase.seed(manager, it) },
+    )
+
+    /** Every case of every file a store of any kind is held to passes on SQLite through the harness, as through drivine4j's own runners. */
+    @TestFactory
+    fun `each file any store can be held to, on SQLite`() = harness().tests()
+
+    @Test
+    fun `each file is a container of its cases`() {
+        val containers = harness().tests().map { it as DynamicContainer }
+        assertEquals(CypherSpecHarness.FILES, containers.map { it.displayName })
+        val queries = CypherSpec.load("queries.yaml")
+        assertEquals(queries.cases.map { it.name }, containers.first().children.map { (it as DynamicTest).displayName }.toList())
+    }
+
+    @Test
+    fun `a store's own hold that names a case or a file the run hasn't fails at once`() {
+        val missingCase = assertThrows<IllegalArgumentException> {
+            harness(holds = mapOf("writes.yaml" to mapOf("no such case" to listOf(Hold("a capability the store lacks", on = listOf("sqlite")))))).tests()
+        }
+        assertContains(missingCase.message!!, "writes.yaml has no case \"no such case\" to hold")
+        val missingFile = assertThrows<IllegalArgumentException> {
+            harness(holds = mapOf("refusals.yaml" to emptyMap())).tests()
+        }
+        assertContains(missingFile.message!!, "refusals.yaml")
+        assertThrows<IllegalArgumentException> { harness().tests(listOf("store.yaml")) }
+    }
+
+    @Test
+    fun `a skipped case is not run, and a held step that passes says so`() {
+        val queries = CypherSpec.load("queries.yaml")
+        val first = queries.cases.first { case -> case.steps.first().runsOn("sqlite") && case.steps.first().rows != null }
+        val skipped = harness(holds = mapOf("queries.yaml" to mapOf(first.name to listOf(Hold("not yet", on = listOf("sqlite"), steps = listOf(1), skip = true))))).tests(listOf("queries.yaml"))
+        (skipped.single() as DynamicContainer).children.toList().map { it as DynamicTest }.first { it.displayName == first.name }.executable.execute()
+        val held = harness(holds = mapOf("queries.yaml" to mapOf(first.name to listOf(Hold("not yet", on = listOf("sqlite"), steps = listOf(1)))))).tests(listOf("queries.yaml"))
+        val failure = assertThrows<AssertionError> {
+            (held.single() as DynamicContainer).children.toList().map { it as DynamicTest }.first { it.displayName == first.name }.executable.execute()
+        }
+        assertTrue(failure.message!!.contains("step 1 (not yet) held on sqlite, and passing"), failure.message)
+    }
+}
