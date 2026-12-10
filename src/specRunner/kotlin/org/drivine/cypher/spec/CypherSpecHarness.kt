@@ -68,7 +68,11 @@ class CypherSpecHarness(
         val spec = CypherSpec.load(file)
         val seeded = file in SEEDED
         val before = { clear(); if (seeded) seed(requireNotNull(spec.graph) { "$file writes no graph" }) }
-        return spec.tests(store, before = before, held = spec.held() + holds[file].orEmpty()) { step ->
+        // A store's own holds join those drivine4j holds everywhere, case by case: one naming the same case adds to them.
+        val held = (spec.held().keys + holds[file].orEmpty().keys).associateWith { case ->
+            spec.held()[case].orEmpty() + holds[file]?.get(case).orEmpty()
+        }
+        return spec.tests(store, before = before, held = held) { step ->
             if (file == RESULTS) results(step) else query(step.cypher, step.parameters)
         }
     }

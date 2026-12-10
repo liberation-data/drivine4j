@@ -46,6 +46,21 @@ class CypherSpecHarnessTest {
         }
         assertContains(missingFile.message!!, "refusals.yaml")
         assertThrows<IllegalArgumentException> { harness().tests(listOf("store.yaml")) }
+        val case = CypherSpec.load("writes.yaml").cases.first()
+        val missingStep = assertThrows<IllegalArgumentException> {
+            harness(holds = mapOf("writes.yaml" to mapOf(case.name to listOf(Hold("x", on = listOf("sqlite"), steps = listOf(case.steps.size + 1)))))).tests()
+        }
+        assertContains(missingStep.message!!, "has no step [${case.steps.size + 1}] to hold")
+    }
+
+    @Test
+    fun `a store's own hold on a case drivine4j holds too adds to drivine4j's, not replaces it`() {
+        // drivine4j skips this case on Oracle; a hold of the store's own on its first step leaves that skip in place, so nothing
+        // runs, where the step, run, would pass on SQLite and fail the case as held and passing.
+        val name = "collect skips nulls"
+        val tests = harness(store = "oracle", holds = mapOf("queries.yaml" to mapOf(name to listOf(Hold("x", on = listOf("oracle"), steps = listOf(1))))))
+            .tests(listOf("queries.yaml"))
+        (tests.single() as DynamicContainer).children.toList().map { it as DynamicTest }.first { it.displayName == name }.executable.execute()
     }
 
     @Test

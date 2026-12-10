@@ -12,8 +12,8 @@ import kotlin.test.assertEquals
 import kotlin.test.fail
 
 /**
- * A file of the Cypher spec, in `src/test/resources/cypher`: the statements each store runs, and what each
- * gives. The three Drivine libraries run the same files; README.md there describes them.
+ * A file of the Cypher spec, read from `cypher/` on the classpath (`src/test/resources/cypher` here): the statements
+ * each store runs, and what each gives. The three Drivine libraries run the same files; README.md there describes them.
  *
  * Published in drivine4j's test-jar (classifier `tests`), with the spec's files a store of any kind can be held to, so
  * a store Drivine reaches by a `ConnectionProvider` of its own is run against the same cases: see [CypherSpecHarness].
@@ -160,7 +160,7 @@ data class CypherSpec(
                 else if (!stillFails(case, index, step, store, run)) passing += "step ${index + 1} (${hold.issue})"
             }
             if (passing.isNotEmpty()) {
-                fail("$file, ${case.name}: ${passing.joinToString()} held on $store, and passing: take them out of HELD.")
+                fail("$file, ${case.name}: ${passing.joinToString()} held on $store, and passing: take them out of HELD, or of the runner's own holds.")
             }
         }
 
