@@ -12,8 +12,11 @@ import kotlin.test.assertEquals
 import kotlin.test.fail
 
 /**
- * A file of the Cypher spec, in `src/test/resources/cypher`: the statements each store runs, and what each
- * gives. The three Drivine libraries run the same files; README.md there describes them.
+ * A file of the Cypher spec, read from `cypher/` on the classpath (`src/test/resources/cypher` here): the statements
+ * each store runs, and what each gives. The three Drivine libraries run the same files; README.md there describes them.
+ *
+ * Published in drivine4j's test-jar (classifier `tests`), with the spec's files a store of any kind can be held to, so
+ * a store Drivine reaches by a `ConnectionProvider` of its own is run against the same cases: see [CypherSpecHarness].
  */
 data class CypherSpec(
     /** The spec file, in `src/test/resources/cypher`, this was read from. */
@@ -89,7 +92,7 @@ data class CypherSpec(
          * `{$float: "Infinity"}` and `{$float: "-Infinity"}` the double it names.
          */
         @Suppress("UNCHECKED_CAST")
-        internal fun <T> expanded(value: T): T = when (value) {
+        fun <T> expanded(value: T): T = when (value) {
             is Map<*, *> -> (
                 when (value.keys) {
                     setOf("\$repeat", "times") -> (value["\$repeat"] as String).repeat((value["times"] as Number).toInt())
@@ -106,12 +109,13 @@ data class CypherSpec(
      * Steps held for [issue], named by repository (`liberation-data/drivine4j#418`), on the stores or groups [on]: [steps]
      * (from 1), or every step of the case where null. Where [skip], the step is not run, and the case ends there on that
      * store, as the steps after it read what it would have written: running it harms the store for what runs after it,
-     * or it fails only at times, so it can't be checked to fail.
+     * or it fails only at times, so it can't be checked to fail. A store held to the spec by a runner of its own may name
+     * in [issue] a capability it lacks instead of an issue, so each step it passes over says why.
      */
-    internal data class Hold(val issue: String, val on: List<String>, val steps: List<Int>? = null, val skip: Boolean = false)
+    data class Hold(val issue: String, val on: List<String>, val steps: List<Int>? = null, val skip: Boolean = false)
 
     /** The steps of this file held on a store everywhere ([HELD]), to which a runner of a store of its own adds its own. */
-    internal fun held(): Map<String, List<Hold>> = HELD[file].orEmpty()
+    fun held(): Map<String, List<Hold>> = HELD[file].orEmpty()
 
     /**
      * A test for each case, run on [store]: [before] readies the graph, and [run] gives a step's rows, or fails as
@@ -120,7 +124,7 @@ data class CypherSpec(
      * file does not have fails at once, so that a typo or a renamed case holds nothing unseen, and so does one on a step
      * that runs on none of the hold's stores, as when the spec moves a held step off them (`only: [sql]`).
      */
-    internal fun tests(
+    fun tests(
         store: String,
         before: () -> Unit,
         held: Map<String, List<Hold>> = HELD[file].orEmpty(),
@@ -156,7 +160,7 @@ data class CypherSpec(
                 else if (!stillFails(case, index, step, store, run)) passing += "step ${index + 1} (${hold.issue})"
             }
             if (passing.isNotEmpty()) {
-                fail("$file, ${case.name}: ${passing.joinToString()} held on $store, and passing: take them out of HELD.")
+                fail("$file, ${case.name}: ${passing.joinToString()} held on $store, and passing: take them out of HELD, or of the runner's own holds.")
             }
         }
 

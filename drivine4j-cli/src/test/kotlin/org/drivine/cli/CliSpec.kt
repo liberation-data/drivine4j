@@ -18,7 +18,7 @@ import kotlin.test.fail
  * The Cypher spec's cases (`queries.yaml`, `writes.yaml`, `temporal.yaml` and `results.yaml`) run through the CLI on one
  * [store] at [address], with `--format json`: what a user runs, so a statement that works through the library and not
  * through the binary, as where native-image left out a class or a resource the statement reaches, fails here and not in
- * a user's hands (liberation-data/drivine4j#707). Run by the root module's runner, CypherSpec.kt, with its holds, so each
+ * a user's hands (liberation-data/drivine4j#707). Run by the root module's runner, CypherSpec, from its test-jar (#975), with its holds, so each
  * step gives the rows, or the failure, the spec says, as through `PersistenceManager.query`.
  *
  * A case is one run of the CLI, under `--continue`: its graph written, then each step its file says runs on [store], its
@@ -189,7 +189,7 @@ class CliSpec(
             val skips = holds.filter { it.skip && Step(cypher = "", only = it.on).runsOn(store) }
             return case.steps.withIndex()
                 .filter { (_, step) -> step.runsOn(store) }
-                .takeWhile { (i, _) -> skips.none { it.steps == null || i + 1 in it.steps } }
+                .takeWhile { (i, _) -> skips.none { skip -> skip.steps.let { it == null || i + 1 in it } } }
                 .map { it.value }
         }
 
