@@ -75,4 +75,17 @@ class CypherSpecHarnessTest {
         }
         assertTrue(failure.message!!.contains("step 1 (not yet) held on sqlite, and passing"), failure.message)
     }
+
+    @Test
+    fun `a harness made for a provider clears and seeds as statements, by default`() {
+        val provider = SqliteTestDatabase.connections(manager)
+        val tests = CypherSpecHarness(provider, "sqlite").tests(listOf("queries.yaml", "results.yaml"))
+        // The first case of each file, which starts from the file's graph: written by the default seed after the default clear.
+        tests.forEach { file ->
+            val case = (file as DynamicContainer).children.toList().map { it as DynamicTest }.first { test ->
+                CypherSpec.load(file.displayName).cases.first { it.name == test.displayName }.steps.first().runsOn("sqlite")
+            }
+            case.executable.execute()
+        }
+    }
 }

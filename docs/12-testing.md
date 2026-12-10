@@ -163,7 +163,8 @@ class MyStoreSpecTest {
 - **Expected rows.** Each step is chosen, and its rows expected, as for the store the harness is told. That's `neo4j` by
   default, so a store meant to answer as Neo4j does is held to Neo4j's rows. Hold to Neo4j's answers by keeping the default.
 - **Holds.** A step the store can't pass yet is held, by file and case, with why: a tracked issue or a capability the
-  store lacks.
+  store lacks. A hold's `on` names the store the harness runs as (`neo4j` by default) or a group (`graph`, `sql`); a
+  hold for any other store doesn't apply to this run.
   - A held step is still run and must still fail. When a fix makes it pass, the case fails and says so, so the hold
     comes out.
   - `skip = true` runs neither that step nor the rest of its case, for a step that would harm what follows.
