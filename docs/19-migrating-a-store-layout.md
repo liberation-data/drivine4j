@@ -89,7 +89,7 @@ How a migration ends (`MigrationReport.Status`):
 | Status | Meaning | What to do |
 |---|---|---|
 | `MIGRATED` | The graph is in layout 2. | Start the application (see [After](#after-the-migration)). |
-| `CURRENT` | The graph is in layout 2 already. | Nothing. |
+| `CURRENT` | The graph is in layout 2 already. | Nothing, unless a client of layout 1 wrote to it since: then [repair it](#repairing-what-a-client-of-layout-1-wrote-after-the-migration). |
 | `EMPTY` | The graph holds no nodes of yours. | Nothing. A first connection stamps it. |
 | `DRY_RUN` | A dry run's report. Nothing was written. | Read it, then migrate. |
 | `INVALID` | A declared property holds a value that isn't of its kind. Nothing was written, unless the value was written to the graph during the migration: then the batches before its own are written, and the graph keeps its checkpoint. | Declare it otherwise, correct the value, or keep such values (below). |
@@ -123,3 +123,44 @@ While a migration is part way through, the graph is refused to the application's
 - **Indexes and constraints:** the migration makes none. It drops layout 1's, which index values as layout 1 held them. Your application's schema plan makes the ones it declares at its next start, as it does on a new store (see [Schema Management](10-schema-management.md)). Until then a query that would read one scans, and no uniqueness constraint is enforced, so start the application, or ensure its schema, before anything else writes.
 - **The count store** (`<graph>_count2`) is left empty, as a new store has it. Nothing reads it in this release ([drivine-cypher-spec#349](https://github.com/liberation-data/drivine-cypher-spec/issues/349)).
 - **The rest is unchanged:** the graph's nodes and relationships keep their ids, and its stamp, its `DrivineStore` node, is kept and given layout 2.
+
+### Repairing what a client of layout 1 wrote after the migration
+
+A migrated graph is in layout 2 from then on. But a client still on a release of layout 1, such as a service not yet upgraded, or an old revision brought back by a rollback, goes on writing layout 1's shape:
+- a date or a moment as its text;
+- a whole-number float as a whole number;
+- `$x` under one `$`.
+
+Those values are read wrong afterwards, and nothing reports an error: `WHERE p.born < date('1850-01-01')` passes over a `born` held as text. `StoreLayoutRepair` finds such values and re-encodes them as layout 2 holds them, using the same declarations the migration was given:
+
+```kotlin
+val report = StoreLayoutRepair(provider).repair(declarations)
+println("${report.status}: ${report.message}")
+```
+
+Unlike a migration, a repair is safe to run at any time, while the application runs, and as often as you like:
+- **It reads few rows.** It reads only the rows that may hold a value in layout 1's shape, so on a graph layout 2 wrote alone it reads none.
+- **It writes only what it changes.** It writes a row only where it changes it, and only where the row still holds what it read. A row your application writes meanwhile is left as it is, for the next repair.
+- **It never touches layout 2's values.** It never changes a value layout 2 wrote, so a second repair changes nothing.
+- **It leaves the graph's state alone.** It holds no lock, keeps no checkpoint and changes no layout.
+
+`dryRun = true` reports what would change and writes nothing.
+
+How a repair ends:
+
+| Status | Meaning |
+|---|---|
+| `REPAIRED` | Each value in layout 1's shape that it read is re-encoded. `tables` gives the rows read and changed. |
+| `DRY_RUN` | A dry run's report. Nothing was written. |
+| `EMPTY` | The graph holds no nodes of yours. |
+| `REFUSED` | The graph isn't in layout 2: one in layout 1 is migrated, not repaired. The message says why. |
+| `FAILED` | A statement failed, and the message is the store's. Run it again. |
+
+What a repair can't tell, it keeps:
+- **A user's own `$$x`.** A key a layout-1 client wrote as `$$x` reads as layout 2's escape of `$x`.
+- **Undeclared values.** A date-shaped text in an undeclared property stays text.
+- **An undeclared fractional `NUMBER` on Oracle.** It keeps every digit.
+
+Declare the property to bring it under the repair.
+
+The report lists, and keeps, a declared value that is neither of its kind nor in layout 1's shape (a boolean in a property declared a date, say), but only in the rows it reads. To list every value that isn't of its declared kind, run the migration's dry run, which reads every row.
