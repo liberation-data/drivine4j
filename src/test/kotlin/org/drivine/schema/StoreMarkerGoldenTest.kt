@@ -302,6 +302,52 @@ class StoreMarkerGoldenTest {
         assertTrue(Regex("[0-9a-f]{${Stamps.TOKEN}}${stamps["separator"].textValue()}[0-9a-f]{${Stamps.TOKEN}}").matches(fresh), fresh)
     }
 
+    @Test
+    fun `a node stamp's pins are all read, so a pin this library doesn't check fails here`() {
+        same(
+            setOf("property", "token", "separator", "neverStamped", "tokens", "stamps", "handedBack", "clauses"),
+            pinned["nodeStamps"].fieldNames().asSequence().toSet(),
+            "the node stamp's pins",
+        )
+    }
+
+    @Test
+    fun `a save hands back the stamp drivine4j does`() {
+        val cases = pinned["nodeStamps"]["handedBack"]
+        assertTrue(cases.size() > 0, "marker.yaml has no stamps handed back")
+        for (case in cases) {
+            val carried = case["carried"]?.takeUnless { it.isNull }?.textValue()
+            val found = case["found"].textValue()
+            val now = case["now"].textValue()
+            same(case["handedBack"].textValue(), Stamps.handedBack(carried, found, now), "what an object that carried \"$carried\" is handed back of a node found with \"$found\" that now carries \"$now\"")
+        }
+    }
+
+    @Test
+    fun `the Cypher that marks a node's stamp is written as drivine4j writes it`() {
+        val cases = pinned["nodeStamps"]["clauses"]
+        assertTrue(cases.size() > 0, "marker.yaml has no stamp clauses")
+        for (case in cases) {
+            val clause = case["clause"].textValue()
+            val alias = case["alias"]?.textValue()
+            val written = when (clause) {
+                "lock" -> Stamps.lock(*texts(case["aliases"]).toTypedArray())
+                "onCreate" -> Stamps.onCreate(alias!!)
+                "unmark" -> Stamps.unmark(alias!!)
+                "foundOf" -> Stamps.foundOf(alias!!)
+                "nodeTokenOf" -> Stamps.nodeTokenOf(alias!!)
+                "linksTokenOf" -> Stamps.linksTokenOf(alias!!)
+                "twoTokensOf" -> Stamps.twoTokensOf(alias!!)
+                "restamp" -> Stamps.restamp(alias!!, case["condition"].textValue(), case["offered"].textValue())
+                "relink" -> Stamps.relink(alias!!, case["condition"].textValue(), case["offered"].textValue())
+                "setClause" -> Stamps.setClause(alias!!)
+                "linksClause" -> Stamps.linksClause(alias!!)
+                else -> throw AssertionError("marker.yaml pins a stamp clause drivine4j doesn't write: $clause")
+            }
+            same(case["text"].textValue(), written, "the clause $clause for ${alias ?: texts(case["aliases"])}")
+        }
+    }
+
     // ----- Reading marker.yaml -----
 
     /** What [grammar] makes of [spec], without the statements that make the store first: each a text, or `{native}`. */
