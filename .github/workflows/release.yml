@@ -23,6 +23,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/release.yml
+      - .github/scripts/maven-mirror.sh
       - RELEASING.md
       - build.gradle
       - settings.gradle
@@ -282,6 +283,31 @@ jobs:
             (cd release/maven-repo && find . -type f ! -name '*.md5' ! -name '*.sha*' | sort)
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      # publish's step that publishes to maven.liberation-data.com, run on this bundle as publish runs it, but pushing to a
+      # stand-in for liberation-data/maven on the runner: twice, the second publishing nothing, then each module's files
+      # checked to be the bundle's, byte for byte, with maven-metadata.xml naming the version.
+      - name: Publish to a stand-in for maven.liberation-data.com
+        env:
+          MIRROR_REPOSITORY: file://${{ runner.temp }}/maven.git
+          DRIVINE_MAVEN_TOKEN: dry-run
+          MIRROR_KEEP: '.+'
+        run: |
+          site="$RUNNER_TEMP/maven.git" seed="$RUNNER_TEMP/maven-seed" out="$RUNNER_TEMP/maven-site"
+          git init -q --bare -b main "$site"
+          git init -q -b main "$seed"
+          touch "$seed/.nojekyll"
+          git -C "$seed" add .nojekyll
+          git -C "$seed" -c user.name=dry-run -c user.email=dry-run@invalid commit -q -m 'The site'
+          git -C "$seed" push -q "$site" main
+          .github/scripts/maven-mirror.sh release/publicationAggregated.zip "$VERSION"
+          .github/scripts/maven-mirror.sh release/publicationAggregated.zip "$VERSION"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 0
+          git clone -q "$site" "$out"
+          [[ $(git -C "$out" rev-list --count HEAD) == 2 ]] || { echo "::error::The stand-in has $(git -C "$out" rev-list --count HEAD) commits, not the site's and one release's."; exit 1; }
+          for m in $MODULES; do
+            diff -r "release/maven-repo/org/drivine/$m/$VERSION" "$out/org/drivine/$m/$VERSION" || { echo "::error::$m $VERSION on the stand-in isn't the bundle's."; exit 1; }
+            grep -q "<version>$VERSION</version>" "$out/org/drivine/$m/maven-metadata.xml" || { echo "::error::$m's maven-metadata.xml doesn't name $VERSION."; exit 1; }
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: maven-central-${{ env.VERSION }}
@@ -315,49 +341,121 @@ jobs:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           SONATYPE_USERNAME: ${{ secrets.CENTRAL_PORTAL_USERNAME }}
           SONATYPE_PASSWORD: ${{ secrets.CENTRAL_PORTAL_PASSWORD }}
+          DRIVINE_MAVEN_TOKEN: ${{ secrets.DRIVINE_MAVEN_TOKEN }}
+          PUBLISH_CENTRAL: ${{ vars.PUBLISH_CENTRAL }}
         run: |
           missing=()
           [[ "$SIGNING_KEY" == *'BEGIN PGP PRIVATE KEY BLOCK'* ]] || missing+=('SIGNING_KEY (an ASCII-armored private key)')
           [[ -n "$SIGNING_PASSWORD" ]] || missing+=(SIGNING_PASSWORD)
-          [[ -n "$SONATYPE_USERNAME" ]] || missing+=(CENTRAL_PORTAL_USERNAME)
-          [[ -n "$SONATYPE_PASSWORD" ]] || missing+=(CENTRAL_PORTAL_PASSWORD)
+          if [[ "$PUBLISH_CENTRAL" != false ]]; then
+            [[ -n "$SONATYPE_USERNAME" ]] || missing+=(CENTRAL_PORTAL_USERNAME)
+            [[ -n "$SONATYPE_PASSWORD" ]] || missing+=(CENTRAL_PORTAL_PASSWORD)
+          fi
+          [[ -n "$DRIVINE_MAVEN_TOKEN" ]] || missing+=(DRIVINE_MAVEN_TOKEN)
+          # Drivine's repository passes over a pre-release, so with Central skipped too it would be published nowhere.
+          if [[ "$PUBLISH_CENTRAL" == false && ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::PUBLISH_CENTRAL is false, which skips Maven Central, and maven.liberation-data.com takes no pre-release such as $VERSION: this run would publish it nowhere."
+            exit 1
+          fi
           if (( ${#missing[@]} )); then
             echo "::error::The release environment is missing: ${missing[*]}."
             exit 1
           fi
+      # A re-run of this job publishes the bundle an earlier attempt built and signed, the bytes Drivine's repository may
+      # have already: built and signed again, its jars and signatures (which carry the time they were made) would be
+      # other bytes, which that repository refuses under a version it has, and Central would never be reached.
+      # Artifacts are the run's, so a re-run's attempt reads its earlier attempts'.
+      - name: The bundle an earlier attempt signed
+        id: kept
+        if: ${{ github.run_attempt > 1 }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: maven-signed-${{ env.VERSION }}
+          path: build/nmcp/zip
       - name: Build and sign the bundle
+        if: ${{ steps.kept.outcome != 'success' }}
         run: ./gradlew zipAggregationPublication --no-daemon
         env:
           SIGN: 'true'
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-      # Signing isn't required by build.gradle, so a signature that's missing is caught here, before the upload.
+      # Signing isn't required by build.gradle, so a signature that's missing is caught here, before the upload. Each is
+      # checked against the release key: a re-run's bundle is downloaded by its name, which another job of the run could
+      # have put an artifact under.
       - name: Check the bundle
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: |
+          # Out of the environment before gpg starts its agent, which would keep it; the keyring goes however this ends.
+          key=$SIGNING_KEY
+          unset SIGNING_KEY
+          export GNUPGHOME="$RUNNER_TEMP/check-gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          trap 'gpgconf --kill gpg-agent 2> /dev/null || true; rm -rf "$GNUPGHOME"' EXIT
+          gpg --batch --quiet --import <<< "$key" 2> /dev/null || { echo "::error::SIGNING_KEY couldn't be imported."; exit 1; }
+          unset key
           mkdir -p uploaded/maven-repo
           cp build/nmcp/zip/publicationAggregated.zip uploaded/
           unzip -q uploaded/publicationAggregated.zip -d uploaded/maven-repo
+          [[ -z "$(find uploaded/maven-repo ! -type f ! -type d -print -quit)" ]] || { echo "::error::The bundle holds an entry that is neither a file nor a directory, such as a link."; exit 1; }
           for m in $MODULES; do
             dir="uploaded/maven-repo/org/drivine/$m/$VERSION"
             for f in "$m-$VERSION.jar" "$m-$VERSION-sources.jar" "$m-$VERSION-javadoc.jar" "$m-$VERSION.pom" "$m-$VERSION.module"; do
               [[ -f "$dir/$f" && -f "$dir/$f.asc" ]] || { echo "::error::$m has no $f, or no signature of it."; exit 1; }
             done
           done
+          # Whatever the bundle holds is published, to Central and to Drivine's repository: only the modules' files at this
+          # version, each signed with the release key, and those files' signatures and checksums.
+          while IFS= read -r p; do
+            [[ "$p" == org || "$p" == org/drivine ]] && continue
+            m=${p#org/drivine/} m=${m%%/*} rest=${p#org/drivine/*/}
+            [[ "$p" == org/drivine/* && " $MODULES " == *" $m "* ]] || { echo "::error::The bundle holds $p, which is no module's."; exit 1; }
+            [[ "$p" == "org/drivine/$m" || "$p" == "org/drivine/$m/$VERSION" ]] && continue
+            f=${rest#"$VERSION"/}
+            [[ "$rest" == "$VERSION/$f" && "$f" != */* && "$f" == "$m-$VERSION"[.-]* && -f "uploaded/maven-repo/$p" ]] || { echo "::error::The bundle holds $p, which is no file of $m $VERSION."; exit 1; }
+            case "$f" in
+              *.asc|*.md5|*.sha1|*.sha256|*.sha512) [[ -f "uploaded/maven-repo/${p%.*}" ]] || { echo "::error::The bundle holds $f, but not the file it is of."; exit 1; } ;;
+              *) gpg --batch --verify "uploaded/maven-repo/$p.asc" "uploaded/maven-repo/$p" 2> /dev/null || { echo "::error::$f has no signature of the release key's."; exit 1; } ;;
+            esac
+          done < <(cd uploaded/maven-repo && find . -mindepth 1 | sed 's#^\./##')
           [[ $(ls uploaded/maven-repo/org/drivine | wc -l) -eq $(wc -w <<< "$MODULES") ]] || { echo "::error::The bundle doesn't hold exactly the modules in MODULES."; exit 1; }
+      # Kept before anything is published from it, so whatever is published, a re-run publishes the same bytes.
+      - name: Keep the signed bundle
+        if: ${{ steps.kept.outcome != 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: maven-signed-${{ env.VERSION }}
+          path: build/nmcp/zip/publicationAggregated.zip
+          if-no-files-found: error
+      # Drivine's own Maven repository first, the bundle just checked, so a release reaches JVM builds even where Central
+      # refuses it (its size quota). Every module: each is a JVM build's. Re-run, it publishes nothing it has already.
+      - name: Publish to maven.liberation-data.com
+        run: .github/scripts/maven-mirror.sh uploaded/publicationAggregated.zip "$VERSION"
+        env:
+          DRIVINE_MAVEN_TOKEN: ${{ secrets.DRIVINE_MAVEN_TOKEN }}
+          MIRROR_KEEP: '.+'
+      # The repository variable PUBLISH_CENTRAL set to false releases to Drivine's repository alone, while Central
+      # refuses; a re-run of this job once it takes uploads again sends it the same bundle, kept above.
+      # The bundle checked and mirrored above, as it is: -x keeps Gradle from building and signing it again.
       - name: Publish to Maven Central
-        run: ./gradlew publishAggregatedPublicationToCentralPortal --no-daemon
+        if: ${{ vars.PUBLISH_CENTRAL != 'false' }}
+        run: ./gradlew publishAggregatedPublicationToCentralPortal -x zipAggregationPublication --no-daemon
         env:
           SIGN: 'true'
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           SONATYPE_USERNAME: ${{ secrets.CENTRAL_PORTAL_USERNAME }}
           SONATYPE_PASSWORD: ${{ secrets.CENTRAL_PORTAL_PASSWORD }}
+      # Not where Central was skipped: the name says Central was sent it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: ${{ always() && vars.PUBLISH_CENTRAL != 'false' }}
         with:
           name: maven-central-uploaded-${{ needs.check.outputs.version }}
           path: uploaded/publicationAggregated.zip
           if-no-files-found: warn
+          # A re-run uploads it again, the same bytes, where a failed attempt uploaded it already.
+          overwrite: true
 
   github-release:
     needs: [check, publish]
@@ -365,15 +463,27 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    # Whether this attempt made the release: the CLIs below are built and attached only to a release just made.
+    outputs:
+      created: ${{ steps.release.outputs.created }}
     steps:
       # On a push to main, the tag doesn't exist yet: the release makes it, on the commit this run built. A tag made
       # with GITHUB_TOKEN starts no workflow, so it doesn't run this again. A tag pushed by hand is already there.
+      # A re-run of publish (to send Central a bundle it refused before, see RELEASING.md) runs this again: the release
+      # is there already, so it is left as it is, and the CLIs, attached to it then, aren't signed and notarized again.
       - name: Create the GitHub release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.check.outputs.tag }}
           VERSION: ${{ needs.check.outputs.version }}
         run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice::The release $TAG is there already: left as it is."
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "created=true" >> "$GITHUB_OUTPUT"
           prerelease=()
           if [[ "$VERSION" == *-* ]]; then prerelease=(--prerelease); fi
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
@@ -404,7 +514,7 @@ jobs:
   # failure of cli-native skips it, as it does the macOS CLI's; re-running the release's failed jobs runs it again.
   linux-cli:
     needs: [check, github-release, cli-native]
-    if: ${{ !cancelled() && needs.github-release.result == 'success' && needs.cli-native.result == 'success' }}
+    if: ${{ !cancelled() && needs.github-release.result == 'success' && needs.github-release.outputs.created == 'true' && needs.cli-native.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -443,7 +553,7 @@ jobs:
   # environment (its deployment is recorded) but every secret reads empty, and its first step fails (#885).
   macos-cli:
     needs: [check, github-release, cli-native]
-    if: ${{ !cancelled() && needs.github-release.result == 'success' && needs.cli-native.result == 'success' }}
+    if: ${{ !cancelled() && needs.github-release.result == 'success' && needs.github-release.outputs.created == 'true' && needs.cli-native.result == 'success' }}
     permissions:
       contents: write
     uses: ./.github/workflows/cli-macos-signed.yml
