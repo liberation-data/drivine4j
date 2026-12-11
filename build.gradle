@@ -27,8 +27,9 @@ java {
 
 // The Cypher compiler, drivine-cypher-spec's compiler/ module, at the version gradle/cypher-compiler.properties pins.
 // It is read from .compiler-repo, a Maven repository in this checkout that scripts/compiler-local.sh fetches a release
-// into from Maven Central, or publishes a commit's JVM build into between releases (0.0.0-<commit>); CI runs the same
-// script. Without it there, a release is read from Maven Central. Nothing else is read from .compiler-repo.
+// into from Maven Central (or maven.liberation-data.com, below), or publishes a commit's JVM build into between releases
+// (0.0.0-<commit>); CI runs the same script. Without it there, a release is read from those repositories. Nothing else
+// is read from .compiler-repo.
 def cypherCompiler = new Properties()
 file('gradle/cypher-compiler.properties').withInputStream { cypherCompiler.load(it) }
 ext.cypherCompilerVersion = cypherCompiler.getProperty('version')
@@ -42,6 +43,18 @@ allprojects {
 			content {
 				includeModule 'org.drivine', 'drivine-cypher-compiler'
 				includeModule 'org.drivine', 'drivine-cypher-compiler-jvm'
+			}
+		}
+		// Maven Central first, the repository that is always there, so Drivine's own is asked only for what Central hasn't.
+		mavenCentral()
+		// Drivine's own Maven repository, https://maven.liberation-data.com: each release's JVM artifacts, the same signed
+		// bytes as Maven Central's, published there first, so a release Central hasn't taken yet resolves. Only
+		// org.drivine is read from it, and only where Maven Central hasn't the version.
+		maven {
+			name = 'liberationData'
+			url = uri('https://maven.liberation-data.com')
+			content {
+				includeGroup 'org.drivine'
 			}
 		}
 	}

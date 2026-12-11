@@ -129,18 +129,33 @@ own run, when the pull request is up to date with its base.
   only warns when Maven Central can't be asked (the portal rejects a duplicate anyway). Before any of it, `check`
   validates `gradle/wrapper/gradle-wrapper.jar` against Gradle's released checksums, since `publish` runs `./gradlew`
   with the release secrets.
-- **Publish:** `./gradlew publishAggregatedPublicationToCentralPortal`, which signs every module with the release key
-  (`SIGN=true`, in-memory from `SIGNING_KEY` and `SIGNING_PASSWORD`) and uploads the bundle of all seven to the
-  [Central Portal](https://central.sonatype.com) as one deployment, released automatically
-  (`publicationType = "AUTOMATIC"`): the portal releases every module or none. nmcp signs and uploads in one Gradle
-  build, so `publish` builds the bundle again from the same commit rather than taking `build`'s, which was
-  signed with a throwaway key, and checks that it holds every module's files and signatures before uploading it. The
-  bundle it uploaded is kept as the run's `maven-central-uploaded-X.Y.Z` artifact. nmcp doesn't wait for the portal
+- **Publish:** `./gradlew zipAggregationPublication`, which signs every module with the release key
+  (`SIGN=true`, in-memory from `SIGNING_KEY` and `SIGNING_PASSWORD`) into the bundle of every module in `MODULES`, then
+  `./gradlew publishAggregatedPublicationToCentralPortal -x zipAggregationPublication`, which uploads that very bundle
+  to the [Central Portal](https://central.sonatype.com) as one deployment, released automatically
+  (`publicationType = "AUTOMATIC"`): the portal releases every module or none. `publish` builds the bundle again from
+  the same commit rather than taking `build`'s, which was signed with a throwaway key, and checks that it holds every
+  module's files and signatures, each signature against the release key, and nothing else, before uploading it. The signed bundle is
+  kept as the run's `maven-signed-X.Y.Z` artifact before anything is published from it, and a re-run of `publish`
+  publishes that bundle, checked again, rather than building and signing again: the jars and signatures (which carry
+  the time they were made) would be other bytes, which Drivine's repository refuses under a version it has. The bundle
+  it uploaded is also kept as the run's `maven-central-uploaded-X.Y.Z` artifact.
+- **Drivine's own Maven repository:** before the Central upload, `.github/scripts/maven-mirror.sh` publishes the same
+  bundle's files, byte for byte, to [maven.liberation-data.com](https://maven.liberation-data.com), a GitHub Pages
+  site served from `liberation-data/maven`'s `main` branch, by a commit pushed with the `DRIVINE_MAVEN_TOKEN` secret.
+  It writes each artifact's `maven-metadata.xml` itself, publishes only release versions (`X.Y.Z`; a pre-release is passed over, and refused while `PUBLISH_CENTRAL` is `false`, as it would be published nowhere), and refuses a
+  version already there with other bytes. The root `build.gradle` reads `org.drivine` from it after Maven Central, so
+  a release Central hasn't taken yet still resolves, and an outage of it holds up nothing Central has. A repository variable `PUBLISH_CENTRAL` set to `false` skips the
+  Central upload, and the check of its secrets, while Central refuses uploads (such as its size quota); once it takes
+  them again, delete the variable and re-run `publish`, which sends Central the bundle already published here. A
+  re-run of `publish` runs `github-release` again too, which leaves the release, there already, as it is, and so
+  doesn't build, sign or notarize the CLIs again. nmcp doesn't wait for the portal
   to validate the deployment, so a green `publish` means uploaded: the deployment's state is on the Central Portal,
   under Deployments, and the release reaches Maven Central some minutes after it validates.
 - **Dry run:** signs with a key made in the job and thrown away, and leaves the `maven-central-X.Y.Z` artifact on the
   run: `publicationAggregated.zip`, the bundle nmcp would upload, and `maven-repo/`, the same unzipped, a Maven
-  repository of all seven modules with their signatures and checksums. The run's summary lists the files.
+  repository of all seven modules with their signatures and checksums. The run's summary lists the files. It also runs
+  `maven-mirror.sh` on that bundle, twice, pushing to a stand-in for `liberation-data/maven` on the runner.
 - **Tags before this:** `0.0.3` and `0.3.0` were made by hand, without the `v`, and stay as they are. `release.yml`
   matches `v*` alone, so they never run it. They still count as releases when `check` and "Prepare release" work out
   the newest tag, so the first release this way is `v0.3.1` or later.
@@ -179,3 +194,5 @@ unzip -l build/nmcp/zip/publicationAggregated.zip
   - `CENTRAL_PORTAL_USERNAME` and `CENTRAL_PORTAL_PASSWORD`: a Central Portal user token for the `org.drivine`
     namespace (central.sonatype.com, View Account, Generate User Token), its username and password. The workflow
     hands them to Gradle as `SONATYPE_USERNAME` and `SONATYPE_PASSWORD`, which `build.gradle` reads.
+  - `DRIVINE_MAVEN_TOKEN`: a fine-grained personal access token with Contents read and write on
+    `liberation-data/maven` alone, which `maven-mirror.sh` gives git as a header.
