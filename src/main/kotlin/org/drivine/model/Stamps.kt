@@ -1,6 +1,7 @@
 package org.drivine.model
 
 import java.util.concurrent.ThreadLocalRandom
+import org.drivine.cypher.store.StampClauses as Clauses
 import org.drivine.cypher.store.Stamps as Shared
 
 /**
@@ -20,14 +21,15 @@ import org.drivine.cypher.store.Stamps as Shared
  *
  * The stamp's form, and how it is taken apart and checked, are the Cypher compiler's module's
  * ([Shared]), which the three Drivine libraries share, so a stamp one library wrote is read alike by
- * the others. What a save hands back ([handedBack]) and the Cypher that sets a stamp are drivine4j's.
+ * the others. So is the Cypher that sets a stamp ([Clauses]), which each clause here writes. What a save
+ * hands back ([handedBack]) is drivine4j's until it takes the module's with drivine-cypher-spec#581.
  */
 object Stamps {
     /** The node property the stamp is stored under. */
     const val PROPERTY = Shared.PROPERTY
 
     /** [PROPERTY] as it is written in a statement. */
-    const val QUOTED = "`$PROPERTY`"
+    const val QUOTED = Clauses.QUOTED
 
     /**
      * The column a save statement returns its stamps under: the root's, then each stamped target's.
@@ -36,7 +38,7 @@ object Stamps {
     const val STAMP_COLUMN = "stamps"
 
     /** A property a checked save sets and removes in one statement, to hold the node's write lock while it compares. */
-    internal const val LOCK = "`__drivine.lock`"
+    internal const val LOCK = Clauses.LOCK
 
     /**
      * The clauses that take the write lock of each node in [aliases] and leave it as it was: a property
@@ -45,8 +47,7 @@ object Stamps {
      * changes from a node another writer is changing at that moment. The stamp itself cannot serve: a
      * statement reads back its own write, not what another writer committed.
      */
-    internal fun lock(vararg aliases: String): String =
-        "SET ${aliases.joinToString(", ") { "$it.$LOCK = true" }} REMOVE ${aliases.joinToString(", ") { "$it.$LOCK" }}"
+    internal fun lock(vararg aliases: String): String = Clauses.lock(*aliases)
 
     /** The parameter a statement binds the stamp it offers the node under, before the builder's own prefix. */
     internal const val NEW_PARAM = "_stamp"
@@ -61,23 +62,22 @@ object Stamps {
     internal const val FOUND = "_found"
 
     /** A property a save sets on a node it creates and removes again in the same statement, to tell it from one it found. */
-    internal const val MADE = "`__drivine.made`"
+    internal const val MADE = Clauses.MADE
 
     /** What a statement reports as the stamp it found on a node that was there and had none. A node it made reports none at all. */
     internal const val NEVER_STAMPED = Shared.NEVER_STAMPED
 
     /** Follows a `MERGE` of [alias]: marks the node when the statement made it. [unmark] removes the mark. */
-    internal fun onCreate(alias: String): String = "ON CREATE SET $alias.$MADE = true"
+    internal fun onCreate(alias: String): String = Clauses.onCreate(alias)
 
     /** The `REMOVE` item that takes the mark of [onCreate] off again. */
-    internal fun unmark(alias: String): String = "$alias.$MADE"
+    internal fun unmark(alias: String): String = Clauses.unmark(alias)
 
     /**
      * The expression for the stamp [alias] was found with, after a `MERGE` followed by [onCreate]:
      * empty for a node the statement made, [NEVER_STAMPED] for one that was there without a stamp.
      */
-    internal fun foundOf(alias: String): String =
-        "CASE WHEN $alias.$MADE IS NOT NULL THEN '' ELSE coalesce($alias.$QUOTED, '$NEVER_STAMPED') END"
+    internal fun foundOf(alias: String): String = Clauses.foundOf(alias)
 
     /**
      * The stamp a save hands back for a node that now carries [now], to an object that [carried] a
@@ -120,10 +120,10 @@ object Stamps {
     internal fun linksToken(stamp: String): String? = Shared.linksToken(stamp)
 
     /** The expression for the relationship token of the stamp [alias] carries. */
-    internal fun linksTokenOf(alias: String): String = "right($alias.$QUOTED, $TOKEN)"
+    internal fun linksTokenOf(alias: String): String = Clauses.linksTokenOf(alias)
 
     /** The expression for the node token of the stamp [alias] carries. */
-    internal fun nodeTokenOf(alias: String): String = "left($alias.$QUOTED, $TOKEN)"
+    internal fun nodeTokenOf(alias: String): String = Clauses.nodeTokenOf(alias)
 
     /** Whether [stamp] is two tokens joined by a colon, as every stamp a save leaves is. */
     internal fun isTwoTokens(stamp: String): Boolean = Shared.isTwoTokens(stamp)
@@ -139,35 +139,22 @@ object Stamps {
      * otherwise. A stored stamp of any other shape, which no save leaves, counts as none: whatever
      * is written to it replaces it whole, so a node never keeps a part of one.
      */
-    internal fun twoTokensOf(alias: String): String =
-        "CASE WHEN size($alias.$QUOTED) = ${2 * TOKEN + 1} AND substring($alias.$QUOTED, $TOKEN, 1) = ':' THEN $alias.$QUOTED ELSE null END"
+    internal fun twoTokensOf(alias: String): String = Clauses.twoTokensOf(alias)
 
     /**
      * The `SET` item that replaces the node token of [alias]'s stamp with that of [offered] when
      * [condition] holds. [offered] is an expression for a whole stamp, which a node takes whole when
      * it has none, or one that is not two tokens: that one is replaced whether or not [condition] holds.
      */
-    internal fun restamp(alias: String, condition: String, offered: String): String =
-        "$alias.$QUOTED = " +
-            whenever(alias, condition, "left($offered, $TOKEN) + coalesce(right(${twoTokensOf(alias)}, ${TOKEN + 1}), right($offered, ${TOKEN + 1}))")
+    internal fun restamp(alias: String, condition: String, offered: String): String = Clauses.restamp(alias, condition, offered)
 
     /** As [restamp], for the token that speaks for the node's relationships. */
-    internal fun relink(alias: String, condition: String, offered: String): String =
-        "$alias.$QUOTED = " +
-            whenever(alias, condition, "coalesce(left(${twoTokensOf(alias)}, ${TOKEN + 1}), left($offered, ${TOKEN + 1})) + right($offered, $TOKEN)")
+    internal fun relink(alias: String, condition: String, offered: String): String = Clauses.relink(alias, condition, offered)
 
-    /**
-     * [stamp] when [condition] holds or [alias] has no stamp of two tokens, else the stamp [alias]
-     * has; [stamp] alone for a condition that always holds.
-     */
-    private fun whenever(alias: String, condition: String, stamp: String): String =
-        if (condition == ALWAYS) stamp else "CASE WHEN ($condition) OR ${twoTokensOf(alias)} IS NULL THEN $stamp ELSE $alias.$QUOTED END"
 
     /** The [restamp] or [relink] condition of a stamp that is always replaced. */
-    internal const val ALWAYS = "true"
+    internal const val ALWAYS = Clauses.ALWAYS
 
-    /** A random token, made by the engine. */
-    private const val ENGINE_TOKEN = "left(replace(randomUUID(), '-', ''), $TOKEN)"
 
     /**
      * The `SET` item that marks the node bound to [alias] as changed, for Cypher that changes a
@@ -182,8 +169,7 @@ object Stamps {
      * is replaced whole. Cypher that names the property itself quotes it, as [QUOTED] does.
      */
     @JvmStatic
-    fun setClause(alias: String): String =
-        "$alias.$QUOTED = $ENGINE_TOKEN + ':' + coalesce(right(${twoTokensOf(alias)}, $TOKEN), $ENGINE_TOKEN)"
+    fun setClause(alias: String): String = Clauses.setClause(alias)
 
     /**
      * The `SET` item that marks the relationships of the node bound to [alias] as changed, for Cypher
@@ -199,6 +185,5 @@ object Stamps {
      * is replaced whole.
      */
     @JvmStatic
-    fun linksClause(alias: String): String =
-        "$alias.$QUOTED = coalesce(left(${twoTokensOf(alias)}, $TOKEN), $ENGINE_TOKEN) + ':' + $ENGINE_TOKEN"
+    fun linksClause(alias: String): String = Clauses.linksClause(alias)
 }
