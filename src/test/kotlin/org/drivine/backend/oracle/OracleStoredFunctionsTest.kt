@@ -82,7 +82,7 @@ class OracleStoredFunctionsTest {
         // #973: the object manager's SQL calls what its fragments call, and can't be compiled again without it.
         val noted = "SELECT ${OracleStoredFunctions.noted(setOf(OracleStoredFunctions.NULLS_EQUAL))} 1 FROM DUAL"
         val refusal = assertNotNull(OracleStoredFunctions.refusal(Session(904).connection, graph, noted))
-        assertTrue("calls ${graph}_nulls_equal, a function the Oracle graph '$graph' keeps, which this session may not call" in refusal, refusal)
+        assertTrue("calls ${graph}_nulls_equal or ${graph}_text_float, a function the Oracle graph '$graph' keeps, which this session may not call" in refusal, refusal)
         assertNull(OracleStoredFunctions.refusal(Session().connection, "${graph}_kept", noted))
         val plain = Session(904)
         assertNull(OracleStoredFunctions.refusal(plain.connection, graph, "SELECT 1 FROM DUAL"))

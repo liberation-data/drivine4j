@@ -53,7 +53,10 @@ internal class GraphStatement(
     /** The specification that runs the statement, with [more] bound beside its own values: an id, where the statement names one. */
     fun spec(more: Map<String, Any?> = emptyMap()): QuerySpecification<Any> {
         val given = if (id != null && GraphBackend.ID_PARAM in more) more + (GraphBackend.ID_PARAM to id.invoke(more[GraphBackend.ID_PARAM])) else more
-        return QuerySpecification.withStatement(Statement(statement, language)).bind(bindings + given).also { it.timeoutMillis = timeoutMillis }
+        return QuerySpecification.withStatement(Statement(statement, language)).bind(bindings + given).also {
+            it.timeoutMillis = timeoutMillis
+            it.ownStatement = language == QueryLanguage.SQL
+        }
     }
 
     /** This statement, binding the id it is given as [id] says: see the class. */
