@@ -745,6 +745,27 @@ class CypherWriteOracleTest : CypherWriteContract() {
     }
 
     @Test
+    fun `a store without the text's float function calls neither it nor nulls_equal, until the graph is ensured again`() {
+        // A store ensured before drivine-cypher-spec#624 has nulls_equal and not <graph>_text_float, which the same flag
+        // gates: a statement that writes calls neither, and a read declares both. A graph of its own, as what a session
+        // found is remembered for the JVM. Drivine for TypeScript's OracleNullsEqual.spec and drivine-python's, ported.
+        val graph = "cy_no_tf"
+        val noFunction = OracleTestDatabase.graphManager(graph)
+        OracleTestDatabase.drop("FUNCTION ${OracleGraph(graph).store.textFloat}")
+        fun query(cypher: String) = noFunction.query(QuerySpecification.withStatement(CypherStatement(cypher)))
+        val write = "CREATE (n:CyWrite {s: '1_000'}) WITH n, [null] AS a, [1] AS b RETURN [coalesce(a = b, 'null'), toFloat(n.s)]"
+        try {
+            // The narrow read of a statement that writes: a text that isn't a plain decimal is null.
+            assertEquals(listOf(listOf(false, null)), query(write))
+            assertEquals(listOf<Any?>(1000.0), query("MATCH (n:CyWrite {s: '1_000'}) RETURN toFloat(n.s) LIMIT 1"))
+            OracleGraph(graph).ensure(noFunction)
+            assertEquals(listOf(listOf("null", 1000.0)), query(write))
+        } finally {
+            OracleTestDatabase.clear(noFunction)
+        }
+    }
+
+    @Test
     fun `nodes of two labels a transaction has made and not yet committed are found by both`() {
         val connection = OracleTestDatabase.connections(manager).connect()
         fun query(cypher: String) = connection.query(QuerySpecification.withStatement(CypherStatement(cypher)))

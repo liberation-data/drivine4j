@@ -149,6 +149,25 @@ class PostgresGraphIntegrationTest {
         assertEquals(listOf("[1, 2]", "[x, y]"), fixtures.query(cypher("MATCH (n:Box) RETURN toString(n.l) ORDER BY n.id").transform(String::class.java)))
     }
 
+    /**
+     * A store drivine:17 made has no function toFloat() of a text calls (drivine-cypher-spec#633). Ensured by this version,
+     * it has it, and a stored text is read as Neo4j reads it, `'1_000'` as 1000.0.
+     */
+    @Test
+    fun `a store without the function toFloat of a text calls gains it when it is ensured, and reads a text as Neo4j does`() {
+        PostgresGraph(graph).ensure(manager)
+        // As drivine:17 left it: no function for a text's float.
+        manager.execute(spec("DROP FUNCTION made_to_float(text)"))
+        manager.execute(spec("COMMENT ON TABLE made_node IS 'drivine:17'"))
+
+        PostgresGraph(graph).ensure(manager)
+        assertEquals(listOf(true), manager.query(spec("SELECT to_regprocedure('made_to_float(text)') IS NOT NULL").transform(Boolean::class.java)))
+
+        val fixtures = SqlCypherFixtures.over(manager)
+        fixtures.execute(cypher("CREATE (:Box {id: 'a', s: '1_000'}), (:Box {id: 'b', s: '0x10'})"))
+        assertEquals(listOf(1000.0, 16.0), fixtures.query(cypher("MATCH (n:Box) RETURN toFloat(n.s) ORDER BY n.id").transform(Double::class.java)))
+    }
+
     @Test
     fun `a node carries any number of labels, and the index over labels answers whether it carries one`() {
         PostgresGraph(graph).ensure(manager)

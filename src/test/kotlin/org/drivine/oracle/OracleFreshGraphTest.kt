@@ -249,6 +249,9 @@ class OracleFreshGraphTest {
         }
     }
 
+    /** The statement that makes the graph [graph]'s function [name] (see [OracleGraph.functions]). */
+    private fun making(graph: String, name: String): String = OracleGraph(graph).functions.single { it.startsWith("CREATE OR REPLACE FUNCTION $name(") }
+
     /** A connection of the test user's own, as a statement's session is, and [graph]'s function made by nothing. */
     private fun withSession(graph: String, block: (java.sql.Connection) -> Unit) {
         val functions = OracleGraph(graph).functions.map { "FUNCTION " + it.removePrefix("CREATE OR REPLACE FUNCTION ").substringBefore('(') }.toTypedArray()
@@ -267,7 +270,8 @@ class OracleFreshGraphTest {
         // #270: a store without the function would otherwise pay a query and a second compile on every statement.
         val g = "fresh_absent"
         assertFalse(OracleStoredFunctions.nullsEqual(connection, g))
-        connection.createStatement().use { it.execute(OracleGraph(g).functions.first()) }
+        // The flag gates the text's float too (drivine-cypher-spec#624): both are made.
+        connection.createStatement().use { s -> listOf(OracleGraph(g).nullsEqual, OracleGraph(g).store.textFloat).forEach { s.execute(making(g, it)) } }
         assertFalse(OracleStoredFunctions.nullsEqual(connection, g), "a session found to call none is remembered")
         val now = System.nanoTime()
         OracleStoredFunctions.clock = { now + OracleStoredFunctions.ABSENT_FOR.toNanos() + 1 }
@@ -287,8 +291,9 @@ class OracleFreshGraphTest {
 
     @Test
     fun `a function that is not valid is taken as missing`() = withSession("fresh_invalid") { connection ->
-        // Calling it gives ORA-06575.
+        // Calling it gives ORA-06575. The text's float, which the probe calls too, is made and valid.
         connection.createStatement().use {
+            it.execute(making("fresh_invalid", OracleGraph("fresh_invalid").store.textFloat))
             it.execute("CREATE OR REPLACE FUNCTION ${OracleGraph("fresh_invalid").nullsEqual}(a JSON, b JSON) RETURN NUMBER IS BEGIN RETURN nope; END;")
         }
         assertFalse(OracleStoredFunctions.nullsEqual(connection, "fresh_invalid"))
@@ -297,8 +302,10 @@ class OracleFreshGraphTest {
     @Test
     fun `a function that fails for another reason than not being there is not taken as missing`() = withSession("fresh_failing") { connection ->
         // Only the errors of a function there is none of (ORA-00904, ORA-06575…) mean none: this one, like a connection lost, is reported.
+        // The text's float, which the probe calls too, is made, as otherwise the probe fails as ORA-00904 before either is run.
         val g = "fresh_failing"
         connection.createStatement().use {
+            it.execute(making(g, OracleGraph(g).store.textFloat))
             it.execute("CREATE OR REPLACE FUNCTION ${OracleGraph(g).nullsEqual}(a JSON, b JSON) RETURN NUMBER IS BEGIN RAISE_APPLICATION_ERROR(-20001, 'failed'); END;")
         }
         assertEquals(20001, assertFailsWith<SQLException> { OracleStoredFunctions.nullsEqual(connection, g) }.errorCode)
