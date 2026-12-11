@@ -151,10 +151,8 @@ object Stamps {
     /** As [restamp], for the token that speaks for the node's relationships. */
     internal fun relink(alias: String, condition: String, offered: String): String = Clauses.relink(alias, condition, offered)
 
-
     /** The [restamp] or [relink] condition of a stamp that is always replaced. */
     internal const val ALWAYS = Clauses.ALWAYS
-
 
     /**
      * The `SET` item that marks the node bound to [alias] as changed, for Cypher that changes a
