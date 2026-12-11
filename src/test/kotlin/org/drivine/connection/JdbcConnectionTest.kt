@@ -184,7 +184,11 @@ class JdbcConnectionTest {
         Mockito.doThrow(oracle).`when`(statement).execute()
         val onOracle = JdbcConnection(jdbc, JdbcResultMapper(), DatabaseType.ORACLE, "people")
         val toldOnOracle = assertFailsWith<DrivineException> { onOracle.query(QuerySpecification.withStatement(cypherStatement("MATCH (n) RETURN n"))) }
-        assertTrue(toldOnOracle.message.orEmpty().startsWith("The graph 'people' needs ensuring by a user with DDL rights:"), toldOnOracle.message)
+        assertEquals(
+            "The graph 'people' needs ensuring by a user with DDL rights: its function people_list_text, which toString() of a " +
+                "list calls, is missing (it came with the store layout drivine:17) - see $page",
+            toldOnOracle.message,
+        )
         assertSame(oracle, toldOnOracle.cause)
     }
 

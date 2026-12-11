@@ -124,18 +124,19 @@ class OracleFreshGraphTest {
                 .use { it.next(); it.getString(1) }
         }
         // Layout 2's store keeps a temporal value's key function beside them (drivine-cypher-spec#161), its function of
-        // temporal arithmetic (drivine4j#418), and the list's text function (drivine-cypher-spec#346).
-        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY", made())
+        // temporal arithmetic (drivine4j#418), the list's text function (drivine-cypher-spec#346), and the text's float
+        // function (drivine-cypher-spec#624).
+        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY,FRESH_UPGRADE_TEXT_FLOAT", made())
         // One of the two missing is made on its own; asked of together, the two are callable once both are there.
         OracleTestDatabase.drop("FUNCTION ${OracleGraph(g).eraDate}")
         OracleGraph(g).ensure(ensuring)
-        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY", made())
+        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY,FRESH_UPGRADE_TEXT_FLOAT", made())
     }
 
     @Test
     fun `a session that may call only one of the era functions is taken to call neither`() = withSession("fresh_half") { connection ->
         val g = "fresh_half"
-        connection.createStatement().use { it.execute(OracleGraph(g).functions[1]) }
+        connection.createStatement().use { it.execute(OracleGraph(g).functions.single { "FUNCTION ${OracleGraph(g).era}(" in it }) }
         assertFalse(OracleStoredFunctions.era(connection, g))
     }
 
@@ -241,7 +242,7 @@ class OracleFreshGraphTest {
                 return select.load(listOf(predicate)).spec()
             }
             val refused = assertFailsWith<DrivineException> { restricted.query(filtered()) }
-            assertTrue("calls ${graph}_nulls_equal, a function the Oracle graph '$graph' keeps, which this session may not call" in refused.message.orEmpty(), refused.message)
+            assertTrue("calls ${graph}_nulls_equal or ${graph}_text_float, a function the Oracle graph '$graph' keeps, which this session may not call" in refused.message.orEmpty(), refused.message)
         } finally {
             provider.end()
             asSystem("DROP USER IF EXISTS $user CASCADE")

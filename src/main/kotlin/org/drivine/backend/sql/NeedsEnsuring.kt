@@ -13,7 +13,7 @@ import java.sql.SQLException
  */
 internal object NeedsEnsuring {
 
-    /** The store layout whose functions a store made earlier lacks: what the node table's mark names, as `drivine:17`. */
+    /** The store layout whose functions a store made earlier lacks: what the node table's mark names, as `drivine:18`. */
     const val LAYOUT: String = PostgresDdl.VERSION
 
     /** The page that says what the layout [LAYOUT] brought and how a store is brought to it. */
