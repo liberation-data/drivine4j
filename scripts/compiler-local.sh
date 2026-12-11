@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Publishes the Cypher compiler that gradle/cypher-compiler.properties pins into .compiler-repo, the Maven repository
 # in this checkout that the build reads it from, unless it is there already: a release is fetched from Maven
-# Central, a commit between releases is built. CI runs this before Gradle; run it once in a new checkout, and again
-# after the pin moves.
+# Central (or maven.liberation-data.com), a commit between releases is built. CI runs this before Gradle; run it once
+# in a new checkout, and again after the pin moves.
 #
 #   scripts/compiler-local.sh [<drivine-cypher-spec checkout>]
 #
@@ -22,23 +22,28 @@ case "$version" in
     # A release is on Maven Central, and the build would read it from there. Fetched here into .compiler-repo instead,
     # once, and kept by CI's cache of .compiler-repo, which is keyed on the pin: CI's parallel jobs each fetching it
     # from Central were refused now and then (429 Too Many Requests, #852). curl retries a refused request with a
-    # growing wait. Should a file not come, nothing is put in .compiler-repo, and the build reads Central as before.
+    # growing wait. Should a file not come, nothing is put in .compiler-repo, and the build reads its repositories.
     if [ -f "$jar" ]; then
       echo "compiler-local: $version is in .compiler-repo"
       exit 0
     fi
-    central="${COMPILER_LOCAL_CENTRAL:-https://repo.maven.apache.org/maven2}/org/drivine"
-    fetched=$(mktemp -d)
-    fetch() { mkdir -p "$fetched/$1/$version" && curl -fsSL --retry 8 -o "$fetched/$1/$version/$1-$version.$2" "$central/$1/$version/$1-$version.$2"; }
-    # What the build reads of it, the JVM variant drivine4j depends on: its POM, its Gradle module and its jar.
-    if fetch drivine-cypher-compiler-jvm pom && fetch drivine-cypher-compiler-jvm module && fetch drivine-cypher-compiler-jvm jar; then
-      mkdir -p "$repo/org/drivine"
-      cp -R "$fetched"/. "$repo/org/drivine/"
-      echo "compiler-local: fetched release $version from Maven Central into .compiler-repo"
-    else
-      echo "compiler-local: could not fetch release $version from Maven Central; the build reads it from there" >&2
-    fi
-    rm -rf "$fetched"
+    # From Maven Central, or else from Drivine's own repository, which has each release first (the same bytes).
+    for source in "${COMPILER_LOCAL_CENTRAL:-https://repo.maven.apache.org/maven2}|Maven Central" "${COMPILER_LOCAL_DRIVINE:-https://maven.liberation-data.com}|maven.liberation-data.com"; do
+      base="${source%%|*}/org/drivine" name="${source#*|}"
+      fetched=$(mktemp -d)
+      fetch() { mkdir -p "$fetched/$1/$version" && curl -fsSL --retry 8 -o "$fetched/$1/$version/$1-$version.$2" "$base/$1/$version/$1-$version.$2"; }
+      # What the build reads of it, the JVM variant drivine4j depends on: its POM, its Gradle module and its jar.
+      if fetch drivine-cypher-compiler-jvm pom && fetch drivine-cypher-compiler-jvm module && fetch drivine-cypher-compiler-jvm jar; then
+        mkdir -p "$repo/org/drivine"
+        cp -R "$fetched"/. "$repo/org/drivine/"
+        rm -rf "$fetched"
+        echo "compiler-local: fetched release $version from $name into .compiler-repo"
+        exit 0
+      fi
+      rm -rf "$fetched"
+      echo "compiler-local: could not fetch release $version from $name" >&2
+    done
+    echo "compiler-local: the build reads release $version from its repositories" >&2
     exit 0
     ;;
 esac
