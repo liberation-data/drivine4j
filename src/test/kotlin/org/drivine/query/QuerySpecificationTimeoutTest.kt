@@ -48,4 +48,12 @@ class QuerySpecificationTimeoutTest {
         val named = QuerySpecification::class.java.methods.map { it.name }.filter { it.startsWith("getTimeoutMillis") || it.startsWith("setTimeoutMillis") }
         assertTrue(named.all { '$' in it }, "$named")
     }
+
+    /** So is the mark of the object manager's own SQL: a caller can't mark its SQL as the library's. */
+    @Test
+    fun `no caller can read or set the own statement's mark`() {
+        val named = QuerySpecification::class.java.methods.map { it.name }.filter { it.startsWith("getOwnStatement") || it.startsWith("setOwnStatement") }
+        assertEquals(2, named.size, "$named")
+        assertTrue(named.all { '$' in it }, "$named")
+    }
 }
