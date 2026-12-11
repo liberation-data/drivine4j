@@ -76,13 +76,14 @@ data class MigrationReport(
         /** The graph is in layout 2 already: nothing was done. */
         CURRENT("current"),
 
-        /** The graph holds nothing to migrate: nothing was done. */
+        /** The graph holds nothing to migrate, or to repair: nothing was done. */
         EMPTY("empty"),
 
         /**
          * The graph can't be migrated as asked, and the message says why: it is of another layout, or changed since its
          * migration began, or the migration is resumed, before every row is written, with other declarations or another
-         * `keepInvalid`, or another migration of it began, or finished, meanwhile.
+         * `keepInvalid`, or another migration of it began, or finished, meanwhile. A repair is refused a graph not judged of
+         * layout 2.
          */
         REFUSED("refused"),
 
@@ -109,16 +110,8 @@ data class MigrationReport(
         REPAIRED("repaired"),
 
         /**
-         * A layout repair's end, as the compiler module names it: each row a client of layout 1 wrote to a graph of
-         * layout 2, re-encoded as layout 2 holds it. Here to mirror the module's statuses: a migration never ends with
-         * it, and drivine4j runs no layout repair yet (the module's `LayoutRepairer`,
-         * liberation-data/drivine-cypher-spec#623).
-         */
-        REPAIRED("repaired"),
-
-        /**
-         * A statement failed, and the message is the store's: run the migration again to resume it. Or, once finished, the
-         * graph isn't judged of layout 2, and the message says why.
+         * A statement failed, and the message is the store's: run the migration again to resume it, or the repair again,
+         * which begins from the start. Or, once finished, the graph isn't judged of layout 2, and the message says why.
          */
         FAILED("failed"),
     }

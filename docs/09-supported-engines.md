@@ -279,7 +279,8 @@ plan makes at its next start, and leaves the count store unseeded.
 
 **Repairing what a client of layout 1 wrote after the migration.** `org.drivine.migration.StoreLayoutRepair`
 re-encodes, in a graph already of layout 2, each value a client still on a release of layout 1 wrote to it since: a
-date or a moment held as text, a whole-number float held as a whole number, and a `$x` held under one `$`, each read
+date or a moment held as text, a whole-number float held as a whole number, bytes held as base64 text or as numbers
+from 0 to 255, and a `$x` held under one `$`, each read
 wrong otherwise, with no error. It takes the migration's declarations, reads only the rows that may hold such a value,
 writes only those it changes, where they still hold what it read, and changes nothing a second time, so it is safe to
 run at any time, while the application runs. It ends `repaired`, `dryRun`, `empty`, `refused` (a graph not of layout

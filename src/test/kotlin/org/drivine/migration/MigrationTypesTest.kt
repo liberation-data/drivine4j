@@ -19,8 +19,8 @@ import kotlin.test.assertTrue
 class MigrationTypesTest {
 
     @Test
-    fun `no public signature of the migration names a type of the shared module's`() {
-        val types = listOf(StoreLayoutMigration::class.java, StoreLayoutMigration.Companion::class.java, Declaration::class.java, Kind::class.java, Kind.Companion::class.java, MigrationReport::class.java) +
+    fun `no public signature of the migration or the repair names a type of the shared module's`() {
+        val types = listOf(StoreLayoutMigration::class.java, StoreLayoutMigration.Companion::class.java, StoreLayoutRepair::class.java, Declaration::class.java, Kind::class.java, Kind.Companion::class.java, MigrationReport::class.java) +
             MigrationReport::class.java.declaredClasses.toList()
         val named = types.flatMap { type ->
             val members = type.declaredMethods.filter { Modifier.isPublic(it.modifiers) && !it.isSynthetic }

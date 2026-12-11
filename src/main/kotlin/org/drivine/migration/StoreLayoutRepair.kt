@@ -26,8 +26,9 @@ import org.slf4j.LoggerFactory
  * neither of its kind nor in layout 1's shape of it; a migration's dry run, which reads every row, lists every one. A
  * repair runs only on a graph judged of layout 2: one of layout 1 is migrated, not repaired.
  *
- * On Postgres and Oracle the version gate refuses an older client's write (spec #623), and a repair is the safety net for
- * writes that came before it; on SQLite, which has no gate, a repair is how a layout-1 write is put right.
+ * No store refuses a client of layout 1's write yet: Postgres and Oracle are to, by a version gate (spec #623), and a
+ * repair will then be the safety net for writes that came before it; on SQLite, which can have no gate, a repair is how
+ * such a write is put right.
  *
  * @param provider the store and graph to repair
  */

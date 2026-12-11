@@ -1,5 +1,6 @@
 package org.drivine.migration
 
+import org.drivine.DrivineException
 import org.drivine.connection.DatabaseType
 import org.drivine.connection.JdbcConnectionProvider
 import org.drivine.manager.NonTransactionalPersistenceManager
@@ -15,6 +16,10 @@ import org.drivine.test.OracleTestContainer
 import org.drivine.test.PostgresTestContainer
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.mockito.Mockito
+import org.springframework.jdbc.datasource.ConnectionHolder
+import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.io.File
 import java.nio.file.Path
 import java.sql.Connection
@@ -22,6 +27,7 @@ import java.sql.DriverManager
 import java.util.concurrent.TimeUnit
 import javax.sql.DataSource
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -212,4 +218,38 @@ class StoreLayoutRepairSqliteTest : StoreLayoutRepairStoreTest(DatabaseType.SQLI
     override fun note(graph: String, name: String) =
         "UPDATE ${graph}_node SET props = json_set(props, '\$.note', 1) WHERE json_extract(props, '\$.name') = '$name'"
     override fun insert(graph: String) = "INSERT INTO ${graph}_node (labels, props) VALUES ('[\"P\"]', json(?))"
+
+    @Test
+    fun `a request the module refuses, and a store that keeps no graph, are refused before any connection`() {
+        val provider = provider(graph("bad"))
+        assertFailsWith<IllegalArgumentException> { StoreLayoutRepair(provider).repair(emptyList(), batchSize = 0) }
+        assertFailsWith<IllegalArgumentException> {
+            StoreLayoutRepair(provider).repair(listOf(Declaration("Person", "born", Kind.DATE), Declaration("Person", "born", Kind.DATE_TIME)))
+        }
+        assertFailsWith<IllegalArgumentException> { StoreLayoutRepair(provider).repair(listOf(Declaration("DrivineStore", "at", Kind.DATE_TIME))) }
+        provider.end()
+        val neo4j = JdbcConnectionProvider("neo4j", DatabaseType.NEO4J, Mockito.mock(DataSource::class.java))
+        assertFailsWith<DrivineException> { StoreLayoutRepair(neo4j) }
+    }
+
+    @Test
+    fun `a repair is refused on a connection of the application's transaction, which would hold its writes`() {
+        val graph = graph("tx")
+        val held = DriverManager.getConnection("jdbc:sqlite:${path(graph)}").apply { autoCommit = false }
+        val source = Mockito.mock(DataSource::class.java)
+        val provider = JdbcConnectionProvider(graph, DatabaseType.SQLITE, TransactionAwareDataSourceProxy(source), graphName = graph)
+        TransactionSynchronizationManager.initSynchronization()
+        TransactionSynchronizationManager.setActualTransactionActive(true)
+        TransactionSynchronizationManager.bindResource(source, ConnectionHolder(held))
+        try {
+            val refused = assertFailsWith<DrivineException> { StoreLayoutRepair(provider).repair(emptyList()) }
+            assertTrue(refused.message.orEmpty().contains("store layout repair") && refused.message.orEmpty().contains("outside a transaction"), refused.message)
+        } finally {
+            TransactionSynchronizationManager.unbindResource(source)
+            TransactionSynchronizationManager.setActualTransactionActive(false)
+            TransactionSynchronizationManager.clearSynchronization()
+            held.rollback()
+            held.close()
+        }
+    }
 }

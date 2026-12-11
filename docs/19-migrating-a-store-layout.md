@@ -129,6 +129,7 @@ While a migration is part way through, the graph is refused to the application's
 A migrated graph is in layout 2 from then on. But a client still on a release of layout 1, such as a service not yet upgraded, or an old revision brought back by a rollback, goes on writing layout 1's shape:
 - a date or a moment as its text;
 - a whole-number float as a whole number;
+- bytes as base64 text, or as a list of numbers from 0 to 255;
 - `$x` under one `$`.
 
 Those values are read wrong afterwards, and nothing reports an error: `WHERE p.born < date('1850-01-01')` passes over a `born` held as text. `StoreLayoutRepair` finds such values and re-encodes them as layout 2 holds them, using the same declarations the migration was given:
@@ -158,7 +159,7 @@ How a repair ends:
 
 What a repair can't tell, it keeps:
 - **A user's own `$$x`.** A key a layout-1 client wrote as `$$x` reads as layout 2's escape of `$x`.
-- **Undeclared values.** A date-shaped text in an undeclared property stays text.
+- **Undeclared values.** A date-shaped text in an undeclared property stays text, and a whole-number float stays whole.
 - **An undeclared fractional `NUMBER` on Oracle.** It keeps every digit.
 
 Declare the property to bring it under the repair.
