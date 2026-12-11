@@ -89,7 +89,9 @@ object Stamps {
      * An object that carried no stamp is handed the whole stamp of a node the save made, [found]
      * being empty then. Of a node that was already there it is handed the node token alone: its
      * lists did not come from the store, so its stamp does not vouch for the node's relationships,
-     * and a save of it that replaces a relationship list is refused until it is loaded.
+     * and a save of it that replaces a relationship list is refused until it is loaded. So too an
+     * object whose stamp has no links token, of a node that was there, whether the node was found
+     * with a links token or without one: only a stamp other than Drivine's leaves that.
      */
     internal fun handedBack(carried: String?, found: String, now: String): String {
         if (carried == null) return if (found.isEmpty()) now else withoutLinks(now)
@@ -97,7 +99,13 @@ object Stamps {
         // tokens is replaced whole, and the object is handed what replaced it.
         if (carried == found) return now
         val node = if (nodeToken(carried) == nodeToken(found)) nodeToken(now) else nodeToken(carried)
-        val links = if (linksToken(carried) == linksToken(found)) linksToken(now) else linksToken(carried)
+        // A links token vouches for the object's lists only where it is there to compare: two missing
+        // ones say nothing of the node's relationships, as no stamp carried says nothing of them
+        // (above), and as a SQL store compares them, where a null equals no null
+        // (drivine-cypher-spec#581). A node the save made has no relationships to differ from.
+        val carriedLinks = linksToken(carried)
+        val vouched = if (carriedLinks == null) found.isEmpty() else carriedLinks == linksToken(found)
+        val links = if (vouched) linksToken(now) else carriedLinks
         return Shared.of(node, links)
     }
 
