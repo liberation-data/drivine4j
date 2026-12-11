@@ -71,7 +71,7 @@ data class MigrationReport(
     val collisions: List<Collision>,
     val notes: List<String>,
 ) {
-    /** How a migration ended; [word] is its name, as the report and the command line write it. */
+    /** How a migration, or a repair, ended; [word] is its name, as the report and the command line write it. */
     enum class Status(val word: String) {
         /** The graph is in layout 2 already: nothing was done. */
         CURRENT("current"),
@@ -104,6 +104,9 @@ data class MigrationReport(
 
         /** The graph is in layout 2. */
         MIGRATED("migrated"),
+
+        /** A repair's end ([StoreLayoutRepair]): each value a client of layout 1 wrote to the graph re-encoded as layout 2 holds it. */
+        REPAIRED("repaired"),
 
         /**
          * A layout repair's end, as the compiler module names it: each row a client of layout 1 wrote to a graph of

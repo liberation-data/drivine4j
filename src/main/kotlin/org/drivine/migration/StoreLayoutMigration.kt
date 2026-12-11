@@ -1,13 +1,8 @@
 package org.drivine.migration
 
 import org.drivine.DrivineException
-import org.drivine.connection.JdbcConnection
 import org.drivine.connection.JdbcConnectionProvider
-import org.drivine.cypher.store.marker.StoreStamp
-import org.drivine.cypher.store.marker.StoreStampStatements
 import org.drivine.cypher.store.migrate.LayoutMigrator
-import org.drivine.cypher.store.migrate.MigrationAction
-import org.drivine.cypher.store.migrate.MigrationOutcome
 import org.drivine.cypher.store.migrate.MigrationRequest
 import org.drivine.cypher.store.migrate.MigrationStep
 import org.drivine.annotation.GraphProperty
@@ -20,12 +15,8 @@ import org.drivine.model.FragmentModel
 import kotlin.reflect.KClass
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.memberProperties
-import org.drivine.query.QuerySpecification
-import org.drivine.query.sqlStatement
 import org.slf4j.LoggerFactory
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import java.time.Instant
-import java.util.UUID
 
 /**
  * Marked the store layout migration as not yet proven on every store, until 0.8.0 proved it on Postgres, Oracle and
@@ -72,7 +63,6 @@ class StoreLayoutMigration(private val provider: JdbcConnectionProvider) {
     private val graph = provider.sqlGraph
         ?: throw DrivineException("A store layout migration runs on Postgres, Oracle or SQLite, which keep a graph in tables, not on ${provider.type}.")
     private val store = graph.store
-    private val stamps = StoreStampStatements.of(store)
 
     /**
      * Migrates the graph, or with [dryRun] reports what a migration would do and writes nothing, by [declarations], reading
@@ -91,89 +81,14 @@ class StoreLayoutMigration(private val provider: JdbcConnectionProvider) {
         val migrator = LayoutMigrator(store)
         val request = MigrationRequest(declarations.map { it.toModule() }, batchSize, dryRun, keepInvalid)
         migrator.validate(request)?.let { throw IllegalArgumentException(it) }
-        val work = provider.connectUnjudged()
-        var lock: JdbcConnection? = null
-        try {
-            // A transaction of the application's (Spring's, or JTA's) would hold every round's writes, and the lock's, until it
-            // ends, and the lock's rollback would mark it to roll back: the migration is run outside one.
-            if (work.joined) {
-                throw DrivineException("A store layout migration of '${store.name}' runs on connections of its own, and was given one in a transaction of the application's: run it outside a transaction.")
-            }
+        return LayoutRun(provider, graph, "store layout migration", logger).use { run ->
             var step = migrator.start(request)
-            while (step is MigrationStep.Run) {
-                val outcomes = mutableListOf<MigrationOutcome>()
-                for (action in step.actions) {
-                    val outcome = try {
-                        when (action) {
-                            is MigrationAction.Lock -> {
-                                // Kept as soon as it is had, so the finally below gives it back where its transaction or
-                                // its statement fails, as Oracle's does when another migration holds the row past its wait.
-                                if (lock == null) {
-                                    val held = provider.connectUnjudged()
-                                    lock = held
-                                    held.startTransaction()
-                                    held.query(QuerySpecification.withStatement(sqlStatement(action.statement)))
-                                }
-                                MigrationOutcome.Ran
-                            }
-                            else -> run(work, action)
-                        }
-                    } catch (e: Exception) {
-                        logger.warn("Store layout migration of '{}': {} failed: {}", store.name, describe(action), e.message)
-                        MigrationOutcome.Failed(e.message ?: e.toString())
-                    }
-                    outcomes += outcome
-                    if (outcome is MigrationOutcome.Failed) break
-                }
-                step = migrator.resume(step.state, outcomes)
-            }
+            while (step is MigrationStep.Run) step = migrator.resume(step.state, run.perform(step.actions))
             val report = MigrationReport.of((step as MigrationStep.Done).report)
             logger.info("Store layout migration of '{}': {}: {}", store.name, report.status?.word, report.message)
             report.notes.forEach { logger.warn("Store layout migration of '{}': {}", store.name, it) }
-            return report
-        } finally {
-            lock?.let { held -> runCatching { held.rollbackTransaction() }; runCatching { held.release() } }
-            runCatching { work.release() }
+            report
         }
-    }
-
-    /** Runs [action], any but a lock, on [work], and gives back what came of it. */
-    private fun run(work: JdbcConnection, action: MigrationAction): MigrationOutcome = when (action) {
-        is MigrationAction.Query -> MigrationOutcome.Rows(rows(work, action.statement, action.parameters))
-        is MigrationAction.Execute -> { rows(work, action.statement, action.parameters); MigrationOutcome.Ran }
-        is MigrationAction.Transaction -> {
-            work.startTransaction()
-            try {
-                action.statements.forEach { rows(work, it.statement, it.parameters) }
-                work.commitTransaction()
-            } catch (e: Exception) {
-                runCatching { work.rollbackTransaction() }.exceptionOrNull()?.let(e::addSuppressed)
-                throw e
-            }
-            MigrationOutcome.Ran
-        }
-        // The store's tables made as a first connection makes them, without the verdict it asks first, which refuses the graph.
-        MigrationAction.Prepare -> { graph.ensure { work.query(QuerySpecification.withStatement(sqlStatement(it))) }; MigrationOutcome.Ran }
-        MigrationAction.AssignStamp -> {
-            rows(work, stamps.assignIfAbsent, StoreStamp.assignParameters(UUID.randomUUID().toString(), Instant.now().toString(), StoreStamp.engine(store)))
-            MigrationOutcome.Ran
-        }
-        is MigrationAction.Lock -> throw IllegalStateException("A lock is held on a connection of its own")
-    }
-
-    /** The rows [statement], one of the module's, gives on [work], bound [parameters]: each a map where its row is a JSON object. */
-    private fun rows(work: JdbcConnection, statement: String, parameters: Map<String, Any?>): List<Any?> =
-        work.query(QuerySpecification.withStatement(sqlStatement(statement)).bind(parameters)).map { row ->
-            (row as? Map<*, *>)?.entries?.associate { (k, v) -> k.toString() to v } ?: row
-        }
-
-    private fun describe(action: MigrationAction): String = when (action) {
-        is MigrationAction.Query -> "a query (${action.purpose})"
-        is MigrationAction.Execute -> "a statement (${action.purpose})"
-        is MigrationAction.Transaction -> "a transaction of ${action.statements.size} statement(s)"
-        MigrationAction.Prepare -> "making the store's tables"
-        MigrationAction.AssignStamp -> "stamping the graph"
-        is MigrationAction.Lock -> "the lock"
     }
 
     companion object {

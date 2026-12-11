@@ -10,7 +10,9 @@ import org.drivine.query.QuerySpecification
  * tested on (drivine-cypher-spec#256, drivine4j#832). Compiled and run against 0.7.0 alone, on a classpath of its own
  * (build.gradle's `migrationFixture070`).
  *
- * Usage: `sqlite <path> <graph>`, or `postgres|oracle <jdbc url> <user> <password> <graph>`.
+ * Usage: `sqlite <path> <graph>`, or `postgres|oracle <jdbc url> <user> <password> <graph>`. Given Cypher statements after
+ * the graph, it runs those alone, each reported `ok:` or `refused:`, as a client of layout 1 writes to a graph already of
+ * layout 2 (drivine-cypher-spec#623), in place of writing the graph.
  */
 fun main(args: Array<String>) {
     val store = args.first()
@@ -24,13 +26,21 @@ fun main(args: Array<String>) {
     }
     val pm = NonTransactionalPersistenceManager(provider, "fixture", type, SubtypeRegistry())
     fun cypher(statement: String) = pm.execute(QuerySpecification.withStatement(CypherStatement(statement)))
+    val graphAt = if (store == "sqlite") 2 else 4
+    val extra = args.drop(graphAt + 1)
+    if (extra.isNotEmpty()) {
+        // Statements of the caller's, each reported, as a client of layout 1 writes them to a graph of layout 2 (drivine-cypher-spec#623).
+        extra.forEach { statement -> println(runCatching { cypher(statement) }.fold({ "ok: $statement" }, { "refused: $statement: ${it.message}" })) }
+        provider.end()
+        return
+    }
     pm.constraints.ensureUnique("Person", "name")
     pm.constraints.ensureUnique("Event", "at")
     FIXTURE.forEach(::cypher)
     // Two spellings of one moment: distinct texts in layout 1, so its unique index takes both; one value in layout 2.
     cypher("CREATE (:Event {at: '2024-03-15T10:30:00.500Z'})")
     provider.end()
-    println("wrote ${args.last()}")
+    println("wrote ${args[graphAt]}")
 }
 
 /** The graph, but for the second spelling of the Event's moment, which collides in layout 2. */
