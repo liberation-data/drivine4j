@@ -277,6 +277,16 @@ finished meanwhile), or `failed` (the store's error, or a finished graph not jud
 resumed by running it again with the same declarations. It makes no index or constraint, which the application's schema
 plan makes at its next start, and leaves the count store unseeded.
 
+**Repairing what a client of layout 1 wrote after the migration.** `org.drivine.migration.StoreLayoutRepair`
+re-encodes, in a graph already of layout 2, each value a client still on a release of layout 1 wrote to it since: a
+date or a moment held as text, a whole-number float held as a whole number, bytes held as base64 text or as numbers
+from 0 to 255, and a `$x` held under one `$`, each read
+wrong otherwise, with no error. It takes the migration's declarations, reads only the rows that may hold such a value,
+writes only those it changes, where they still hold what it read, and changes nothing a second time, so it is safe to
+run at any time, while the application runs. It ends `repaired`, `dryRun`, `empty`, `refused` (a graph not of layout
+2) or `failed`. [Repairing what a client of layout 1 wrote](19-migrating-a-store-layout.md#repairing-what-a-client-of-layout-1-wrote-after-the-migration)
+gives the steps.
+
 **Importing a graph in bulk.** On Postgres, `org.drivine.bulk.BulkImport` writes many nodes and relationships at once,
 in one transaction, through `COPY`, with the rows a save writes. [Importing a graph in bulk](20-bulk-import.md) gives
 the steps. Oracle and SQLite have none yet.
