@@ -98,7 +98,7 @@ How a migration ends (`MigrationReport.Status`):
 | `REFUSED` | A graph of another layout, one changed since its migration began, a resume with other declarations, or another migration running. | Read the message. |
 | `FAILED` | A statement failed, and the message is the store's. | Fix the cause, and run it again to resume. |
 
-`MigrationReport.Status` also has `REPAIRED`, a repair's end, which a migration never gives.
+`MigrationReport.Status` also has `REPAIRED`, the end of a layout repair (re-encoding rows a client of layout 1 wrote to a graph already of layout 2, [liberation-data/drivine-cypher-spec#623](https://github.com/liberation-data/drivine-cypher-spec/issues/623)). A migration never gives it.
 
 **Values not of their kind.** Pass `keepInvalid = true` to keep each such value as it is, named in the report, rather than refuse the graph. A dry run that finds such a value ends `INVALID`, every one listed, before it checks the collisions; with `keepInvalid = true` it goes on to check them too. Resume a migration with the same `keepInvalid` it began with.
 

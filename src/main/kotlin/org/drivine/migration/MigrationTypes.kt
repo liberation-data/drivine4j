@@ -106,9 +106,10 @@ data class MigrationReport(
         MIGRATED("migrated"),
 
         /**
-         * A repair's end, as the compiler module names it: each row a client of layout 1 wrote to a graph of layout 2,
-         * re-encoded as layout 2 holds it. Here to mirror the module's statuses: a migration never ends with it, and
-         * drivine4j runs no repair yet (liberation-data/drivine-cypher-spec#623).
+         * A layout repair's end, as the compiler module names it: each row a client of layout 1 wrote to a graph of
+         * layout 2, re-encoded as layout 2 holds it. Here to mirror the module's statuses: a migration never ends with
+         * it, and drivine4j runs no layout repair yet (the module's `LayoutRepairer`,
+         * liberation-data/drivine-cypher-spec#623).
          */
         REPAIRED("repaired"),
 
