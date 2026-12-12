@@ -59,17 +59,23 @@ internal object OracleStoredFunctions {
     /**
      * Whether [connection] may call the function the graph [graph] compares two values that may hold a null by. It calls
      * the function: a function another user's store keeps, read through a synonym, is called as the graph's tables are.
-     * A query that fails rolls back only itself, so a transaction open on [connection] is left as it was.
+     * A query that fails rolls back only itself, so a transaction open on [connection] is left as it was. The graph's
+     * `<graph>_text_float`, which `toFloat()` of a text calls and a store made before the layout drivine:18 lacks, is asked
+     * of with it, as the compiler calls both or neither (drivine-cypher-spec#624): where either is missing, the warning
+     * names both (#977).
      *
      * @throws SQLException where calling it fails for any reason but there being no function it may call
      */
-    fun nullsEqual(connection: Connection, graph: String): Boolean {
-        val name = OracleCypherCompiler.nullsEqualName(graph)
-        return callable(connection, graph, name, probe(graph, "nullsEqualStored")) {
+    fun nullsEqual(connection: Connection, graph: String): Boolean =
+        callable(connection, graph, nullsEqualNames(graph), probe(graph, "nullsEqualStored")) {
             "Until the graph is ensured by such a user, a Cypher statement that writes, or the step of a reduce(), compares two " +
-                "lists or maps that hold a null and differ as JSON as false, where Cypher may give null."
+                "lists or maps that hold a null and differ as JSON as false, where Cypher may give null, and reads a text in " +
+                "toFloat() that isn't a plain decimal, such as '1_000' or '0x10', as null."
         }
-    }
+
+    /** The functions of the graph [graph] that nulls_equal's flag gates, as a warning and a refusal name them: either may be missing. */
+    private fun nullsEqualNames(graph: String): String =
+        "${OracleCypherCompiler.nullsEqualName(graph)} or ${OracleCypherCompiler.textFloatName(graph)}"
 
     /**
      * Whether [connection] may call both the functions the graph [graph] renumbers a year that may be BC by, and its function
@@ -169,7 +175,7 @@ internal object OracleStoredFunctions {
         val calls = NOTE.findAll(sql).map { it.groupValues[1] }.toSet()
         if (calls.isEmpty()) return null
         val missing = buildList {
-            if (NULLS_EQUAL in calls && !nullsEqual(connection, graph)) add(OracleCypherCompiler.nullsEqualName(graph))
+            if (NULLS_EQUAL in calls && !nullsEqual(connection, graph)) add(nullsEqualNames(graph))
             if (ERA in calls && !era(connection, graph)) {
                 addAll(listOf(OracleCypherCompiler.eraName(graph), OracleCypherCompiler.eraDateName(graph), OracleCypherCompiler.temporalKeyName(graph)))
             }

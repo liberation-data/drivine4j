@@ -162,7 +162,7 @@ class OracleNamesTest {
         val functionsChecked = ensuring.indexOf(check("myGraph_nulls_equal"))
         assertTrue(functionsChecked > ensuring.lastIndexOf("make(${OracleSql.literal(graph.ddl.last())});"), ensuring)
         assertTrue(ensuring.contains("PRAGMA EXCEPTION_INIT(e_denied, -1031);"))
-        val names = listOf("myGraph_nulls_equal", "myGraph_era", "myGraph_era_date", "myGraph_temporal_key", "myGraph_temporal_arith", "myGraph_list_text")
+        val names = listOf("myGraph_nulls_equal", "myGraph_text_float", "myGraph_era", "myGraph_era_date", "myGraph_temporal_key", "myGraph_temporal_arith", "myGraph_list_text")
         assertEquals(names, graph.functions.map { it.substringAfter("FUNCTION ").substringBefore('(') })
         // Each is looked for, and made, on its own: a store an earlier version made may have one and not the others.
         for ((name, statement) in names.zip(graph.functions)) {

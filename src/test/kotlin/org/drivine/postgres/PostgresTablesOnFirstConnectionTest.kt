@@ -77,7 +77,8 @@ class PostgresTablesOnFirstConnectionTest : TablesOnFirstConnectionContract() {
     /**
      * A store made before the store layout drivine:17, used by a user who may read it and not ensure it: ensuring it, as an
      * object manager's backend does, fails saying the graph needs ensuring by a user with DDL rights, and so does a
-     * statement that calls the function the layout brought, `<graph>_list_text` (drivine-cypher-spec#346, #961). Each
+     * statement that calls a function a later layout brought, `<graph>_list_text` (drivine:17, drivine-cypher-spec#346,
+     * #961) or `<graph>_to_float` (drivine:18, drivine-cypher-spec#633), each named with the layout it came with. Each
      * keeps the store's error as its cause.
      */
     @Test
@@ -91,20 +92,22 @@ class PostgresTablesOnFirstConnectionTest : TablesOnFirstConnectionContract() {
                 owner.end()
             }
         }
-        // As drivine:16 left it: no function for a list's text, and the node table's mark the earlier layout's.
+        // As drivine:16 left it: no function for a list's text, nor a text's float, and the node table's mark the earlier
+        // layout's.
         owner().use { c ->
             c.createStatement().use {
                 it.execute("DROP FUNCTION ${graph}_list_text(jsonb)")
+                it.execute("DROP FUNCTION ${graph}_to_float(text)")
                 it.execute("COMMENT ON TABLE ${graph}_node IS 'drivine:16'")
             }
         }
         val provider = readOnly(graph)
         try {
             val reader = NonTransactionalPersistenceManager(provider, provider.name, provider.type, SubtypeRegistry())
-            val page = "see https://drivine.org/store-layout/17/"
+            val page = "see https://drivine.org/store-layout/18/"
             val ensuring = assertFailsWith<DrivineException> { PostgresGraph.ensured(reader) }
             assertTrue(ensuring.message!!.startsWith("The graph 'drivine' needs ensuring by a user with DDL rights:"), ensuring.message)
-            assertTrue("drivine_list_text" in ensuring.message!! && ensuring.message!!.endsWith(page), ensuring.message)
+            assertTrue("drivine_to_float" in ensuring.message!! && ensuring.message!!.endsWith(page), ensuring.message)
             assertEquals("42501", generateSequence<Throwable>(ensuring) { it.cause }.filterIsInstance<SQLException>().first().sqlState)
 
             val statement = assertFailsWith<DrivineException> {
@@ -116,6 +119,16 @@ class PostgresTablesOnFirstConnectionTest : TablesOnFirstConnectionContract() {
                 statement.message,
             )
             assertEquals("42883", generateSequence<Throwable>(statement) { it.cause }.filterIsInstance<SQLException>().first().sqlState)
+
+            // Worded alike in the three libraries (liberation-data/drivine#946, liberation-data/drivine-python#636).
+            val float = assertFailsWith<DrivineException> {
+                reader.query(QuerySpecification.withStatement(CypherStatement("RETURN toFloat(\$s)")).bind(mapOf("s" to "1_000")))
+            }
+            assertEquals(
+                "The graph 'drivine' needs ensuring by a user with DDL rights: its function drivine_to_float, which toFloat() of a " +
+                    "text calls, is missing (it came with the store layout drivine:18) - $page",
+                float.message,
+            )
         } finally {
             provider.end()
         }
