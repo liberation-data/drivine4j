@@ -117,7 +117,7 @@ Java applications don't need it):
 
 ```kotlin
 dependencies {
-    implementation("org.drivine:drivine4j-coroutines:10.1.0")
+    implementation("org.drivine:drivine4j-coroutines:11.0.0")
 }
 ```
 
