@@ -105,6 +105,9 @@ data class MigrationReport(
         /** The graph is in layout 2. */
         MIGRATED("migrated"),
 
+        /** A repair's end: each row a client of layout 1 wrote to the graph, of layout 2, re-encoded as layout 2 holds it. */
+        REPAIRED("repaired"),
+
         /**
          * A statement failed, and the message is the store's: run the migration again to resume it. Or, once finished, the
          * graph isn't judged of layout 2, and the message says why.
