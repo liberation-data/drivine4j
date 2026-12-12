@@ -22,6 +22,14 @@ class QuerySpecification<T> private constructor(
      */
     internal var timeoutMillis: Long? = null
 
+    /**
+     * Whether the statement is the object manager's own SQL, a backend's over a SQL store ([org.drivine.backend.GraphStatement]),
+     * not SQL a caller wrote: a store made in an earlier layout fails it as it fails a compiled Cypher statement, where it
+     * calls a function the store hasn't (the text's float a query DSL order by `div()` calls), and the failure says so
+     * ([org.drivine.backend.sql.NeedsEnsuring.missing]). Set by the library, not by a caller.
+     */
+    internal var ownStatement: Boolean = false
+
 
     companion object {
 
@@ -182,6 +190,7 @@ class QuerySpecification<T> private constructor(
             originalSpec = this
         )
         newSpec.timeoutMillis = this.timeoutMillis
+        newSpec.ownStatement = this.ownStatement
         newSpec.postProcessors.add(MapPostProcessor<Any, Any> { input ->
             mapper(input as T) as Any
         })
@@ -224,6 +233,7 @@ class QuerySpecification<T> private constructor(
             originalSpec = this
         )
         newSpec.timeoutMillis = this.timeoutMillis
+        newSpec.ownStatement = this.ownStatement
         // First transform to Map, then apply the RowMapper
         newSpec.postProcessors.add(TransformPostProcessor<Any, Any>(Map::class.java as Class<Any>))
         newSpec.postProcessors.add(MapPostProcessor<Any, Any> { input ->
@@ -246,6 +256,7 @@ class QuerySpecification<T> private constructor(
             originalSpec = this
         )
         newSpec.timeoutMillis = this.timeoutMillis
+        newSpec.ownStatement = this.ownStatement
         newSpec.postProcessors.add(TransformPostProcessor<Any, Any>(type as Class<Any>))
         return newSpec
     }
@@ -282,6 +293,7 @@ class QuerySpecification<T> private constructor(
             originalSpec = this
         )
         newSpec.timeoutMillis = this.timeoutMillis
+        newSpec.ownStatement = this.ownStatement
         // Filter to only instances of the target type
         newSpec.postProcessors.add(FilterPostProcessor<Any> { input ->
             type.isInstance(input)
@@ -333,7 +345,7 @@ class QuerySpecification<T> private constructor(
             _skip = this._skip,
             _limit = this._limit,
             originalSpec = this.originalSpec
-        ).also { it.timeoutMillis = timeoutMillis }
+        ).also { it.timeoutMillis = timeoutMillis; it.ownStatement = ownStatement }
     }
 
     /**
@@ -350,7 +362,7 @@ class QuerySpecification<T> private constructor(
             _skip = this._skip,
             _limit = this._limit,
             originalSpec = this.originalSpec
-        ).also { it.timeoutMillis = timeoutMillis }
+        ).also { it.timeoutMillis = timeoutMillis; it.ownStatement = ownStatement }
     }
 
     override fun toString(): String {

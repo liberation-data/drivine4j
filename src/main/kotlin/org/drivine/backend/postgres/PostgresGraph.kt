@@ -52,7 +52,7 @@ internal class PostgresGraph(name: String) : SqlGraph(name) {
         } catch (e: Exception) {
             // A store made in an earlier layout, ensured by a user who may not alter it: said so, with what to do (#961).
             if (!NeedsEnsuring.refusedOnPostgres(e)) throw e
-            throw DrivineException(NeedsEnsuring.ensuring(name, PostgresDdl.listTextName(name)), e)
+            throw DrivineException(NeedsEnsuring.ensuring(name, PostgresDdl.toFloatName(name)), e)
         }
     }
 

@@ -10,8 +10,6 @@ import org.drivine.backend.sqlite.SqliteGraph
 import org.drivine.backend.sqlite.SqliteSql
 import org.drivine.backend.sqlite.SqliteVersion
 import org.drivine.cypher.sql.CompiledCypher
-import org.drivine.cypher.sql.OracleCypherCompiler
-import org.drivine.cypher.store.ddl.PostgresDdl
 import org.drivine.logger.StatementLogger
 import org.drivine.mapper.JdbcResultMapper
 import org.drivine.mapper.JdbcRow
@@ -309,7 +307,7 @@ class JdbcConnection(
         } catch (e: Exception) {
             statementLogger.log(spec, startTime, e)
             tablesPending?.takeIf { compiledFromCypher && missingTable(e) }?.let { throw DrivineException("$it ${e.message}", e, spec) }
-            if (compiledFromCypher) missingListText(e)?.let { throw DrivineException(it, e, spec) }
+            if (compiledFromCypher || given.ownStatement) missingStoreFunction(e)?.let { throw DrivineException(it, e, spec) }
             throw e
         }
     }
@@ -325,19 +323,22 @@ class JdbcConnection(
         }
 
     /**
-     * Why a compiled statement failed where it called the graph's `<graph>_list_text` on a store made before it, by a user
-     * who may not ensure the graph ([NeedsEnsuring.missing]): Postgres's undefined function (`42883`), or Oracle's
-     * `ORA-00904`, which a session's probe ([OracleStoredFunctions]) leaves only where the function went after the probe
-     * found it. Null for any other failure.
+     * Why a compiled statement, or the object manager's own ([QuerySpecification.ownStatement]: a query DSL order by
+     * `div()` calls the text's float), failed where it called one of the graph's functions a store made in an earlier
+     * layout lacks, by a user who may not ensure the graph ([NeedsEnsuring.missing]): `<graph>_list_text`, or on Postgres
+     * `<graph>_to_float`. Postgres says so as an undefined function (`42883`), and Oracle as `ORA-00904`, which a
+     * session's probe ([OracleStoredFunctions]) leaves only where the function went after the probe found it. Null for
+     * any other failure.
      */
-    private fun missingListText(e: Exception): String? {
+    private fun missingStoreFunction(e: Exception): String? {
         if (e !is java.sql.SQLException) return null
-        val function = when (type) {
-            DatabaseType.POSTGRES -> PostgresDdl.listTextName(graphName).takeIf { e.sqlState == "42883" }
-            DatabaseType.ORACLE -> OracleCypherCompiler.listTextName(graphName).takeIf { e.errorCode == 904 || "ORA-00904" in e.message.orEmpty() }
-            else -> null
-        } ?: return null
-        return NeedsEnsuring.missing(graphName, function).takeIf { e.message.orEmpty().contains(function, ignoreCase = true) }
+        val noSuchFunction = when (type) {
+            DatabaseType.POSTGRES -> e.sqlState == "42883"
+            DatabaseType.ORACLE -> e.errorCode == 904 || "ORA-00904" in e.message.orEmpty()
+            else -> false
+        }
+        if (!noSuchFunction) return null
+        return NeedsEnsuring.named(graphName, e.message.orEmpty())?.let { NeedsEnsuring.missing(graphName, it) }
     }
 
     /**

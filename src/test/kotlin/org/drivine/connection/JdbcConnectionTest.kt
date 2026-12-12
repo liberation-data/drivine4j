@@ -165,7 +165,7 @@ class JdbcConnectionTest {
 
     @Test
     fun `a compiled statement that calls a list's text function the store hasn't says the graph needs ensuring, and keeps the store's error`() {
-        val page = "https://drivine.org/store-layout/17/"
+        val page = "https://drivine.org/store-layout/18/"
         val postgres = SQLException("ERROR: function people_list_text(jsonb) does not exist", "42883")
         `when`(statement.execute()).thenThrow(postgres)
         val onPostgres = JdbcConnection(jdbc, JdbcResultMapper(), DatabaseType.POSTGRES, "people")
@@ -184,8 +184,30 @@ class JdbcConnectionTest {
         Mockito.doThrow(oracle).`when`(statement).execute()
         val onOracle = JdbcConnection(jdbc, JdbcResultMapper(), DatabaseType.ORACLE, "people")
         val toldOnOracle = assertFailsWith<DrivineException> { onOracle.query(QuerySpecification.withStatement(cypherStatement("MATCH (n) RETURN n"))) }
-        assertTrue(toldOnOracle.message.orEmpty().startsWith("The graph 'people' needs ensuring by a user with DDL rights:"), toldOnOracle.message)
+        assertEquals(
+            "The graph 'people' needs ensuring by a user with DDL rights: its function people_list_text, which toString() of a " +
+                "list calls, is missing (it came with the store layout drivine:17) - see $page",
+            toldOnOracle.message,
+        )
         assertSame(oracle, toldOnOracle.cause)
+    }
+
+    @Test
+    fun `a statement that calls the text's float function the store hasn't says the graph needs ensuring, the object manager's own too`() {
+        // Worded alike in the three libraries (liberation-data/drivine#946, liberation-data/drivine-python#636).
+        val postgres = SQLException("ERROR: function people_to_float(text) does not exist", "42883")
+        `when`(statement.execute()).thenThrow(postgres)
+        val onPostgres = JdbcConnection(jdbc, JdbcResultMapper(), DatabaseType.POSTGRES, "people")
+        val expected = "The graph 'people' needs ensuring by a user with DDL rights: its function people_to_float, which " +
+            "toFloat() of a text calls, is missing (it came with the store layout drivine:18) - see https://drivine.org/store-layout/18/"
+        val told = assertFailsWith<DrivineException> { onPostgres.query(QuerySpecification.withStatement(cypherStatement("MATCH (n) RETURN toFloat(n.s)"))) }
+        assertEquals(expected, told.message)
+        assertSame(postgres, told.cause)
+        // The object manager's own SQL, as a query DSL order by div() calls the text's float, says so too.
+        val own = QuerySpecification.withStatement(sqlStatement("SELECT people_to_float('1_000')")).also { it.ownStatement = true }
+        assertEquals(expected, assertFailsWith<DrivineException> { onPostgres.query(own) }.message)
+        // A caller's own SQL is left as the driver gave it.
+        assertSame(postgres, assertFailsWith<SQLException> { onPostgres.query(QuerySpecification.withStatement(sqlStatement("SELECT people_to_float('1')"))) })
     }
 
     @Test

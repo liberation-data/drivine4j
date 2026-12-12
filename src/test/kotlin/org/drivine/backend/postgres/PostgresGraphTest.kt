@@ -68,8 +68,8 @@ class PostgresGraphTest {
         val failure = assertThrows<DrivineException> { PostgresGraph("g").ensure { throw RuntimeException(denied) } }
         assertEquals(
             "The graph 'g' needs ensuring by a user with DDL rights: this user may not bring its tables and functions to the " +
-                "store layout ${PostgresGraph.VERSION}, which brought g_list_text, which toString() of a list calls - see " +
-                "https://drivine.org/store-layout/17/",
+                "store layout ${PostgresGraph.VERSION}, which brought g_to_float, which toFloat() of a text calls - see " +
+                "https://drivine.org/store-layout/18/",
             failure.message,
         )
         assertSame(denied, failure.cause?.cause)

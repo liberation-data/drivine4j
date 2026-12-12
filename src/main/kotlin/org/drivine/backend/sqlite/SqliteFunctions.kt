@@ -27,7 +27,9 @@ import org.drivine.cypher.store.SqliteFunctions as Shared
  *   them, and [Shared.VALUE_KEY] keys a list or a map as Cypher compares it, `[1]` as `[1.0]`; [ROUND] rounds by a mode,
  *   as Neo4j does; [REGEXP], SQLite's `REGEXP` operator, [REGEX_GROUP] and [REGEX_REPLACE] match, read and replace a
  *   regular expression; [FLOAT_TEXT] writes a float as Java does, for `toString`, [Shared.LIST_TEXT] a list as `toString`
- *   does, `[1, a]`, where Postgres and Oracle call the graph's `<graph>_list_text`, [SORT_KEY]
+ *   does, `[1, a]`, where Postgres and Oracle call the graph's `<graph>_list_text`, [Shared.TO_FLOAT] reads a text as
+ *   `toFloat` does, `'1_000'` and `'0x10'`, where Postgres calls the graph's `<graph>_to_float` and Oracle its
+ *   `<graph>_text_float`, [SORT_KEY]
  *   orders a list as Cypher does, and [LIST_ORDER] compares two lists as Cypher does; [TRUNC], [TO_CHAR] and [TEMPORAL]
  *   work out temporal values; and `drivine_host_version`, their version, which [register] checks is the compiler's
  *   ([HostCheck]). Each is registered through [SqliteHostFunction], as the module declares it.

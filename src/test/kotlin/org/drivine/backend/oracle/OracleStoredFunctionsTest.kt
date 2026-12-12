@@ -82,7 +82,7 @@ class OracleStoredFunctionsTest {
         // #973: the object manager's SQL calls what its fragments call, and can't be compiled again without it.
         val noted = "SELECT ${OracleStoredFunctions.noted(setOf(OracleStoredFunctions.NULLS_EQUAL))} 1 FROM DUAL"
         val refusal = assertNotNull(OracleStoredFunctions.refusal(Session(904).connection, graph, noted))
-        assertTrue("calls ${graph}_nulls_equal, a function the Oracle graph '$graph' keeps, which this session may not call" in refusal, refusal)
+        assertTrue("calls ${graph}_nulls_equal or ${graph}_text_float, a function the Oracle graph '$graph' keeps, which this session may not call" in refusal, refusal)
         assertNull(OracleStoredFunctions.refusal(Session().connection, "${graph}_kept", noted))
         val plain = Session(904)
         assertNull(OracleStoredFunctions.refusal(plain.connection, graph, "SELECT 1 FROM DUAL"))
@@ -117,5 +117,21 @@ class OracleStoredFunctionsTest {
         val warning = appender.list.single { it.level == Level.WARN }.formattedMessage
         assertTrue("${graph}_temporal_arith or ${graph}_list_text" in warning, warning)
         assertTrue("toString() of a list" in warning, warning)
+    }
+
+    @Test
+    fun `a store without the text's float function is warned of by both names, as nulls_equal's probe calls it too`() {
+        // #977: the one flag gates both, and the probe that calls both can't say which is missing.
+        val logger = LoggerFactory.getLogger(OracleStoredFunctions::class.java) as ch.qos.logback.classic.Logger
+        val appender = ListAppender<ILoggingEvent>().also { it.start() }
+        logger.addAppender(appender)
+        try {
+            assertFalse(OracleStoredFunctions.nullsEqual(Session(904).connection, graph))
+        } finally {
+            logger.detachAppender(appender)
+        }
+        val warning = appender.list.single { it.level == Level.WARN }.formattedMessage
+        assertTrue("has no function ${graph}_nulls_equal or ${graph}_text_float," in warning, warning)
+        assertTrue("toFloat()" in warning, warning)
     }
 }
