@@ -38,6 +38,7 @@ class ConnectionProviderBuilder(
     private var region: String? = null
     private var neptuneAuth: NeptuneAuthMode? = null
     private var defaultLanguage: QueryLanguage? = null
+    private var setsJitThreshold: Boolean = true
 
     fun withType(type: DatabaseType): ConnectionProviderBuilder = apply { this.type = type }
     fun host(host: String): ConnectionProviderBuilder = apply { this.host = host }
@@ -52,6 +53,9 @@ class ConnectionProviderBuilder(
 
     /** The language of a statement that names none: see [ConnectionProperties.defaultLanguage]. */
     fun defaultLanguage(language: QueryLanguage): ConnectionProviderBuilder = apply { this.defaultLanguage = language }
+
+    /** On Postgres, whether each connection is opened with a high JIT threshold: see [ConnectionProperties.setsJitThreshold]. */
+    fun setsJitThreshold(sets: Boolean): ConnectionProviderBuilder = apply { this.setsJitThreshold = sets }
 
     /** Takes everything [properties] sets. What it leaves null keeps this builder's own default: a pool of 40 and five seconds to connect. */
     fun withProperties(properties: ConnectionProperties): ConnectionProviderBuilder {
@@ -71,6 +75,7 @@ class ConnectionProviderBuilder(
         properties.region?.let { region = it }
         properties.neptuneAuth?.let { neptuneAuth = it }
         properties.defaultLanguage?.let { defaultLanguage(it) }
+        properties.setsJitThreshold?.let { setsJitThreshold(it) }
         return this
     }
 
@@ -248,6 +253,7 @@ class ConnectionProviderBuilder(
             subtypeRegistry = subtypeRegistry,
             graphName = defaultGraphPath ?: JdbcConnectionProvider.DEFAULT_GRAPH,
             defaultLanguage = jdbcLanguage,
+            setsJitThreshold = setsJitThreshold,
         )
     }
 
