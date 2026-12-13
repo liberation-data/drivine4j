@@ -223,13 +223,15 @@ they do elsewhere. To SQL written by hand the graph has one vertex label, `node`
 the `stamp` column, and a load returns it as `__drivine.stamp`. Deleting a node's row deletes its
 relationships with it. A third table, `<graph>_schema`, records the indexes and constraints Drivine
 made: see [Schema Management](10-schema-management.md#schema-management-indexes--constraints). Beside the tables the graph is made with
-seven functions: `<graph>_nulls_equal`, which a compiled Cypher statement compares two lists or maps that may hold a null
+eight functions: `<graph>_nulls_equal`, which a compiled Cypher statement compares two lists or maps that may hold a null
 by (see the notes below), `<graph>_era` and `<graph>_era_date`, which renumber a year before 1 between Cypher's
 numbering and Oracle's as a date or a moment is read and written, `<graph>_temporal_key`, which works out the key a
 temporal value sorts by, `<graph>_temporal_arith`, which works out `+`, `-`, `*` and `/` of a temporal value read
 from the store, and `<graph>_list_text`, which writes `toString()` of a list whose items' kinds the statement doesn't
-know, as a property's, as Neo4j writes it, `[1, a]`, and `<graph>_text_float`, which reads a text for `toFloat()` as Neo4j
-does (`'1_000'`, `'0x10'`, `'1.5F'`). Making them takes `CREATE PROCEDURE`, which the `RESOURCE` role grants, as well as the
+know, as a property's, as Neo4j writes it, `[1, a]`, `<graph>_text_float`, which reads a text for `toFloat()` as Neo4j
+does (`'1_000'`, `'0x10'`, `'1.5F'`), and `<graph>_fail`, which fails a statement refused only as a row reaches the
+refusal (`keys()` of a list, arithmetic of a truth value, a read of a node the statement deleted) with `ORA-20419` and the
+refusal's own message. Making them takes `CREATE PROCEDURE`, which the `RESOURCE` role grants, as well as the
 `CREATE TABLE` the tables take. A store an earlier version made gains those it lacks before the datasource's first connection, as a new one gains its tables, and has one made again where it is not of the version this Drivine makes: each function's first line names its version, a digest of what makes it. Where the
 user that makes the graph may not make a function, the graph is made without them, and Drivine logs a warning once
 for the graph when a statement would call one, and looks for it again a minute later. Without `<graph>_nulls_equal`, a statement that writes, or the step of a `reduce`, compares two
@@ -243,7 +245,11 @@ and gives the same rows, renumbering a year and working out a key inline, but Or
 arithmetic: seconds, and over a minute for a moment two `CALL`s deep. Without `<graph>_temporal_arith`, which calls the
 other three and so is not valid without them, `+`, `-`, `*` or `/` of a temporal value read from the store fails by name
 as the statement runs. `<graph>_list_text` is asked of with it, as the compiler calls both or neither: without either, a
-statement writes a list's text inline, the same text.
+statement writes a list's text inline, the same text. Without `<graph>_fail`, such a refusal fails the same statements at
+the same rows by reading its message as a number: `ORA-01722`, which names only the message's first character, the
+message itself only in the `ORA-03302` detail that recent Oracle releases add
+([drivine-cypher-spec#400](https://github.com/liberation-data/drivine-cypher-spec/issues/400)): ensure the graph once to
+have the message.
 
 **A graph an earlier Drivine wrote.** Oracle, Postgres and SQLite hold each value in store layout 2, as the shared
 compiler writes it: a temporal value as a tagged map of its ISO 8601 text and the key it orders by, and a property whose
@@ -769,7 +775,12 @@ datasource's first connection:
 A GIN index over `labels` answers whether a node carries a label. Beside them are three functions,
 `<graph>_write`, `<graph>_find` and `<graph>_owns`, which a save is carried out by, and those a compiled Cypher
 statement calls, as `<graph>_list_text`, which writes `toString()` of a list whose items' kinds the statement doesn't
-know as Neo4j writes it, `[1, a]`, and `<graph>_to_float`, which reads a text for `toFloat()` as Neo4j does. A save and a `CREATE` hold a
+know as Neo4j writes it, `[1, a]`, and `<graph>_to_float`, which reads a text for `toFloat()` as Neo4j does. A statement
+refused only as a row reaches the refusal (`keys()` of a list, arithmetic of a truth value, a read of a node the statement
+deleted) fails with the refusal's own message once the store has `<graph>_fail`, which ensuring the graph makes where
+the user may make a function; a store without it, made before it and not ensured since, fails the same statements at the
+same rows with `invalid input syntax for type integer: "<message> …"`, the message cast to a number
+([drivine-cypher-spec#400](https://github.com/liberation-data/drivine-cypher-spec/issues/400)). A save and a `CREATE` hold a
 `ByteArray` alike, as the list of its signed bytes, `[1, 2, -1]` (a release before this one saved it as base64 text;
 such a node loads as before). A store that an
 earlier version of Drivine made in this store layout is brought up to date on first use, and keeps its rows. Where the
