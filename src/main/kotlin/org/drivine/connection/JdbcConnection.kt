@@ -345,16 +345,22 @@ class JdbcConnection(
     }
 
     /**
-     * Where [e] is Postgres's error for a function there is none of (`42883`), naming the graph's `<graph>_fail`, which a
-     * session found the store to keep and which was dropped since: the next statement asks again, and is compiled to cast
-     * a refusal's message to a number, as before (see [PostgresStoredFunctions]).
+     * Where [e] is Postgres's error for a function there is none of (`42883`), or none the session may execute (`42501`,
+     * its `EXECUTE` revoked), naming the graph's `<graph>_fail`, which a session found the store to keep and which was
+     * dropped or revoked since: the next statement asks again, and is compiled to cast a refusal's message to a number, as
+     * before (see [PostgresStoredFunctions]). Postgres checks `EXECUTE` as a statement starts, so without this a revoke
+     * would fail every statement that calls it, over rows that never reach the refusal too, until the JVM restarts.
      */
     private fun failFunctionGone(e: Exception) {
-        if (type == DatabaseType.POSTGRES && e is java.sql.SQLException && e.sqlState == "42883" &&
-            e.message.orEmpty().contains("${FailFunction.name(graphName)}(", ignoreCase = true)
-        ) {
-            PostgresStoredFunctions.dropped(graphName)
+        if (type != DatabaseType.POSTGRES || e !is java.sql.SQLException) return
+        val name = FailFunction.name(graphName)
+        val gone = when (e.sqlState) {
+            "42883" -> e.message.orEmpty().contains("$name(", ignoreCase = true)
+            // Postgres names it without its arguments: "permission denied for function <graph>_fail".
+            "42501" -> Regex("""function ${Regex.escape(name)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())
+            else -> false
         }
+        if (gone) PostgresStoredFunctions.dropped(graphName)
     }
 
     /**

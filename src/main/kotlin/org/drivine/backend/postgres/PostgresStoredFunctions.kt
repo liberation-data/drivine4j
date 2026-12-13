@@ -76,7 +76,8 @@ internal object PostgresStoredFunctions {
 
     /**
      * Asks again, of every session, whether the store keeps the function of [graph]: a statement found it gone, dropped
-     * after a session found it (Postgres's `42883`, naming it), so the next statement is compiled without it.
+     * after a session found it (Postgres's `42883`, naming it), or its `EXECUTE` revoked (`42501`), so the next statement
+     * is compiled without it.
      */
     fun dropped(graph: String) {
         present.removeIf { it.endsWith("|$graph") }

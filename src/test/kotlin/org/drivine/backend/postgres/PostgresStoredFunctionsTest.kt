@@ -123,6 +123,18 @@ class PostgresStoredFunctionsTest {
         assertFalse(PostgresStoredFunctions.fail(Session(found = false).connection, graph))
     }
 
+    @Test
+    fun `a compiled statement refused EXECUTE on the function has the next asked again, and one refused a table doesn't`() {
+        assertTrue(PostgresStoredFunctions.fail(Session(found = true).connection, graph))
+        // Refused something else, or another graph's function whose name begins with this one's, leaves what was found.
+        run(SQLException("ERROR: permission denied for table ${graph.lowercase()}_node", "42501"), cypher = true)
+        run(SQLException("ERROR: permission denied for function ${graph.lowercase()}_fail_fail", "42501"), cypher = true)
+        assertTrue(PostgresStoredFunctions.fail(Session(found = false).connection, graph))
+        // Its EXECUTE revoked since: Postgres names it without its arguments.
+        run(SQLException("ERROR: permission denied for function ${graph.lowercase()}_fail", "42501"), cypher = true)
+        assertFalse(PostgresStoredFunctions.fail(Session(found = false).connection, graph))
+    }
+
     /** Runs a statement on [graph] that fails with [error], compiled from Cypher where [cypher]. */
     private fun run(error: SQLException, cypher: Boolean) {
         val jdbc = Mockito.mock(Connection::class.java)

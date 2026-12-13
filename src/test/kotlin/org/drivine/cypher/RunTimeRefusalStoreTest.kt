@@ -188,6 +188,40 @@ class RunTimeRefusalPostgresTest : StoredRunTimeRefusalContract() {
     }
 
     @Test
+    fun `a function whose EXECUTE is revoked after a session found it fails the next statement that calls it, and the one after casts`() {
+        // Found once, it is remembered: Postgres checks EXECUTE as a statement starts, so the statement that finds it
+        // revoked fails, and has the next asked again, which runs over rows that never reach the refusal.
+        val g = "${graph}_rv"
+        val role = "${g}_r${UUID.randomUUID().toString().take(8)}"
+        val owner = manager(g)
+        PostgresTestDatabase.run(
+            "CREATE ROLE $role LOGIN PASSWORD 'reader'",
+            "GRANT SELECT ON ${g}_node, ${g}_edge, ${g}_schema TO $role",
+        )
+        val provider = JdbcConnectionProvider.pooled(
+            "revoked", DatabaseType.POSTGRES, PostgresTestContainer.getJdbcUrl(), role, "reader", graphName = g,
+        )
+        try {
+            owner.run("CREATE (:T {vn: 3})")
+            val reader = NonTransactionalPersistenceManager(provider, provider.name, provider.type, SubtypeRegistry())
+            assertOwnMessage(reader.refused(KEYS_OF_LIST.format("T")), KEYS)
+            PostgresTestDatabase.run("REVOKE EXECUTE ON FUNCTION ${FailFunction.name(g)}(text) FROM PUBLIC")
+            val denied = reader.refused(KEYS_OF_LIST.format("TNone"))
+            assertTrue("permission denied for function ${FailFunction.name(g)}" in denied, denied)
+            assertEquals(listOf<Any?>(null), reader.run(KEYS_OF_LIST.format("TNone")))
+            assertCastMessage(reader.refused(KEYS_OF_LIST.format("T")), KEYS)
+        } finally {
+            provider.end()
+            PostgresTestDatabase.run(
+                "GRANT EXECUTE ON FUNCTION ${FailFunction.name(g)}(text) TO PUBLIC",
+                "DROP OWNED BY $role",
+                "DROP ROLE $role",
+            )
+            SqlCypherFixtures.clear(owner)
+        }
+    }
+
+    @Test
     fun `a session that may not execute the function is compiled to cast, and runs what never reaches a refusal`() {
         // The function is there, its EXECUTE revoked from PUBLIC: called, it would fail every statement as it starts, over
         // rows that never reach the refusal too. The owner, who may, still has the refusal's own message.
