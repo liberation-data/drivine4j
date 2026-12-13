@@ -2,8 +2,11 @@ package org.drivine.cypher
 
 import org.drivine.backend.oracle.OracleGraph
 import org.drivine.backend.postgres.PostgresGraph
+import org.drivine.connection.DatabaseType
+import org.drivine.connection.JdbcConnectionProvider
 import org.drivine.cypher.sql.FailFunction
 import org.drivine.manager.NonTransactionalPersistenceManager
+import org.drivine.mapper.SubtypeRegistry
 import org.drivine.oracle.OracleTestDatabase
 import org.drivine.oracle.OracleTests
 import org.drivine.postgres.PostgresTestDatabase
@@ -11,10 +14,12 @@ import org.drivine.postgres.PostgresTests
 import org.drivine.query.CypherStatement
 import org.drivine.query.QuerySpecification
 import org.drivine.sqlite.SqliteTestDatabase
+import org.drivine.test.PostgresTestContainer
 import org.drivine.test.SqlCypherFixtures
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -179,6 +184,38 @@ class RunTimeRefusalPostgresTest : StoredRunTimeRefusalContract() {
         } finally {
             ensure(gone, pm)
             SqlCypherFixtures.clear(pm)
+        }
+    }
+
+    @Test
+    fun `a session that may not execute the function is compiled to cast, and runs what never reaches a refusal`() {
+        // The function is there, its EXECUTE revoked from PUBLIC: called, it would fail every statement as it starts, over
+        // rows that never reach the refusal too. The owner, who may, still has the refusal's own message.
+        val g = "${graph}_nx"
+        val role = "${g}_r${UUID.randomUUID().toString().take(8)}"
+        val owner = manager(g)
+        PostgresTestDatabase.run(
+            "CREATE ROLE $role LOGIN PASSWORD 'reader'",
+            "GRANT SELECT ON ${g}_node, ${g}_edge, ${g}_schema TO $role",
+            "REVOKE EXECUTE ON FUNCTION ${FailFunction.name(g)}(text) FROM PUBLIC",
+        )
+        val provider = JdbcConnectionProvider.pooled(
+            "noexec", DatabaseType.POSTGRES, PostgresTestContainer.getJdbcUrl(), role, "reader", graphName = g,
+        )
+        try {
+            owner.run("CREATE (:T {vn: 3})")
+            val reader = NonTransactionalPersistenceManager(provider, provider.name, provider.type, SubtypeRegistry())
+            assertEquals(listOf<Any?>(null), reader.run(KEYS_OF_LIST.format("TNone")))
+            assertCastMessage(reader.refused(KEYS_OF_LIST.format("T")), KEYS)
+            assertOwnMessage(owner.refused(KEYS_OF_LIST.format("T")), KEYS)
+        } finally {
+            provider.end()
+            PostgresTestDatabase.run(
+                "GRANT EXECUTE ON FUNCTION ${FailFunction.name(g)}(text) TO PUBLIC",
+                "DROP OWNED BY $role",
+                "DROP ROLE $role",
+            )
+            SqlCypherFixtures.clear(owner)
         }
     }
 }

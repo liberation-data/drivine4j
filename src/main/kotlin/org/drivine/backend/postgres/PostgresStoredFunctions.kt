@@ -7,17 +7,19 @@ import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Whether a Postgres graph's store keeps `<graph>_fail(text)`, the function a refusal as a row reaches it calls, so the
- * statement fails with the compiler's message alone ([FailFunction], drivine-cypher-spec#400). The module's ensuring block
- * makes it where it is missing, where the user may make a function; a store made before it, and not ensured since, or
- * ensured by a user who may not, has none, and a statement is then compiled to cast the message to a number, as before:
- * Postgres's error reads `invalid input syntax for type integer: "<message> …"`.
+ * Whether a Postgres graph's store keeps `<graph>_fail(text)`, the function a refusal as a row reaches it calls, where the
+ * session may execute it ([probe]), so the statement fails with the compiler's message alone ([FailFunction],
+ * drivine-cypher-spec#400). The module's ensuring block makes it where it is missing, where the user may make a function;
+ * a store made before it, and not ensured since, or ensured by a user who may not, has none, and a statement is then
+ * compiled to cast the message to a number, as before: Postgres's error reads
+ * `invalid input syntax for type integer: "<message> …"`.
  *
- * Asked only by a statement that has such a refusal, by `to_regprocedure`, which reads the catalog and fails for nothing,
- * so a transaction open on the connection is left as it was. Remembered as [org.drivine.backend.oracle.OracleStoredFunctions]
- * remembers its own: for the database, its user and the graph, a store that has it for as long as the JVM runs (or until a
- * statement finds it gone, [dropped]), and one that has none for [ABSENT_FOR], or until the graph is ensured in this JVM
- * ([ensured]), so a store without it is not asked on every statement, and a graph ensured later gains it.
+ * Asked only by a statement that has such a refusal, by `to_regprocedure` and `has_function_privilege`, which read the
+ * catalog and fail for nothing, so a transaction open on the connection is left as it was. Remembered as
+ * [org.drivine.backend.oracle.OracleStoredFunctions] remembers its own: for the database, its user and the graph, a store
+ * that has it for as long as the JVM runs (or until a statement finds it gone, [dropped]), and one that has none for
+ * [ABSENT_FOR], or until the graph is ensured in this JVM ([ensured]), so a store without it is not asked on every
+ * statement, and a graph ensured later gains it.
  */
 internal object PostgresStoredFunctions {
 
@@ -33,8 +35,13 @@ internal object PostgresStoredFunctions {
     /** Nanoseconds, as [System.nanoTime] counts them: replaced by a test that lets [ABSENT_FOR] pass. */
     internal var clock: () -> Long = System::nanoTime
 
-    /** The statement that finds the function of the graph [graph]: a row whose value is whether there is one. */
-    fun probe(graph: String): String = "SELECT to_regprocedure('${FailFunction.name(graph)}(text)') IS NOT NULL"
+    /**
+     * The statement that finds the function of the graph [graph]: a row whose value is whether there is one the session may
+     * execute. A function there is, that the session may not execute (its `EXECUTE` revoked from `PUBLIC`), fails every
+     * statement that calls it as it starts, over rows that never reach the refusal too: such a session is compiled to cast.
+     */
+    fun probe(graph: String): String =
+        "SELECT coalesce(has_function_privilege(to_regprocedure('${FailFunction.name(graph)}(text)'), 'EXECUTE'), false)"
 
     /**
      * Whether [connection]'s store keeps the function of the graph [graph] a refusal as a row reaches it calls. A probe that

@@ -778,8 +778,8 @@ statement calls, as `<graph>_list_text`, which writes `toString()` of a list who
 know as Neo4j writes it, `[1, a]`, and `<graph>_to_float`, which reads a text for `toFloat()` as Neo4j does. A statement
 refused only as a row reaches the refusal (`keys()` of a list, arithmetic of a truth value, a read of a node the statement
 deleted) fails with the refusal's own message once the store has `<graph>_fail`, which ensuring the graph makes where
-the user may make a function; a store without it, made before it and not ensured since, fails the same statements at the
-same rows with `invalid input syntax for type integer: "<message> …"`, the message cast to a number
+the user may make a function; a store without it, made before it and not ensured since, or a user without `EXECUTE` on
+it, fails the same statements at the same rows with `invalid input syntax for type integer: "<message> …"`, the message cast to a number
 ([drivine-cypher-spec#400](https://github.com/liberation-data/drivine-cypher-spec/issues/400)). A save and a `CREATE` hold a
 `ByteArray` alike, as the list of its signed bytes, `[1, 2, -1]` (a release before this one saved it as base64 text;
 such a node loads as before). A store that an
