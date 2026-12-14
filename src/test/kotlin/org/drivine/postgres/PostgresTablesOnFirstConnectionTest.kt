@@ -77,9 +77,10 @@ class PostgresTablesOnFirstConnectionTest : TablesOnFirstConnectionContract() {
     /**
      * A store made before the store layout drivine:17, used by a user who may read it and not ensure it: ensuring it, as an
      * object manager's backend does, fails saying the graph needs ensuring by a user with DDL rights, and so does a
-     * statement that calls a function a later layout brought, `<graph>_list_text` (drivine:17, drivine-cypher-spec#346,
-     * #961) or `<graph>_to_float` (drivine:18, drivine-cypher-spec#633), each named with the layout it came with. Each
-     * keeps the store's error as its cause.
+     * statement that calls a function a later layout brought, `<graph>_to_float` (drivine:18, drivine-cypher-spec#633),
+     * named with the layout it came with. Each keeps the store's error as its cause. `toString()` of a list, which called
+     * `<graph>_list_text` (drivine:17, drivine-cypher-spec#346, #961), is now written out where it is read
+     * (drivine-cypher-spec#566), and answers without it.
      */
     @Test
     fun `a user who may not ensure a store of an earlier layout is told it needs ensuring by a user with DDL rights`() {
@@ -110,15 +111,9 @@ class PostgresTablesOnFirstConnectionTest : TablesOnFirstConnectionContract() {
             assertTrue("drivine_to_float" in ensuring.message!! && ensuring.message!!.endsWith(page), ensuring.message)
             assertEquals("42501", generateSequence<Throwable>(ensuring) { it.cause }.filterIsInstance<SQLException>().first().sqlState)
 
-            val statement = assertFailsWith<DrivineException> {
-                reader.query(QuerySpecification.withStatement(CypherStatement("MATCH (n:Box) RETURN toString(n.l)")))
-            }
-            assertEquals(
-                "The graph 'drivine' needs ensuring by a user with DDL rights: its function drivine_list_text, which toString() of a " +
-                    "list calls, is missing (it came with the store layout drivine:17) - $page",
-                statement.message,
-            )
-            assertEquals("42883", generateSequence<Throwable>(statement) { it.cause }.filterIsInstance<SQLException>().first().sqlState)
+            // toString() of a list is written out where it is read, unless the graph has the list's text stored
+            // (drivine-cypher-spec#566): without its function, the statement still answers.
+            assertEquals(listOf<Any?>("[1, 2]"), reader.query(QuerySpecification.withStatement(CypherStatement("MATCH (n:Box) RETURN toString(n.l)"))))
 
             // Worded alike in the three libraries (liberation-data/drivine#946, liberation-data/drivine-python#636).
             val float = assertFailsWith<DrivineException> {

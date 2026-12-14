@@ -41,7 +41,7 @@ class PostgresRelatedExistsTest {
     @Test
     fun `a condition on a related node joins it in the EXISTS`() {
         val sql = predicate { where { query.books.any { title eq "alpha" } } }
-        assertTrue(sql.startsWith("EXISTS (SELECT 1 FROM g_node "), sql)
+        assertTrue(sql.startsWith("EXISTS (SELECT 1 FROM g_edge "), sql)
         assertEquals(1, exists(sql), sql)
         assertEquals(1, tied(sql, "shelf_"), sql)
         assertTrue("type = 'HOLDS'" in sql && "labels @> '[\"RrBook\"]'" in sql, sql)
@@ -53,7 +53,7 @@ class PostgresRelatedExistsTest {
     @Test
     fun `none is NOT EXISTS of the same`() {
         val sql = predicate { where { query.books.none { } } }
-        assertTrue(sql.startsWith("(NOT (EXISTS (SELECT 1 FROM g_node "), sql)
+        assertTrue(sql.startsWith("(NOT (EXISTS (SELECT 1 FROM g_edge "), sql)
         assertEquals(1, exists(sql), sql)
         assertEquals(1, tied(sql, "shelf_"), sql)
         assertTrue("type = 'HOLDS'" in sql && "labels @> '[\"RrBook\"]'" in sql, sql)
@@ -65,7 +65,7 @@ class PostgresRelatedExistsTest {
         assertEquals(2, exists(sql), sql)
         // Each level tied to the one above it: the books to the shelf, the tags to the book.
         assertEquals(1, tied(sql, "shelf_"), sql)
-        val book = assertNotNull(Regex("""JOIN g_edge e\d+ WHERE (n\d+)\.labels @> '\["RrBook"\]'""").find(sql), sql).groupValues[1]
+        val book = assertNotNull(Regex("""CROSS JOIN g_node (n\d+) WHERE \1\.labels @> '\["RrBook"\]'""").find(sql), sql).groupValues[1]
         assertEquals(1, tied(sql, book), sql)
         assertTrue(sql.indexOf("'TAGGED'") > sql.indexOf("'HOLDS'") && "labels @> '[\"RrTag\"]'" in sql, sql)
     }
