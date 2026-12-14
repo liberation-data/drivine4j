@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import org.drivine.DrivineException
+import org.drivine.backend.postgres.PostgresStoredFunctions
 import org.drivine.mapper.JdbcResultMapper
 import org.drivine.query.QueryLanguage
 import org.drivine.query.QuerySpecification
@@ -168,6 +169,13 @@ class JdbcConnectionTest {
         val page = "https://drivine.org/store-layout/18/"
         val postgres = SQLException("ERROR: function people_list_text(jsonb) does not exist", "42883")
         `when`(statement.execute()).thenThrow(postgres)
+        // toString() of a list, written out where it is read, holds a run-time refusal: compiling it asks whether the store
+        // keeps <graph>_fail, a probe keyed by the connection's URL, which here finds no answer, as a store without it.
+        val metaData = Mockito.mock(java.sql.DatabaseMetaData::class.java)
+        `when`(metaData.url).thenReturn("jdbc:postgresql://mock/people")
+        `when`(metaData.userName).thenReturn("people")
+        `when`(jdbc.metaData).thenReturn(metaData)
+        `when`(statement.executeQuery()).thenThrow(SQLException("no probe here"))
         val onPostgres = JdbcConnection(jdbc, JdbcResultMapper(), DatabaseType.POSTGRES, "people")
         val told = assertFailsWith<DrivineException> { onPostgres.query(QuerySpecification.withStatement(cypherStatement("MATCH (n) RETURN toString(n.l)"))) }
         assertEquals(
@@ -176,6 +184,12 @@ class JdbcConnectionTest {
             told.message,
         )
         assertSame(postgres, told.cause)
+        // The store was asked for <graph>_fail, and finding none, the statement was compiled without calling it.
+        val prepared = ArgumentCaptor.forClass(String::class.java)
+        verify(jdbc, Mockito.atLeast(2)).prepareStatement(prepared.capture())
+        val probe = PostgresStoredFunctions.probe("people")
+        assertTrue(probe in prepared.allValues, prepared.allValues.toString())
+        assertTrue(prepared.allValues.filter { it != probe }.none { "people_fail(" in it }, prepared.allValues.toString())
         // Plain SQL is the caller's own, and its error is left as the driver gave it.
         assertSame(postgres, assertFailsWith<SQLException> { onPostgres.query(QuerySpecification.withStatement(sqlStatement("SELECT people_list_text('[]')"))) })
 
