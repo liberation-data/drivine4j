@@ -110,6 +110,19 @@ class StampsTest {
         assertEquals("1111111111111111:", Stamps.handedBack("$node:", "$node:$links", now))
     }
 
+    // drivine-cypher-spec#581: as the SQL stores compare them, two missing links tokens are not equal ones.
+    @Test
+    fun `an object whose stamp has no links token is handed none of a node found with none either`() {
+        assertEquals("legacy:", Stamps.handedBack("legacy", Stamps.NEVER_STAMPED, now))
+        assertEquals("$node:", Stamps.handedBack("$node:", Stamps.NEVER_STAMPED, now))
+        assertEquals("1111111111111111:", Stamps.handedBack("$node:", node, now))
+    }
+
+    @Test
+    fun `an object whose stamp has no links token is handed the links token of a node the save made`() {
+        assertEquals("$node:2222222222222222", Stamps.handedBack("$node:", "", now))
+    }
+
     @Test
     fun `an object that carried a stamp keeps it when the node was found with none`() {
         assertEquals("$node:$links", Stamps.handedBack("$node:$links", Stamps.NEVER_STAMPED, now))
