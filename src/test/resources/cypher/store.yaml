@@ -778,7 +778,7 @@ tables:
                 LABEL edge PROPERTIES (eid, src, dst, type, props))
     functions:
       - |-
-        CREATE OR REPLACE FUNCTION drivine_nulls_equal(cy_x JSON, cy_y JSON) RETURN NUMBER IS -- drivine:c5e2c7c741b5
+        CREATE OR REPLACE FUNCTION drivine_nulls_equal(cy_x JSON, cy_y JSON) RETURN NUMBER IS -- drivine:492bf8d78528
             FUNCTION ext(v JSON) RETURN CLOB IS
             BEGIN
                 RETURN REGEXP_REPLACE(JSON_SERIALIZE(v RETURNING CLOB EXTENDED), '\{"\$numberDouble":\s*(-?[0-9][0-9.Ee+-]*)\s*\}', '{"$numberDouble":"\1"}');
@@ -796,7 +796,7 @@ tables:
             FUNCTION past(a JSON_ELEMENT_T, d BINARY_DOUBLE) RETURN NUMBER IS
                 n NUMBER;
             BEGIN
-                IF NOT a.is_Number THEN RETURN 0; END IF;
+                IF NOT a.is_Number THEN RETURN CASE WHEN d = 9223372036854775808 THEN -1 ELSE 0 END; END IF;
                 n := a.to_Number;
                 IF ABS(n) <= 9007199254740992 THEN RETURN 0; END IF;
                 RETURN n - (CAST(FLOOR(d / 4294967296) AS NUMBER) * 4294967296 + CAST(d - FLOOR(d / 4294967296) * 4294967296 AS NUMBER));
@@ -1183,9 +1183,9 @@ tables:
                   IF v_made = 0 THEN
                       make('ALTER TABLE drivine_node ADD (words JSON)');
                   END IF;
-                  SELECT COUNT(*) INTO v_made FROM user_objects o WHERE o.object_type = 'FUNCTION' AND o.object_name = 'DRIVINE_NULLS_EQUAL' AND o.status = 'VALID' AND EXISTS (SELECT 1 FROM user_source s WHERE s.name = o.object_name AND s.type = 'FUNCTION' AND s.line = 1 AND INSTR(s.text, '-- drivine:c5e2c7c741b5') > 0);
+                  SELECT COUNT(*) INTO v_made FROM user_objects o WHERE o.object_type = 'FUNCTION' AND o.object_name = 'DRIVINE_NULLS_EQUAL' AND o.status = 'VALID' AND EXISTS (SELECT 1 FROM user_source s WHERE s.name = o.object_name AND s.type = 'FUNCTION' AND s.line = 1 AND INSTR(s.text, '-- drivine:492bf8d78528') > 0);
                   IF v_made = 0 THEN
-                      compile('DRIVINE_NULLS_EQUAL', 'CREATE OR REPLACE FUNCTION drivine_nulls_equal(cy_x JSON, cy_y JSON) RETURN NUMBER IS -- drivine:c5e2c7c741b5
+                      compile('DRIVINE_NULLS_EQUAL', 'CREATE OR REPLACE FUNCTION drivine_nulls_equal(cy_x JSON, cy_y JSON) RETURN NUMBER IS -- drivine:492bf8d78528
           FUNCTION ext(v JSON) RETURN CLOB IS
           BEGIN
               RETURN REGEXP_REPLACE(JSON_SERIALIZE(v RETURNING CLOB EXTENDED), ''\{"\$numberDouble":\s*(-?[0-9][0-9.Ee+-]*)\s*\}'', ''{"$numberDouble":"\1"}'');
@@ -1203,7 +1203,7 @@ tables:
           FUNCTION past(a JSON_ELEMENT_T, d BINARY_DOUBLE) RETURN NUMBER IS
               n NUMBER;
           BEGIN
-              IF NOT a.is_Number THEN RETURN 0; END IF;
+              IF NOT a.is_Number THEN RETURN CASE WHEN d = 9223372036854775808 THEN -1 ELSE 0 END; END IF;
               n := a.to_Number;
               IF ABS(n) <= 9007199254740992 THEN RETURN 0; END IF;
               RETURN n - (CAST(FLOOR(d / 4294967296) AS NUMBER) * 4294967296 + CAST(d - FLOOR(d / 4294967296) * 4294967296 AS NUMBER));
@@ -1545,7 +1545,7 @@ generated:
     "drivine:17": "1c1c795dbd2c1e41657529bc239a207ecf991bccb4538611b38f0b99dc528090"
     "drivine:18": "91497626dd58e3954a144f63d25ad0112a8c0844dc8c55a71227157b51f3e32b"
   oracleVersions:
-    drivine_nulls_equal: "c5e2c7c741b5"
+    drivine_nulls_equal: "492bf8d78528"
     drivine_text_float: "378160077ccf"
     drivine_era: "09f7d49aa2ed"
     drivine_era_date: "5447820123db"
