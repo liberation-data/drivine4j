@@ -6,6 +6,7 @@ import org.drivine.backend.sqlite.SqliteSql
 import org.drivine.cypher.CompilerException
 import org.drivine.cypher.api.Store
 import org.drivine.cypher.sql.CompiledCypher
+import org.drivine.cypher.sql.FailFunction
 import org.drivine.cypher.sql.FragmentVariable
 import org.drivine.cypher.sql.OracleCypherCompiler
 import org.drivine.cypher.sql.PostgresCypherCompiler
@@ -28,9 +29,30 @@ import org.drivine.query.JdbcParameterCoercer
  */
 internal object CypherCompile {
 
-    fun postgres(graph: String, cypher: String, parameters: Map<String, Any?>, typed: Boolean = false): CompiledCypher = refusing {
-        PostgresCypherCompiler(graph, JacksonEncoder).compile(cypher, drained(parameters), typed)
+    /**
+     * [cypher] compiled for Postgres. A refusal as a row reaches it calls the graph's `<graph>_fail`, which fails with the
+     * compiler's message alone ([FailFunction], drivine-cypher-spec#400), where the statement has one and [failStored]
+     * says the store keeps the function: asked only of such a statement, which is compiled again to cast the message to a
+     * number, as before, where it doesn't. See PostgresStoredFunctions.
+     */
+    fun postgres(
+        graph: String,
+        cypher: String,
+        parameters: Map<String, Any?>,
+        typed: Boolean = false,
+        failStored: () -> Boolean = { false },
+    ): CompiledCypher = refusing {
+        val values = drained(parameters)
+        val compiled = PostgresCypherCompiler(graph, JacksonEncoder).apply { this.failStored = true }.compile(cypher, values, typed)
+        if (!calls(compiled, FailFunction.name(graph)) || failStored()) return@refusing compiled
+        PostgresCypherCompiler(graph, JacksonEncoder).compile(cypher, values, typed)
     }
+
+    /**
+     * Whether [compiled] calls the function [function]. Read from its SQL, as the module's `storedFunctions` reads it: the
+     * compiler may write a failure into SQL it then sets aside, which its flag still counts.
+     */
+    private fun calls(compiled: CompiledCypher, function: String): Boolean = "$function(" in compiled.sql
 
     /** Its text values are JSON: see JdbcResultMapper.sqliteRows. */
     fun sqlite(graph: String, cypher: String, parameters: Map<String, Any?>, typed: Boolean = false): CompiledCypher = refusing {
@@ -39,8 +61,10 @@ internal object CypherCompile {
 
     /**
      * [cypher] compiled for Oracle, calling the functions the graph's store keeps where the statement needs one and the
-     * session may call it, and compiled again to call none where it may not: [nullsEqualStored], [eraStored] and
-     * [temporalArithmeticStored] are asked only of a statement that calls that function. See OracleStoredFunctions. [indexedProperties] are the leading
+     * session may call it, and compiled again to call none where it may not: [nullsEqualStored], [eraStored],
+     * [temporalArithmeticStored] and [failStored] are asked only of a statement that calls that function. See
+     * OracleStoredFunctions. [failStored] is the graph's `<graph>_fail`, which a refusal as a row reaches it calls, so Oracle
+     * fails with `ORA-20419` and the compiler's message rather than `ORA-01722` (drivine-cypher-spec#400). [indexedProperties] are the leading
      * property of each labelled index the graph's store has, by label, so a key equality is read through its index: compiled
      * without them, a keyed `MATCH` read every node of the label (#805). See OracleIndexedProperties.
      */
@@ -53,16 +77,28 @@ internal object CypherCompile {
         temporalArithmeticStored: () -> Boolean,
         typed: Boolean = false,
         indexedProperties: Set<Pair<String, String>> = emptySet(),
+        failStored: () -> Boolean = { false },
     ): CompiledCypher = refusing {
         val values = drained(parameters)
         val compiler = OracleCypherCompiler(graph, nullsEqualStored = true, eraStored = true, indexedProperties = indexedProperties, encoder = JacksonEncoder)
+            .apply { this.failStored = true }
         val compiled = compiler.compile(cypher, values, typed)
         // Each is asked of apart: a store an earlier version made may have the one and not the others.
         val nullsEqual = !compiler.callsStoredNullsEqual || nullsEqualStored()
         val era = !compiler.callsStoredEra || eraStored()
         val arithmetic = !compiler.callsStoredTemporalArithmetic || temporalArithmeticStored()
-        if (nullsEqual && era && arithmetic) return@refusing compiled
-        OracleCypherCompiler(graph, nullsEqual, era, indexedProperties, JacksonEncoder, false, false, false, arithmetic).compile(cypher, values, typed)
+        val failCallable = lazy(failStored)
+        fun callsFail(compiler: OracleCypherCompiler, compiled: CompiledCypher) = compiler.callsStoredFail && calls(compiled, FailFunction.name(graph))
+        val fail = !callsFail(compiler, compiled) || failCallable.value
+        if (nullsEqual && era && arithmetic && fail) return@refusing compiled
+        fun again(fail: Boolean) = OracleCypherCompiler(graph, nullsEqual, era, indexedProperties, JacksonEncoder, false, false, false, arithmetic)
+            .apply { this.failStored = fail }
+            .let { it to it.compile(cypher, values, typed) }
+        val (recompiler, recompiled) = again(fail)
+        // Compiled without a function it calls, a statement may refuse a row where it didn't, as a year read inline that the
+        // store can't hold: it calls the function of failure only where the session may call it.
+        if (!fail || !callsFail(recompiler, recompiled) || failCallable.value) return@refusing recompiled
+        again(false).second
     }
 
     /** The compiler of one Postgres statement's fragments over the graph [graph]: see [FragmentCompiler]. */

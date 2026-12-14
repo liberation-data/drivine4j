@@ -69,6 +69,7 @@ class OracleStoredFunctionsTest {
             "nullsEqualStored" to { OracleStoredFunctions.nullsEqual(it, graph) },
             "eraStored" to { OracleStoredFunctions.era(it, graph) },
             "temporalArithmeticStored" to { OracleStoredFunctions.temporalArithmetic(it, graph) },
+            "failStored" to { OracleStoredFunctions.fail(it, graph) },
         )
         for ((flag, ask) in asks) {
             val session = Session()

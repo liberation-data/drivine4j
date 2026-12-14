@@ -1,5 +1,6 @@
 package org.drivine.backend.oracle
 
+import org.drivine.cypher.sql.FailFunction
 import org.drivine.cypher.sql.OracleCypherCompiler
 import org.drivine.cypher.sql.TemporalArithmeticFunction
 import org.drivine.cypher.store.ddl.OracleFunctionProbes
@@ -113,6 +114,20 @@ internal object OracleStoredFunctions {
                 "name, and toString() of a list whose items' kinds a statement doesn't know is written inline, the same text."
         }
     }
+
+    /**
+     * Whether [connection] may call the function the graph [graph] fails a statement by, with the compiler's message, as a
+     * row reaches a refusal ([FailFunction], drivine-cypher-spec#400), as [era] asks of its own. A store made before the
+     * module had it gains it when it is next ensured; until then such a statement fails by reading the message as a
+     * number, and Oracle's `ORA-01722` names only its first character.
+     *
+     * @throws SQLException where calling it fails for any reason but there being no function it may call
+     */
+    fun fail(connection: Connection, graph: String): Boolean =
+        callable(connection, graph, FailFunction.name(graph), probe(graph, "failStored")) {
+            "Until the graph is ensured by such a user, a Cypher statement refused as a row reaches the refusal fails with " +
+                "ORA-01722, which names only the first character of the refusal's message, and not with ORA-20419 and the message."
+        }
 
     /** Whether [connection] may call [name], the function or functions of [graph] that [query] calls, saying [lost] once where it may not. */
     private fun callable(connection: Connection, graph: String, name: String, query: String, lost: () -> String): Boolean {

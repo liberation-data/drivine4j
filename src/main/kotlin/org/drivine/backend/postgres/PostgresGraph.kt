@@ -44,11 +44,13 @@ internal class PostgresGraph(name: String) : SqlGraph(name) {
      * writes, as the block's statements over tables already in use may meet (see [DdlContention]). The block runs in one
      * transaction, so a block turned away made nothing, and run again it makes the store, or finds it made (#450). Where
      * the user may not make what the block makes (`42501`), it fails with [NeedsEnsuring.ensuring], the store's error its
-     * cause.
+     * cause. Ensured, the store has `<graph>_fail` where the user may make it, so whether it does is asked again (see
+     * [PostgresStoredFunctions]).
      */
     override fun ensure(run: (String) -> List<Any?>) {
         try {
             DdlContention.whenNotContended { run(ensuring) }
+            PostgresStoredFunctions.ensured(name)
         } catch (e: Exception) {
             // A store made in an earlier layout, ensured by a user who may not alter it: said so, with what to do (#961).
             if (!NeedsEnsuring.refusedOnPostgres(e)) throw e

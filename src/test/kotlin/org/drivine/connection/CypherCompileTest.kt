@@ -85,6 +85,49 @@ class CypherCompileTest {
     }
 
     @Test
+    fun `a refusal as a row reaches it asks of the graph's function of failure alone, and calls it only where it is kept (drivine-cypher-spec#400)`() {
+        // #706's: the key of a list, refused only as the row reaches it.
+        val cypher = "MATCH (n:T) RETURN keys(collect(n.vn)[0]) AS k"
+        val function = "${graph}_fail("
+        val asked = mutableListOf<String>()
+        val kept = CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { true }, failStored = { asked += "fail"; true }).sql
+        assertEquals(listOf("fail"), asked)
+        assertTrue(function in kept, kept)
+        assertFalse("TO_NUMBER('" in kept, kept)
+        val missing = CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { true }, failStored = { false }).sql
+        assertFalse(function in missing, missing)
+        assertTrue("TO_NUMBER('" in missing, missing)
+        // On Postgres alike: the function where it is kept, the cast where it is not.
+        asked.clear()
+        val postgres = CypherCompile.postgres(graph, cypher, emptyMap(), failStored = { asked += "fail"; true }).sql
+        assertEquals(listOf("fail"), asked)
+        assertTrue(function in postgres, postgres)
+        val postgresMissing = CypherCompile.postgres(graph, cypher, emptyMap(), failStored = { false }).sql
+        assertFalse(function in postgresMissing, postgresMissing)
+        assertTrue("AS integer)" in postgresMissing, postgresMissing)
+        // A statement with no such refusal doesn't ask, on either store.
+        asked.clear()
+        CypherCompile.oracle(graph, "MATCH (n:T) RETURN n.vn AS v", emptyMap(), { true }, { true }, { true }, failStored = { asked += "fail"; true })
+        CypherCompile.postgres(graph, "MATCH (n:T) RETURN n.vn AS v", emptyMap(), failStored = { asked += "fail"; true })
+        assertEquals(emptyList(), asked)
+    }
+
+    @Test
+    fun `a statement compiled again without a function, that then refuses a row, asks of the function of failure then`() {
+        // Without the function of temporal arithmetic, a date's arithmetic in a write is refused by name as the row reaches it:
+        // a refusal the statement compiled with it has none of, which a session without the function of failure may not call.
+        val cypher = "CREATE (n:CyTemporal {day: date('-0044-03-15') + duration('P1D')}) RETURN toString(n.day)"
+        val function = "${graph}_fail("
+        assertFalse(function in CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { true }, failStored = { true }).sql)
+        val asked = mutableListOf<String>()
+        val missing = CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { false }, failStored = { asked += "fail"; false }).sql
+        assertEquals(listOf("fail"), asked)
+        assertFalse(function in missing, missing)
+        val kept = CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { false }, failStored = { true }).sql
+        assertTrue(function in kept, kept)
+    }
+
+    @Test
     fun `a fragment compiler keeps the stored functions each fragment calls, the compiler's own flags read after each (#973)`() {
         val fragments = CypherCompile.oracleFragments(graph, emptySet())
         val n = mapOf("n" to FragmentVariable.Node("n_", listOf("Claim")))
