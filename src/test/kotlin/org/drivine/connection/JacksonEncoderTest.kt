@@ -38,14 +38,17 @@ class JacksonEncoderTest {
     )
 
     @Test
-    fun `a value's tree is written as Jackson writes its own tree of it, bytes but as the list of their signed values`() {
-        for (value in values.filter { it !is ByteArray }) {
+    fun `a value's tree is written as Jackson writes its own tree of it, bytes and a 32-bit float but as the store layout holds them`() {
+        for (value in values.filter { it !is ByteArray && it !is Float }) {
             val jackson = Neo4jObjectMapper.instance.writeValueAsString(Neo4jObjectMapper.instance.valueToTree(value))
             assertEquals(jackson, CypherJson.writeValueAsString(JacksonEncoder.tree(value)), "$value")
         }
         // Bytes as the store layout holds them on every store, as on a graph engine, not Jackson's base64 (drivine4j#830).
         assertEquals("[1,2,3,-1]", CypherJson.writeValueAsString(JacksonEncoder.tree(byteArrayOf(1, 2, 3, -1))))
         assertEquals("{\"b\":[1,-128]}", CypherJson.writeValueAsString(JacksonEncoder.tree(mapOf("b" to byteArrayOf(1, -128)))))
+        // A 32-bit float as the double it widens to, as Neo4j's driver binds it, not Jackson's 0.1 (drivine-cypher-spec#687).
+        assertEquals("0.10000000149011612", CypherJson.writeValueAsString(JacksonEncoder.tree(0.1f)))
+        assertEquals("[0.10000000149011612]", CypherJson.writeValueAsString(JacksonEncoder.tree(listOf(0.1f))))
     }
 
     @Test
