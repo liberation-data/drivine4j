@@ -774,9 +774,10 @@ know as Neo4j writes it, `[1, a]`, and `<graph>_to_float`, which reads a text fo
 such a node loads as before). A store that an
 earlier version of Drivine made in this store layout is brought up to date on first use, and keeps its rows. Where the
 datasource's user may not alter it, ensuring the graph fails saying it needs ensuring by a user with DDL rights, and so
-does a statement that calls `<graph>_to_float` or `<graph>_list_text` on it, the object manager's own (an order of the
+does a statement that calls `<graph>_to_float` on it, the object manager's own (an order of the
 query DSL by `div()` calls `<graph>_to_float`) as well as Cypher, each naming the
-[layout's page](https://drivine.org/store-layout/18/); ensure it once as its owner. One
+[layout's page](https://drivine.org/store-layout/18/); ensure it once as its owner. `toString()` of a list is written out
+where it is read, and needs no function of the store. One
 in an earlier layout is judged as on [Oracle](#oracle). A node's stamp
 is the `stamp` column, returned by a load as `__drivine.stamp`. Deleting a node's row deletes its
 relationships with it.
