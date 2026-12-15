@@ -113,6 +113,38 @@ class CypherCompileTest {
     }
 
     @Test
+    fun `on Postgres toString() of a list calls the graph's function of a list's text where the session should, asked only of such a statement`() {
+        val cypher = "MATCH (n:T) RETURN toString(n.v) AS t"
+        val function = "${graph}_list_text("
+        val asked = mutableListOf<String>()
+        val stored = CypherCompile.postgres(graph, cypher, emptyMap(), listTextStored = { asked += "listText"; true }).sql
+        assertEquals(listOf("listText"), asked)
+        assertTrue(function in stored, stored)
+        val written = CypherCompile.postgres(graph, cypher, emptyMap(), listTextStored = { false }).sql
+        assertFalse(function in written, written)
+        // A statement that writes no list's text doesn't ask.
+        asked.clear()
+        CypherCompile.postgres(graph, "MATCH (n:T) RETURN n.v AS v", emptyMap(), listTextStored = { asked += "listText"; true })
+        assertEquals(emptyList(), asked)
+        // Each function asked of alone where a statement calls both, and each kept or left as its answer says.
+        val both = "MATCH (n:T) WITH collect(n.vn) AS vs, collect(n.v) AS v RETURN [toString(v[0]), keys(vs[0])] AS k"
+        val fail = "${graph}_fail("
+        val compiled = { failStored: Boolean, listTextStored: Boolean ->
+            CypherCompile.postgres(graph, both, emptyMap(), failStored = { failStored }, listTextStored = { listTextStored }).sql
+        }
+        compiled(true, true).let { assertTrue(fail in it && function in it, it) }
+        compiled(true, false).let { assertTrue(fail in it && function !in it, it) }
+        compiled(false, true).let { assertTrue(fail !in it && function in it, it) }
+        compiled(false, false).let { assertTrue(fail !in it && function !in it, it) }
+        // A list's text written out holds a refusal that calls <graph>_fail, which the statement that calls <graph>_list_text
+        // doesn't: whether the store keeps it is asked of the statement written out, and it is left out where it isn't kept.
+        asked.clear()
+        val outWritten = CypherCompile.postgres(graph, cypher, emptyMap(), failStored = { asked += "fail"; false }, listTextStored = { asked += "listText"; false }).sql
+        assertEquals(listOf("listText", "fail"), asked)
+        assertFalse(fail in outWritten || function in outWritten, outWritten)
+    }
+
+    @Test
     fun `a statement compiled again without a function, that then refuses a row, asks of the function of failure then`() {
         // Without the function of temporal arithmetic, a date's arithmetic in a write is refused by name as the row reaches it:
         // a refusal the statement compiled with it has none of, which a session without the function of failure may not call.
