@@ -84,8 +84,9 @@ internal object PostgresStoredFunctions {
     }
 
     /**
-     * What [probe] finds of [connection]'s session for [flag] and the graph [graph], remembered as [fail] says. A probe that
-     * fails finds none, and is not remembered.
+     * What [probe] finds of [connection]'s session for [flag] and the graph [graph], remembered as [PostgresStoredFunctions]
+     * says, by the flag too: what one flag's probe found is no answer for the other's. A probe that fails finds none, and is
+     * not remembered.
      */
     private fun asked(flag: String, connection: Connection, graph: String, probe: () -> Boolean): Boolean {
         val key = "$flag|${connection.metaData.url}|${connection.metaData.userName}|$graph"

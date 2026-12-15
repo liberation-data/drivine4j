@@ -45,9 +45,17 @@ class PostgresStoredFunctionsTest {
      * A session of the user [user] that finds the function where [found], and records each statement it prepares; [error] is
      * thrown in place of a row. Its probe of `<graph>_list_text` gives a row where [found]. Where it has a transaction open
      * ([autoCommit] false), it records each savepoint it sets, rolls back to and releases, as `SAVEPOINT`, `ROLLBACK TO` and
-     * `RELEASE`.
+     * `RELEASE`; [savepointError] is thrown in place of setting one, as in a transaction an earlier statement aborted, and
+     * [rollbackError] in place of rolling back to one.
      */
-    private class Session(val found: Boolean, val user: String = "app", val error: SQLException? = null, val autoCommit: Boolean = true) {
+    private class Session(
+        val found: Boolean,
+        val user: String = "app",
+        val error: SQLException? = null,
+        val autoCommit: Boolean = true,
+        val savepointError: SQLException? = null,
+        val rollbackError: SQLException? = null,
+    ) {
         val statements = mutableListOf<String>()
         private val savepoint = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(java.sql.Savepoint::class.java)) { _, method, _ ->
             throw UnsupportedOperationException(method.name)
@@ -80,8 +88,8 @@ class PostgresStoredFunctionsTest {
                 "getMetaData" -> metaData
                 "prepareStatement" -> statement.also { statements += args[0] as String }
                 "getAutoCommit" -> autoCommit
-                "setSavepoint" -> savepoint.also { statements += "SAVEPOINT" }
-                "rollback" -> Unit.also { statements += if (args[0] === savepoint) "ROLLBACK TO" else "ROLLBACK ${args[0]}" }
+                "setSavepoint" -> savepointError?.let { throw it } ?: savepoint.also { statements += "SAVEPOINT" }
+                "rollback" -> rollbackError?.let { throw it } ?: Unit.also { statements += if (args[0] === savepoint) "ROLLBACK TO" else "ROLLBACK ${args[0]}" }
                 "releaseSavepoint" -> Unit.also { statements += if (args[0] === savepoint) "RELEASE" else "RELEASE ${args[0]}" }
                 else -> throw UnsupportedOperationException(method.name)
             }
@@ -202,6 +210,44 @@ class PostgresStoredFunctionsTest {
         val fail = Session(found = true, autoCommit = false)
         assertTrue(PostgresStoredFunctions.fail(fail.connection, graph))
         assertEquals(listOf(PostgresStoredFunctions.probe(graph)), fail.statements)
+    }
+
+    @Test
+    fun `in a transaction a probe of the list's text that fails otherwise, or can't set its savepoint, finds none and is not remembered`() {
+        // Failing otherwise: rolled back to its savepoint, and asked again.
+        val refused = SQLException("ERROR: canceling statement due to statement timeout", "57014")
+        val failed = Session(found = true, error = refused, autoCommit = false)
+        assertFalse(PostgresStoredFunctions.listText(failed.connection, graph))
+        assertEquals(listOf("SAVEPOINT", listTextProbe(graph), "ROLLBACK TO"), failed.statements)
+        assertTrue(PostgresStoredFunctions.listText(Session(found = true).connection, graph))
+
+        // A transaction an earlier statement aborted refuses the savepoint: the probe isn't run, and is asked again.
+        val g = "${graph}_a"
+        val aborted = SQLException("ERROR: current transaction is aborted", "25P02")
+        val abortedSession = Session(found = true, autoCommit = false, savepointError = aborted)
+        assertFalse(PostgresStoredFunctions.listText(abortedSession.connection, g))
+        assertEquals(emptyList(), abortedSession.statements)
+        assertTrue(PostgresStoredFunctions.listText(Session(found = true).connection, g))
+
+        // A rollback to the savepoint that fails too: still none; a missing function is still remembered as none.
+        val m = "${graph}_rb"
+        val missing = Session(
+            found = true, autoCommit = false,
+            error = SQLException("function does not exist", "42883"), rollbackError = SQLException("connection lost", "08006"),
+        )
+        assertFalse(PostgresStoredFunctions.listText(missing.connection, m))
+        val after = Session(found = true)
+        assertFalse(PostgresStoredFunctions.listText(after.connection, m))
+        assertEquals(emptyList(), after.statements)
+    }
+
+    @Test
+    fun `a session found not to call the function of a list's text is asked again once the graph is ensured`() {
+        assertFalse(PostgresStoredFunctions.listText(Session(found = false).connection, graph))
+        PostgresStoredFunctions.ensured(graph)
+        val again = Session(found = true)
+        assertTrue(PostgresStoredFunctions.listText(again.connection, graph))
+        assertEquals(listOf(listTextProbe(graph)), again.statements)
     }
 
     @Test
