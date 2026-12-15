@@ -12,6 +12,7 @@ import org.drivine.backend.sqlite.SqliteSql
 import org.drivine.backend.sqlite.SqliteVersion
 import org.drivine.cypher.sql.CompiledCypher
 import org.drivine.cypher.sql.FailFunction
+import org.drivine.cypher.store.ddl.PostgresDdl
 import org.drivine.logger.StatementLogger
 import org.drivine.mapper.JdbcResultMapper
 import org.drivine.mapper.JdbcRow
@@ -308,9 +309,10 @@ class JdbcConnection(
             return Ran(finalizedSpec, cypher, columns, rows)
         } catch (e: Exception) {
             statementLogger.log(spec, startTime, e)
+            // First, so a function the store says it needs ensuring for is asked of again by the next statement too.
+            if (compiledFromCypher) failFunctionGone(e)
             tablesPending?.takeIf { compiledFromCypher && missingTable(e) }?.let { throw DrivineException("$it ${e.message}", e, spec) }
             if (compiledFromCypher || given.ownStatement) missingStoreFunction(e)?.let { throw DrivineException(it, e, spec) }
-            if (compiledFromCypher) failFunctionGone(e)
             throw e
         }
     }
@@ -346,19 +348,21 @@ class JdbcConnection(
 
     /**
      * Where [e] is Postgres's error for a function there is none of (`42883`), or none the session may execute (`42501`,
-     * its `EXECUTE` revoked), naming the graph's `<graph>_fail`, which a session found the store to keep and which was
-     * dropped or revoked since: the next statement asks again, and is compiled to cast a refusal's message to a number, as
-     * before (see [PostgresStoredFunctions]). Postgres checks `EXECUTE` as a statement starts, so without this a revoke
-     * would fail every statement that calls it, over rows that never reach the refusal too, until the JVM restarts.
+     * its `EXECUTE` revoked), naming the graph's `<graph>_fail` or `<graph>_list_text`, which a session found it should
+     * call and which was dropped or revoked since: the next statement asks again, and is compiled without it, to cast a
+     * refusal's message to a number, or write a list's text out, as before (see [PostgresStoredFunctions]). Postgres checks
+     * `EXECUTE` as a statement starts, so without this a revoke would fail every statement that calls it, over rows that
+     * never reach the refusal too, until the JVM restarts.
      */
     private fun failFunctionGone(e: Exception) {
         if (type != DatabaseType.POSTGRES || e !is java.sql.SQLException) return
-        val name = FailFunction.name(graphName)
-        val gone = when (e.sqlState) {
-            "42883" -> e.message.orEmpty().contains("$name(", ignoreCase = true)
-            // Postgres names it without its arguments: "permission denied for function <graph>_fail".
-            "42501" -> Regex("""function ${Regex.escape(name)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())
-            else -> false
+        val gone = listOf(FailFunction.name(graphName), PostgresDdl.listTextName(graphName)).any { name ->
+            when (e.sqlState) {
+                "42883" -> e.message.orEmpty().contains("$name(", ignoreCase = true)
+                // Postgres names it without its arguments: "permission denied for function <graph>_fail".
+                "42501" -> Regex("""function ${Regex.escape(name)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())
+                else -> false
+            }
         }
         if (gone) PostgresStoredFunctions.dropped(graphName)
     }
@@ -378,6 +382,7 @@ class JdbcConnection(
             DatabaseType.POSTGRES -> CypherCompile.postgres(
                 graphName, spec.statement!!.text, spec.parameters, typed,
                 failStored = { PostgresStoredFunctions.fail(connection, graphName) },
+                listTextStored = { PostgresStoredFunctions.listText(connection, graphName) },
             )
             DatabaseType.ORACLE -> CypherCompile.oracle(
                 graphName, spec.statement!!.text, spec.parameters,

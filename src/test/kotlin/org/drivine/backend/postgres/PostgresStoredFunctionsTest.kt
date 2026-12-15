@@ -1,6 +1,7 @@
 package org.drivine.backend.postgres
 
 import org.drivine.connection.DatabaseType
+import org.drivine.cypher.store.ddl.PostgresFunctionProbes
 import org.drivine.connection.JdbcConnection
 import org.drivine.mapper.JdbcResultMapper
 import org.drivine.query.QuerySpecification
@@ -27,7 +28,8 @@ import kotlin.test.assertTrue
 /**
  * Whether a Postgres session may call the graph's `<graph>_fail` is asked once and remembered: a store that has it until a
  * statement finds it gone, one that has none for [PostgresStoredFunctions.ABSENT_FOR] or until the graph is ensured, and a
- * probe that fails not at all (drivine-cypher-spec#400). No database is needed: a connection records what it is asked.
+ * probe that fails not at all (drivine-cypher-spec#400). So is whether it should call `<graph>_list_text`, the module's
+ * probe giving a row (drivine-cypher-spec#566). No database is needed: a connection records what it is asked.
  */
 class PostgresStoredFunctionsTest {
 
@@ -39,9 +41,17 @@ class PostgresStoredFunctionsTest {
         PostgresStoredFunctions.clock = System::nanoTime
     }
 
-    /** A session of the user [user] that finds the function where [found], and records each statement it prepares; [error] is thrown in place of a row. */
-    private class Session(val found: Boolean, val user: String = "app", val error: SQLException? = null) {
+    /**
+     * A session of the user [user] that finds the function where [found], and records each statement it prepares; [error] is
+     * thrown in place of a row. Its probe of `<graph>_list_text` gives a row where [found]. Where it has a transaction open
+     * ([autoCommit] false), it records each savepoint it sets, rolls back to and releases, as `SAVEPOINT`, `ROLLBACK TO` and
+     * `RELEASE`.
+     */
+    private class Session(val found: Boolean, val user: String = "app", val error: SQLException? = null, val autoCommit: Boolean = true) {
         val statements = mutableListOf<String>()
+        private val savepoint = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(java.sql.Savepoint::class.java)) { _, method, _ ->
+            throw UnsupportedOperationException(method.name)
+        } as java.sql.Savepoint
         private val metaData = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(DatabaseMetaData::class.java)) { _, method, _ ->
             when (method.name) {
                 "getURL" -> "jdbc:postgresql://db/app"
@@ -51,7 +61,8 @@ class PostgresStoredFunctionsTest {
         } as DatabaseMetaData
         private val rows = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(ResultSet::class.java)) { _, method, _ ->
             when (method.name) {
-                "next" -> true
+                // The fail probe always gives a row, whose value is whether it found the function; the list's text's gives one where it should be called.
+                "next" -> statements.last().startsWith("SELECT coalesce(") || found
                 "getBoolean" -> found
                 "close" -> Unit
                 else -> throw UnsupportedOperationException(method.name)
@@ -68,6 +79,10 @@ class PostgresStoredFunctionsTest {
             when (method.name) {
                 "getMetaData" -> metaData
                 "prepareStatement" -> statement.also { statements += args[0] as String }
+                "getAutoCommit" -> autoCommit
+                "setSavepoint" -> savepoint.also { statements += "SAVEPOINT" }
+                "rollback" -> Unit.also { statements += if (args[0] === savepoint) "ROLLBACK TO" else "ROLLBACK ${args[0]}" }
+                "releaseSavepoint" -> Unit.also { statements += if (args[0] === savepoint) "RELEASE" else "RELEASE ${args[0]}" }
                 else -> throw UnsupportedOperationException(method.name)
             }
         } as Connection
@@ -135,14 +150,90 @@ class PostgresStoredFunctionsTest {
         assertFalse(PostgresStoredFunctions.fail(Session(found = false).connection, graph))
     }
 
+    /** The module's probe of whether a session should call the graph's `<graph>_list_text`. */
+    private fun listTextProbe(graph: String) = PostgresFunctionProbes.probes(graph).getValue("listTextStored")
+
+    @Test
+    fun `whether a session should call the graph's function of a list's text is its probe giving a row, asked once`() {
+        val first = Session(found = true)
+        assertTrue(PostgresStoredFunctions.listText(first.connection, graph))
+        assertEquals(listOf(listTextProbe(graph)), first.statements)
+        val again = Session(found = false)
+        assertTrue(PostgresStoredFunctions.listText(again.connection, graph))
+        assertEquals(emptyList(), again.statements)
+
+        // No row, as where JIT would compile it on every call: remembered as no, until ABSENT_FOR has passed.
+        var now = 0L
+        PostgresStoredFunctions.clock = { now }
+        val jit = "${graph}_jit"
+        assertFalse(PostgresStoredFunctions.listText(Session(found = false).connection, jit))
+        val within = Session(found = true)
+        assertFalse(PostgresStoredFunctions.listText(within.connection, jit))
+        assertEquals(emptyList(), within.statements)
+        now += PostgresStoredFunctions.ABSENT_FOR.toNanos()
+        assertTrue(PostgresStoredFunctions.listText(Session(found = true).connection, jit))
+    }
+
+    @Test
+    fun `a probe of the list's text that finds no function is remembered as no, and one that fails otherwise is not remembered`() {
+        listOf("42883", "42501").forEachIndexed { i, state ->
+            val missing = "${graph}_$i"
+            assertFalse(PostgresStoredFunctions.listText(Session(found = true, error = SQLException("no function", state)).connection, missing))
+            val after = Session(found = true)
+            assertFalse(PostgresStoredFunctions.listText(after.connection, missing))
+            assertEquals(emptyList(), after.statements, state)
+        }
+        val aborted = SQLException("ERROR: current transaction is aborted", "25P02")
+        assertFalse(PostgresStoredFunctions.listText(Session(found = true, error = aborted).connection, graph))
+        assertTrue(PostgresStoredFunctions.listText(Session(found = true).connection, graph))
+    }
+
+    @Test
+    fun `in a transaction the probe of the list's text runs within a savepoint, rolled back to where it fails`() {
+        val found = Session(found = true, autoCommit = false)
+        assertTrue(PostgresStoredFunctions.listText(found.connection, graph))
+        assertEquals(listOf("SAVEPOINT", listTextProbe(graph), "RELEASE"), found.statements)
+
+        val missing = Session(found = true, error = SQLException("function does not exist", "42883"), autoCommit = false)
+        assertFalse(PostgresStoredFunctions.listText(missing.connection, "${graph}_m"))
+        assertEquals(listOf("SAVEPOINT", listTextProbe("${graph}_m"), "ROLLBACK TO"), missing.statements)
+
+        // The fail probe reads the catalog alone, and fails for nothing: no savepoint.
+        val fail = Session(found = true, autoCommit = false)
+        assertTrue(PostgresStoredFunctions.fail(fail.connection, graph))
+        assertEquals(listOf(PostgresStoredFunctions.probe(graph)), fail.statements)
+    }
+
+    @Test
+    fun `what a session found of one function is no answer for the other`() {
+        assertTrue(PostgresStoredFunctions.fail(Session(found = true).connection, graph))
+        val listText = Session(found = false)
+        assertFalse(PostgresStoredFunctions.listText(listText.connection, graph))
+        assertEquals(listOf(listTextProbe(graph)), listText.statements)
+    }
+
+    @Test
+    fun `a compiled statement that finds the function of a list's text gone, or refused, has the next asked again`() {
+        assertTrue(PostgresStoredFunctions.listText(Session(found = true).connection, graph))
+        run(SQLException("ERROR: function ${graph.lowercase()}_list_text(jsonb) does not exist", "42883"), cypher = true)
+        assertFalse(PostgresStoredFunctions.listText(Session(found = false).connection, graph))
+
+        val revoked = "${graph}_r"
+        assertTrue(PostgresStoredFunctions.listText(Session(found = true).connection, revoked))
+        run(SQLException("ERROR: permission denied for function ${revoked.lowercase()}_list_text", "42501"), cypher = true, on = revoked)
+        assertFalse(PostgresStoredFunctions.listText(Session(found = false).connection, revoked))
+    }
+
     /** Runs a statement on [graph] that fails with [error], compiled from Cypher where [cypher]. */
-    private fun run(error: SQLException, cypher: Boolean) {
+    private fun run(error: SQLException, cypher: Boolean, on: String = graph) {
         val jdbc = Mockito.mock(Connection::class.java)
         val statement = Mockito.mock(PreparedStatement::class.java)
         `when`(jdbc.prepareStatement(anyString())).thenReturn(statement)
         `when`(statement.execute()).thenThrow(error)
-        val connection = JdbcConnection(jdbc, JdbcResultMapper(), DatabaseType.POSTGRES, graph)
+        val connection = JdbcConnection(jdbc, JdbcResultMapper(), DatabaseType.POSTGRES, on)
         val spec = QuerySpecification.withStatement(if (cypher) cypherStatement("MATCH (n) RETURN n") else sqlStatement("SELECT 1"))
-        assertSame(error, assertFailsWith<SQLException> { connection.query(spec) })
+        val thrown = assertFailsWith<Exception> { connection.query(spec) }
+        // As it is, or as the graph's needing ensuring where the function is one the store layout makes.
+        assertSame(error, thrown as? SQLException ?: thrown.cause)
     }
 }

@@ -14,6 +14,7 @@ import org.drivine.cypher.sql.SqlCypherCompiler
 import org.drivine.cypher.sql.SqlFragment
 import org.drivine.cypher.sql.SqliteCypherCompiler
 import org.drivine.cypher.store.StoreValues
+import org.drivine.cypher.store.ddl.PostgresDdl
 import org.drivine.query.JdbcParameterCoercer
 
 /**
@@ -33,7 +34,9 @@ internal object CypherCompile {
      * [cypher] compiled for Postgres. A refusal as a row reaches it calls the graph's `<graph>_fail`, which fails with the
      * compiler's message alone ([FailFunction], drivine-cypher-spec#400), where the statement has one and [failStored]
      * says the store keeps the function: asked only of such a statement, which is compiled again to cast the message to a
-     * number, as before, where it doesn't. See PostgresStoredFunctions.
+     * number, as before, where it doesn't. `toString()` of a list calls the graph's `<graph>_list_text` where the statement
+     * has one and [listTextStored] says the session should (drivine-cypher-spec#566): asked only of such a statement, which
+     * is compiled again to write the list's text out where it shouldn't. See PostgresStoredFunctions.
      */
     fun postgres(
         graph: String,
@@ -41,11 +44,19 @@ internal object CypherCompile {
         parameters: Map<String, Any?>,
         typed: Boolean = false,
         failStored: () -> Boolean = { false },
+        listTextStored: () -> Boolean = { false },
     ): CompiledCypher = refusing {
         val values = drained(parameters)
-        val compiled = PostgresCypherCompiler(graph, JacksonEncoder).apply { this.failStored = true }.compile(cypher, values, typed)
-        if (!calls(compiled, FailFunction.name(graph)) || failStored()) return@refusing compiled
-        PostgresCypherCompiler(graph, JacksonEncoder).compile(cypher, values, typed)
+        fun compiled(fail: Boolean, listText: Boolean) = PostgresCypherCompiler(graph, JacksonEncoder, listText)
+            .apply { this.failStored = fail }
+            .compile(cypher, values, typed)
+        val first = compiled(fail = true, listText = true)
+        // The list's text first: written out, it may hold a refusal that calls <graph>_fail, so whether the store keeps
+        // that is asked of the statement as it will run.
+        val listText = !calls(first, PostgresDdl.listTextName(graph)) || listTextStored()
+        val compiled = if (listText) first else compiled(fail = true, listText = false)
+        val fail = !calls(compiled, FailFunction.name(graph)) || failStored()
+        if (fail) compiled else compiled(fail = false, listText = listText)
     }
 
     /**
