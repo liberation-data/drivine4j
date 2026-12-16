@@ -70,6 +70,22 @@ class JavaJdbcConnectionProviderConstructorsTest {
     }
 
     @Test
+    void theFormWithEveryParameterBeforeTheJitOptOutSetsEachPostgresSession() throws SQLException {
+        new JdbcConnectionProvider("default", DatabaseType.POSTGRES, dataSource, null, false, "drivine", true,
+            org.drivine.query.QueryLanguage.CYPHER).connect();
+
+        for (String set : JdbcConnectionProvider.POSTGRES_SESSION) verify(statement, times(1)).execute(set);
+    }
+
+    @Test
+    void theFullFormCanLeaveEachPostgresSessionAsItIs() throws SQLException {
+        new JdbcConnectionProvider("default", DatabaseType.POSTGRES, dataSource, null, false, "drivine", true,
+            org.drivine.query.QueryLanguage.CYPHER, false).connect();
+
+        verify(jdbc, never()).createStatement();
+    }
+
+    @Test
     void theFullFormCanLeaveEachSessionAsItIs() throws SQLException {
         new JdbcConnectionProvider("default", DatabaseType.ORACLE, dataSource, null, false, "drivine", false).connect();
 

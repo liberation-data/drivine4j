@@ -172,6 +172,20 @@ class DrivinePropertiesConfigurationTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("paths")
+    fun `a datasource's JIT threshold opt-out is bound from its properties`(path: String, runner: ApplicationContextRunner) {
+        // A Postgres datasource's pool connects as it is registered: the binding is the same on any datasource.
+        runner.withPropertyValues(*neo, "database.datasources.graph.type=FALKORDB", "database.datasources.graph.host=localhost",
+            "database.datasources.graph.sets-jit-threshold=false")
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                val dataSources = context.getBean(DataSourceMap::class.java).dataSources
+                assertThat(dataSources.getValue("graph").setsJitThreshold).isFalse()
+                assertThat(dataSources.getValue("neo").setsJitThreshold).isNull()
+            }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("paths")
     fun `SQL as the default language of a graph engine fails startup and says why`(path: String, runner: ApplicationContextRunner) {
         runner.withPropertyValues(*neo, "database.datasources.neo.default-language=SQL")
             .run { context ->

@@ -155,6 +155,21 @@ class JdbcConnectionProviderTest {
     }
 
     @Test
+    fun `a session of the application's Postgres data source set inside a transaction it leaves open is set again on the next connect`() {
+        // A distributed (JTA) transaction's: Postgres undoes a SET where the transaction it ran in rolls back, so the
+        // session is not taken for set until the SET is committed.
+        `when`(jdbc.autoCommit).thenReturn(false)
+        Mockito.doThrow(SQLException("Cannot set autocommit during a global transaction")).`when`(jdbc).autoCommit = true
+        val provider = JdbcConnectionProvider("default", DatabaseType.POSTGRES, dataSource)
+
+        // As connect() hands out a session once the graph's tables are made, which this transaction would hold.
+        provider.connectUnjudged()
+        provider.connectUnjudged()
+
+        verify(statement, times(2)).execute(JdbcConnectionProvider.POSTGRES_SESSION.single())
+    }
+
+    @Test
     fun `a session of the application's Oracle data source is left as it is when the application asks for that`() {
         JdbcConnectionProvider("default", DatabaseType.ORACLE, dataSource, setsNoAdaptivePlans = false).connect()
 

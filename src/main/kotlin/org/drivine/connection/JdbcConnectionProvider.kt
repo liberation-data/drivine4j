@@ -149,10 +149,11 @@ class JdbcConnectionProvider @JvmOverloads constructor(
         get() = dataSource
 
     /**
-     * Whether [connect] leaves each session of [dataSource] as it is: not Oracle, already set as [ORACLE_SESSION] says (a
-     * pool this provider made, or a HikariCP pool that runs [ORACLE_SESSION_INIT] as it opens a session, as [pooled] makes
-     * one; a pool that runs [NO_ADAPTIVE_PLANS] alone, as an earlier Drivine's did, is set again), or the application asked
-     * for its sessions to be left alone ([setsNoAdaptivePlans]).
+     * Whether [connect] leaves each session of [dataSource] as it is: neither Oracle nor Postgres, already set as
+     * [ORACLE_SESSION] says (a pool this provider made, or a HikariCP pool that runs [ORACLE_SESSION_INIT] as it opens a
+     * session, as [pooled] makes one; a pool that runs [NO_ADAPTIVE_PLANS] alone, as an earlier Drivine's did, is set
+     * again), a Postgres pool this provider made, which opens each session with the JIT threshold, or the application asked
+     * for its sessions to be left alone ([setsNoAdaptivePlans], [setsJitThreshold]).
      */
     private val leavesSessions: Boolean = when (type) {
         DatabaseType.ORACLE -> !setsNoAdaptivePlans || ownsDataSource || (dataSource as? HikariDataSource)?.connectionInitSql == ORACLE_SESSION_INIT
@@ -184,8 +185,15 @@ class JdbcConnectionProvider @JvmOverloads constructor(
             runCatching { connection.close() }.exceptionOrNull()?.let(e::addSuppressed)
             throw e
         }
-        setSessions.add(session)
+        // Postgres undoes a SET where the transaction it ran in rolls back: a session that holds one open is taken for
+        // set only once auto-commit, turned on, has committed it (see [committedSet]).
+        if (type != DatabaseType.POSTGRES || runCatching { connection.autoCommit }.getOrDefault(false)) setSessions.add(session)
         return connection
+    }
+
+    /** Takes a session [withoutAdaptivePlans] set inside the transaction it held open for set, now auto-commit, turned on, has committed it. */
+    private fun committedSet(connection: java.sql.Connection) {
+        if (!leavesSessions) setSessions.add(runCatching { connection.unwrap(java.sql.Connection::class.java) }.getOrNull() ?: connection)
     }
 
     /**
@@ -209,9 +217,9 @@ class JdbcConnectionProvider @JvmOverloads constructor(
     }
 
     /**
-     * A connection from [dataSource], its Oracle session set as [ORACLE_SESSION] says (see [withoutAdaptivePlans]), that
-     * commits each statement run outside a transaction (see [committingEach]). A session whose mode cannot be read is
-     * closed and its error thrown, rather than given out.
+     * A connection from [dataSource], its Oracle or Postgres session set as [ORACLE_SESSION] or [POSTGRES_SESSION] says
+     * (see [withoutAdaptivePlans]), that commits each statement run outside a transaction (see [committingEach]). A session
+     * whose mode cannot be read is closed and its error thrown, rather than given out.
      */
     private fun open(): JdbcConnection {
         val session = withoutAdaptivePlans(dataSource.connection)
@@ -221,6 +229,7 @@ class JdbcConnectionProvider @JvmOverloads constructor(
             runCatching { session.close() }.exceptionOrNull()?.let(e::addSuppressed)
             throw e
         }
+        if (turned) committedSet(session)
         return JdbcConnection(session, JdbcResultMapper(subtypeRegistry), type, graphName, cypherRefusal = cypherRefusal, defaultLanguage = defaultLanguage)
             .also {
                 it.restoresAutoCommit = turned
@@ -393,8 +402,11 @@ class JdbcConnectionProvider @JvmOverloads constructor(
                 return false
             }
             // Turning auto-commit on commits what the session has pending. A connection just had from the pool has
-            // nothing pending: only the provider's own `ALTER SESSION`, which commits nothing.
-            if (!committing) session.autoCommit = true
+            // nothing pending: only the provider's own `ALTER SESSION`, which commits nothing, or its Postgres `SET`.
+            if (!committing) {
+                session.autoCommit = true
+                committedSet(session)
+            }
             val refused = try {
                 graph.ensure(connection)
                 null
