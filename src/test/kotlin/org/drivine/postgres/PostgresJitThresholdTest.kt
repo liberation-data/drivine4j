@@ -1,5 +1,9 @@
 package org.drivine.postgres
 
+import org.drivine.connection.ConnectionProperties
+import org.drivine.connection.ConnectionProviderBuilder
+import org.drivine.connection.DataSourceMap
+import org.drivine.connection.DatabaseRegistry
 import org.drivine.connection.DatabaseType
 import org.drivine.connection.JdbcConnectionProvider
 import org.drivine.manager.NonTransactionalPersistenceManager
@@ -81,6 +85,25 @@ class PostgresJitThresholdTest {
             provider.nativeDriver.connection.use { session -> assertEquals("100000", show(session, "jit_above_cost")) }
         } finally {
             provider.end()
+        }
+    }
+
+    @Test
+    fun `a datasource's properties turn it off, and leave it on where they don't say`() {
+        fun registered(name: String, setsJitThreshold: Boolean?) = ConnectionProviderBuilder(DatabaseRegistry(DataSourceMap())).withProperties(
+            ConnectionProperties(
+                type = DatabaseType.POSTGRES, host = PostgresTestContainer.getConnectionHost(), port = PostgresTestContainer.getConnectionPort(),
+                userName = PostgresTestContainer.getConnectionUsername(), password = PostgresTestContainer.getConnectionPassword(),
+                databaseName = PostgresTestContainer.DATABASE, defaultGraphPath = "jit697", setsJitThreshold = setsJitThreshold,
+            ),
+        ).register(name) as JdbcConnectionProvider
+        for ((setsJitThreshold, expected) in listOf(null to "1e+07", false to "100000")) {
+            val provider = registered("jit697-$setsJitThreshold", setsJitThreshold)
+            try {
+                provider.nativeDriver.connection.use { session -> assertEquals(expected, show(session, "jit_above_cost"), "setsJitThreshold = $setsJitThreshold") }
+            } finally {
+                provider.end()
+            }
         }
     }
 

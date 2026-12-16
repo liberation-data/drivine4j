@@ -757,7 +757,7 @@ it to lower case, so `Contracts` and `contracts` are one graph. The pool is as o
 `pool-max`, `connection-timeout`, `idle-timeout`), and sends a string without a type, so a statement
 casts it as it needs (`stringtype=unspecified`). To use a `DataSource` the application already has:
 `registry.register(JdbcConnectionProvider("graph", DatabaseType.POSTGRES, dataSource, graphName = "drivine"))`.
-Drivine does not configure a `DataSource` it is given: set `stringtype=unspecified` on it yourself, as
+Drivine does not configure a `DataSource` it is given beyond the JIT threshold below: set `stringtype=unspecified` on it yourself, as
 statements written by hand and the test kit's fixtures bind JSON text where a column is `jsonb`. For a
 pool of Drivine's own without the YAML:
 
@@ -794,6 +794,17 @@ is the `stamp` column, returned by a load as `__drivine.stamp`. Deleting a node'
 relationships with it.
 
 **Notes:**
+- Postgres JIT-compiles no statement of Drivine's below a cost of 10 million (`jit_above_cost`;
+  [drivine-cypher-spec#697](https://github.com/liberation-data/drivine-cypher-spec/issues/697)): at Postgres's default,
+  100,000, it JIT-compiled the compiled statements over tens of thousands of rows for no gain, about 17 ms a call. A pool
+  of Drivine's opens each connection with `-c jit_above_cost=10000000` as a startup option, before the URL's own
+  `options`, so a `jit_above_cost` there wins. Where the server or a pooler before it refuses startup options, as
+  PgBouncer does unless its `ignore_startup_parameters` names `options`, the refusal is logged once and each connection
+  is opened without it, and with no `SET` either, which a pooler in transaction mode would hand to another client: set
+  it on the database instead, `ALTER ROLE <user> SET jit_above_cost = 10000000`. On a `DataSource` of the application's,
+  Drivine runs `SET jit_above_cost = 10000000` on each session the first time it takes it. `sets-jit-threshold: false`
+  (`setsJitThreshold(false)` on a `ConnectionProviderBuilder`, `setsJitThreshold = false` to `pooled` or to the
+  provider's constructor) leaves the connections as the URL, the role and the database set them.
 - A statement written by hand is Cypher, compiled as below, unless it is marked SQL with `sqlStatement(...)` or the
   datasource defaults to SQL, as on Oracle. In SQL, parameters are named `$name`; a collection is bound as JSON, for
   `CAST($list AS jsonb)` to read. A `json` or `jsonb` column comes back as a map, so
