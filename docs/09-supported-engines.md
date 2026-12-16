@@ -802,7 +802,8 @@ relationships with it.
   PgBouncer does unless its `ignore_startup_parameters` names `options`, the refusal is logged once and each connection
   is opened without it, and with no `SET` either, which a pooler in transaction mode would hand to another client: set
   it on the database instead, `ALTER ROLE <user> SET jit_above_cost = 10000000`. On a `DataSource` of the application's,
-  Drivine runs `SET jit_above_cost = 10000000` on each session the first time it takes it. `sets-jit-threshold: false`
+  Drivine runs `SET jit_above_cost = 10000000` on each session the first time it takes it, and again each time it takes
+  it inside a transaction of the application's, whose rollback would undo the `SET`. `sets-jit-threshold: false`
   (`setsJitThreshold(false)` on a `ConnectionProviderBuilder`, `setsJitThreshold = false` to `pooled` or to the
   provider's constructor) leaves the connections as the URL, the role and the database set them.
 - A statement written by hand is Cypher, compiled as below, unless it is marked SQL with `sqlStatement(...)` or the

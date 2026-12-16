@@ -91,7 +91,8 @@ class JdbcConnectionProvider @JvmOverloads constructor(
     defaultLanguage: QueryLanguage = QueryLanguage.CYPHER,
     /**
      * Whether [connect] sets each Postgres session of the application's [dataSource] to JIT-compile no statement below a
-     * high threshold, the first time it connects with it (see [POSTGRES_SESSION], drivine-cypher-spec#697). On by default:
+     * high threshold, the first time it connects with it, and again while that is inside a transaction of the application's,
+     * whose rollback would undo it (see [POSTGRES_SESSION], drivine-cypher-spec#697). On by default:
      * Postgres JIT-compiles the compiler's statements over tens of thousands of rows for no gain, a join four times slower.
      * The `SET` reaches only plans made after it. False leaves the application's sessions as it set them: where its
      * connections go through a pooler in transaction mode, whose sessions a `SET` would leave the setting in for another
