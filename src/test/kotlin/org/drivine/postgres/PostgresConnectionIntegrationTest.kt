@@ -8,6 +8,7 @@ import org.drivine.connection.DataSourceMap
 import org.drivine.connection.DatabaseRegistry
 import org.drivine.connection.DatabaseType
 import org.drivine.connection.JdbcConnectionProvider
+import org.drivine.connection.PostgresStartupDataSource
 import org.drivine.query.QuerySpecification
 import org.drivine.query.cypherStatement
 import org.drivine.query.sqlStatement
@@ -160,7 +161,8 @@ class PostgresConnectionIntegrationTest {
             val pool = assertIs<HikariDataSource>((provider as JdbcConnectionProvider).nativeDriver)
             assertEquals(3, pool.maximumPoolSize)
             assertEquals(20_000, pool.connectionTimeout)
-            assertEquals("unspecified", pool.dataSourceProperties.getProperty("stringtype"))
+            // Set on the data source Drivine opens each connection through, with the JIT threshold (drivine-cypher-spec#697).
+            assertEquals(listOf("unspecified", "unspecified"), assertIs<PostgresStartupDataSource>(pool.dataSource).stringTypes())
             val connection = provider.connect()
             try {
                 assertEquals(listOf<Any>("Ada"), connection.query(spec("SELECT \$name", "name" to "Ada")))

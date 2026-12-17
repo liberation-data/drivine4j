@@ -63,6 +63,9 @@ internal class PostgresStartupDataSource private constructor(
     /** For a test: the startup options each of the two data sources opens a connection with, as [of] made them. */
     internal fun optionsSent(): List<String?> = listOf(withOptions, without).map { (it as? PGSimpleDataSource)?.options }
 
+    /** For a test: the `stringtype` each of the two data sources sends strings with, as [of]'s `configure` set it. */
+    internal fun stringTypes(): List<String?> = listOf(withOptions, without).map { (it as? PGSimpleDataSource)?.stringType }
+
     override fun getLogWriter(): PrintWriter? = without.logWriter
     override fun setLogWriter(out: PrintWriter?) { withOptions.logWriter = out; without.logWriter = out }
     override fun setLoginTimeout(seconds: Int) { withOptions.loginTimeout = seconds; without.loginTimeout = seconds }
