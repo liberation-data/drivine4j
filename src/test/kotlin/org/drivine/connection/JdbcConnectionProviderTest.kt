@@ -118,10 +118,90 @@ class JdbcConnectionProviderTest {
     @Test
     fun `a session of a pool the provider made, or of another store, is not set again on connect`() {
         JdbcConnectionProvider("default", DatabaseType.ORACLE, dataSource, ownsDataSource = true).connect()
-        JdbcConnectionProvider("default", DatabaseType.POSTGRES, dataSource).connect()
+        JdbcConnectionProvider("default", DatabaseType.POSTGRES, dataSource, ownsDataSource = true).connect()
         JdbcConnectionProvider("default", DatabaseType.SQLITE, dataSource).connect()
 
         verify(jdbc, never()).createStatement()
+    }
+
+    @Test
+    fun `a session of the application's Postgres data source is set to a high JIT threshold, once`() {
+        val provider = JdbcConnectionProvider("default", DatabaseType.POSTGRES, dataSource)
+
+        provider.connect()
+        provider.connect()
+
+        // drivine-cypher-spec#697: the data source's own connections were opened without Drivine's startup options, so the
+        // threshold is set as Drivine first takes each session, and reaches the plans made after.
+        assertEquals(listOf("SET jit_above_cost = 10000000"), JdbcConnectionProvider.POSTGRES_SESSION)
+        verify(statement, times(1)).execute("SET jit_above_cost = 10000000")
+        verify(statement, times(1)).close()
+    }
+
+    @Test
+    fun `a session of the application's Postgres data source is left as it is when the application asks for that`() {
+        JdbcConnectionProvider("default", DatabaseType.POSTGRES, dataSource, setsJitThreshold = false).connect()
+
+        verify(jdbc, never()).createStatement()
+    }
+
+    @Test
+    fun `a session of the application's Postgres data source that cannot be set is closed, and not given out`() {
+        val refused = SQLException("ERROR: unrecognized configuration parameter", "42704")
+        `when`(statement.execute(JdbcConnectionProvider.POSTGRES_SESSION.single())).thenThrow(refused)
+
+        assertSame(refused, assertFailsWith<SQLException> { JdbcConnectionProvider("default", DatabaseType.POSTGRES, dataSource).connect() })
+        verify(jdbc).close()
+    }
+
+    @Test
+    fun `a session of the application's Postgres data source set inside a transaction it leaves open is set again on the next connect`() {
+        // A distributed (JTA) transaction's: Postgres undoes a SET where the transaction it ran in rolls back, so the
+        // session is not taken for set until the SET is committed.
+        `when`(jdbc.autoCommit).thenReturn(false)
+        Mockito.doThrow(SQLException("Cannot set autocommit during a global transaction")).`when`(jdbc).autoCommit = true
+        val provider = JdbcConnectionProvider("default", DatabaseType.POSTGRES, dataSource)
+
+        // As connect() hands out a session once the graph's tables are made, which this transaction would hold.
+        provider.connectUnjudged()
+        provider.connectUnjudged()
+
+        verify(statement, times(2)).execute(JdbcConnectionProvider.POSTGRES_SESSION.single())
+    }
+
+    @Test
+    fun `a session of the application's Postgres data source already committing each statement is set once, its SET committed as it ran`() {
+        val session = moded(committing = true)
+        val source = Mockito.mock(DataSource::class.java).also { `when`(it.connection).thenReturn(session) }
+        val provider = JdbcConnectionProvider("default", DatabaseType.POSTGRES, source, graphName = "my-graph")
+
+        provider.connect().release()
+        provider.connect().release()
+
+        verify(session, times(1)).createStatement()
+        verify(session, never()).autoCommit = Mockito.anyBoolean()
+    }
+
+    @Test
+    fun `a Spring transaction's Postgres session is set again on each connect, as the transaction's rollback undoes the SET`() {
+        val held = moded(committing = false)
+        val source = Mockito.mock(DataSource::class.java)
+        val provider = JdbcConnectionProvider("default", DatabaseType.POSTGRES, TransactionAwareDataSourceProxy(source), graphName = "my-graph")
+
+        TransactionSynchronizationManager.initSynchronization()
+        TransactionSynchronizationManager.setActualTransactionActive(true)
+        TransactionSynchronizationManager.bindResource(source, ConnectionHolder(held))
+        try {
+            provider.connect().release()
+            provider.connect().release()
+        } finally {
+            TransactionSynchronizationManager.unbindResource(source)
+            TransactionSynchronizationManager.setActualTransactionActive(false)
+            TransactionSynchronizationManager.clearSynchronization()
+        }
+
+        verify(held, times(2)).createStatement()
+        verify(held, never()).autoCommit = Mockito.anyBoolean()
     }
 
     @Test

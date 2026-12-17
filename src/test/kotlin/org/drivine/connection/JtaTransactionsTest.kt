@@ -69,6 +69,8 @@ class JtaTransactionsTest {
         val enlisted = Mockito.mock(java.sql.Connection::class.java).also {
             `when`(it.autoCommit).thenReturn(false)
             `when`(it.prepareStatement(Mockito.anyString())).thenAnswer { Mockito.mock(java.sql.PreparedStatement::class.java) }
+            // The session's JIT threshold, set as Drivine takes it (drivine-cypher-spec#697).
+            `when`(it.createStatement()).thenAnswer { Mockito.mock(java.sql.Statement::class.java) }
             Mockito.doThrow(SQLException("Cannot set autocommit during a distributed transaction")).`when`(it).autoCommit = true
         }
         val source = Mockito.mock(DataSource::class.java).also { `when`(it.connection).thenReturn(enlisted) }
@@ -98,7 +100,11 @@ class JtaTransactionsTest {
      */
     @Test
     fun `a Spring transaction's connection in a JTA transaction marks both the holder and the JTA transaction`() {
-        val held = Mockito.mock(java.sql.Connection::class.java).also { `when`(it.autoCommit).thenReturn(false) }
+        val held = Mockito.mock(java.sql.Connection::class.java).also {
+            `when`(it.autoCommit).thenReturn(false)
+            // The session's JIT threshold, set as Drivine takes it (drivine-cypher-spec#697).
+            `when`(it.createStatement()).thenAnswer { Mockito.mock(java.sql.Statement::class.java) }
+        }
         val source = Mockito.mock(DataSource::class.java)
         val provider = JdbcConnectionProvider("default", DatabaseType.POSTGRES, TransactionAwareDataSourceProxy(source), graphName = "my-graph")
         val holder = ConnectionHolder(held)

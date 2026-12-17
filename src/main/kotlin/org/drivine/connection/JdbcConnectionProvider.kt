@@ -13,6 +13,7 @@ import org.drivine.backend.sqlite.SqliteSchemaGrammar
 import org.drivine.backend.sqlite.SqliteVersion
 import org.drivine.backend.sql.SqlGraph
 import org.drivine.cypher.store.ddl.OracleSession
+import org.drivine.cypher.store.ddl.PostgresSession
 import org.drivine.mapper.JdbcResultMapper
 import org.drivine.mapper.SubtypeRegistry
 import org.drivine.schema.SchemaGrammar
@@ -88,6 +89,17 @@ class JdbcConnectionProvider @JvmOverloads constructor(
      * is taken as Cypher. A statement that names its language, `sqlStatement(...)` or `cypherStatement(...)`, runs as it says.
      */
     defaultLanguage: QueryLanguage = QueryLanguage.CYPHER,
+    /**
+     * Whether [connect] sets each Postgres session of the application's [dataSource] to JIT-compile no statement below a
+     * high threshold, the first time it connects with it, and again while that is inside a transaction of the application's,
+     * whose rollback would undo it (see [POSTGRES_SESSION], drivine-cypher-spec#697). On by default:
+     * Postgres JIT-compiles the compiler's statements over tens of thousands of rows for no gain, a join four times slower.
+     * The `SET` reaches only plans made after it. False leaves the application's sessions as it set them: where its
+     * connections go through a pooler in transaction mode, whose sessions a `SET` would leave the setting in for another
+     * client, or where it sets `jit_above_cost` itself on the role or the database. A pool this provider made opens its
+     * connections with the threshold as a startup option instead (see [pooled]).
+     */
+    private val setsJitThreshold: Boolean = true,
 ) : ConnectionProvider, NativeDriverSource<DataSource> {
 
     /** See the constructor's `defaultLanguage`. */
@@ -138,13 +150,20 @@ class JdbcConnectionProvider @JvmOverloads constructor(
         get() = dataSource
 
     /**
-     * Whether [connect] leaves each session of [dataSource] as it is: not Oracle, already set as [ORACLE_SESSION] says (a
-     * pool this provider made, or a HikariCP pool that runs [ORACLE_SESSION_INIT] as it opens a session, as [pooled] makes
-     * one; a pool that runs [NO_ADAPTIVE_PLANS] alone, as an earlier Drivine's did, is set again), or the application asked
-     * for its sessions to be left alone ([setsNoAdaptivePlans]).
+     * Whether [connect] leaves each session of [dataSource] as it is: neither Oracle nor Postgres, already set as
+     * [ORACLE_SESSION] says (a pool this provider made, or a HikariCP pool that runs [ORACLE_SESSION_INIT] as it opens a
+     * session, as [pooled] makes one; a pool that runs [NO_ADAPTIVE_PLANS] alone, as an earlier Drivine's did, is set
+     * again), a Postgres pool this provider made, which opens each session with the JIT threshold, or the application asked
+     * for its sessions to be left alone ([setsNoAdaptivePlans], [setsJitThreshold]).
      */
-    private val leavesSessions: Boolean =
-        !setsNoAdaptivePlans || type != DatabaseType.ORACLE || ownsDataSource || (dataSource as? HikariDataSource)?.connectionInitSql == ORACLE_SESSION_INIT
+    private val leavesSessions: Boolean = when (type) {
+        DatabaseType.ORACLE -> !setsNoAdaptivePlans || ownsDataSource || (dataSource as? HikariDataSource)?.connectionInitSql == ORACLE_SESSION_INIT
+        DatabaseType.POSTGRES -> !setsJitThreshold || ownsDataSource
+        else -> true
+    }
+
+    /** The statements [withoutAdaptivePlans] runs once in each session of the application's [dataSource]. */
+    private val sessionStatements: List<String> = if (type == DatabaseType.POSTGRES) POSTGRES_SESSION else ORACLE_SESSION
 
     /**
      * The sessions of the application's [dataSource] that [connect] has set, by the driver's connection behind a pool's
@@ -154,21 +173,28 @@ class JdbcConnectionProvider @JvmOverloads constructor(
 
     /**
      * Sets a session of the application's Oracle data source to make no adaptive plan and to compare text by its code
-     * points, once (see [ORACLE_SESSION]). A session that cannot be set is closed and its error thrown, rather than given
-     * out unset.
+     * points (see [ORACLE_SESSION]), or of its Postgres data source to JIT-compile no statement below a high threshold (see
+     * [POSTGRES_SESSION]), once. A session that cannot be set is closed and its error thrown, rather than given out unset.
      */
     private fun withoutAdaptivePlans(connection: java.sql.Connection): java.sql.Connection {
         if (leavesSessions) return connection
         val session = runCatching { connection.unwrap(java.sql.Connection::class.java) }.getOrNull() ?: connection
         if (session in setSessions) return connection
         try {
-            connection.createStatement().use { statement -> ORACLE_SESSION.forEach { statement.execute(it) } }
+            connection.createStatement().use { statement -> sessionStatements.forEach { statement.execute(it) } }
         } catch (e: Exception) {
             runCatching { connection.close() }.exceptionOrNull()?.let(e::addSuppressed)
             throw e
         }
-        setSessions.add(session)
+        // Postgres undoes a SET where the transaction it ran in rolls back: a session that holds one open is taken for
+        // set only once auto-commit, turned on, has committed it (see [committedSet]).
+        if (type != DatabaseType.POSTGRES || runCatching { connection.autoCommit }.getOrDefault(false)) setSessions.add(session)
         return connection
+    }
+
+    /** Takes a session [withoutAdaptivePlans] set inside the transaction it held open for set, now auto-commit, turned on, has committed it. */
+    private fun committedSet(connection: java.sql.Connection) {
+        if (!leavesSessions) setSessions.add(runCatching { connection.unwrap(java.sql.Connection::class.java) }.getOrNull() ?: connection)
     }
 
     /**
@@ -192,9 +218,9 @@ class JdbcConnectionProvider @JvmOverloads constructor(
     }
 
     /**
-     * A connection from [dataSource], its Oracle session set as [ORACLE_SESSION] says (see [withoutAdaptivePlans]), that
-     * commits each statement run outside a transaction (see [committingEach]). A session whose mode cannot be read is
-     * closed and its error thrown, rather than given out.
+     * A connection from [dataSource], its Oracle or Postgres session set as [ORACLE_SESSION] or [POSTGRES_SESSION] says
+     * (see [withoutAdaptivePlans]), that commits each statement run outside a transaction (see [committingEach]). A session
+     * whose mode cannot be read is closed and its error thrown, rather than given out.
      */
     private fun open(): JdbcConnection {
         val session = withoutAdaptivePlans(dataSource.connection)
@@ -204,6 +230,7 @@ class JdbcConnectionProvider @JvmOverloads constructor(
             runCatching { session.close() }.exceptionOrNull()?.let(e::addSuppressed)
             throw e
         }
+        if (turned) committedSet(session)
         return JdbcConnection(session, JdbcResultMapper(subtypeRegistry), type, graphName, cypherRefusal = cypherRefusal, defaultLanguage = defaultLanguage)
             .also {
                 it.restoresAutoCommit = turned
@@ -376,8 +403,11 @@ class JdbcConnectionProvider @JvmOverloads constructor(
                 return false
             }
             // Turning auto-commit on commits what the session has pending. A connection just had from the pool has
-            // nothing pending: only the provider's own `ALTER SESSION`, which commits nothing.
-            if (!committing) session.autoCommit = true
+            // nothing pending: only the provider's own `ALTER SESSION`, which commits nothing, or its Postgres `SET`.
+            if (!committing) {
+                session.autoCommit = true
+                committedSet(session)
+            }
             val refused = try {
                 graph.ensure(connection)
                 null
@@ -462,6 +492,14 @@ class JdbcConnectionProvider @JvmOverloads constructor(
         @JvmField
         val ORACLE_SESSION: List<String> = listOf(NO_ADAPTIVE_PLANS) + OracleSession.STATEMENTS
 
+        /**
+         * Run in each Postgres session of an application's data source, the first time Drivine connects with it: Postgres
+         * JIT-compiles no statement below a high threshold (`PostgresSession`, drivine-cypher-spec#697). A pool Drivine
+         * makes opens each connection with the same as a startup option instead ([PostgresStartupDataSource]).
+         */
+        @JvmField
+        val POSTGRES_SESSION: List<String> = PostgresSession.STATEMENTS
+
         /** [ORACLE_SESSION] as one block, which a pool runs as it opens each session (HikariCP's `connectionInitSql` takes one statement). */
         @JvmField
         val ORACLE_SESSION_INIT: String =
@@ -516,7 +554,15 @@ class JdbcConnectionProvider @JvmOverloads constructor(
         /** The statements the Oracle driver keeps prepared on each connection. */
         private const val STATEMENT_CACHE = 64
 
-        /** A provider over a connection pool of its own, closed by [end]. */
+        /**
+         * A provider over a connection pool of its own, closed by [end].
+         *
+         * On Postgres each connection is opened with a high JIT threshold as a startup option, before the URL's own
+         * `options`, which win (see [PostgresStartupDataSource], drivine-cypher-spec#697); where the server or a pooler before it
+         * refuses startup options, as PgBouncer does by default, without it. [setsJitThreshold] false opens them as the URL
+         * says: for a database whose role or database setting of `jit_above_cost` is to hold, as a startup option is taken
+         * over one.
+         */
         @JvmStatic
         @JvmOverloads
         fun pooled(
@@ -531,9 +577,15 @@ class JdbcConnectionProvider @JvmOverloads constructor(
             subtypeRegistry: SubtypeRegistry? = null,
             graphName: String = DEFAULT_GRAPH,
             defaultLanguage: QueryLanguage = QueryLanguage.CYPHER,
+            setsJitThreshold: Boolean = true,
         ): JdbcConnectionProvider {
             val config = HikariConfig().apply {
-                this.jdbcUrl = jdbcUrl
+                if (type == DatabaseType.POSTGRES && setsJitThreshold) {
+                    // Each connection opened with a high JIT threshold as a startup option, before the URL's own options.
+                    dataSource = PostgresStartupDataSource.of(jdbcUrl, "drivine-$name") { it.stringType = "unspecified" }
+                } else {
+                    this.jdbcUrl = jdbcUrl
+                }
                 this.username = user
                 this.password = password
                 this.poolName = "drivine-$name"
@@ -546,7 +598,8 @@ class JdbcConnectionProvider @JvmOverloads constructor(
                 // statement fails is a connection that failed: the pool closes it, and never hands it out.
                 if (type == DatabaseType.ORACLE) connectionInitSql = ORACLE_SESSION_INIT
                 // A string is sent with no type, as a literal is, so the statement says what it is: `jsonb`, a number, a date.
-                if (type == DatabaseType.POSTGRES) addDataSourceProperty("stringtype", "unspecified")
+                // (Set on the data source above where Drivine opens Postgres's connections itself.)
+                if (type == DatabaseType.POSTGRES && !setsJitThreshold) addDataSourceProperty("stringtype", "unspecified")
             }
             return JdbcConnectionProvider(name, type, HikariDataSource(config), subtypeRegistry, ownsDataSource = true, graphName = graphName, defaultLanguage = defaultLanguage)
         }

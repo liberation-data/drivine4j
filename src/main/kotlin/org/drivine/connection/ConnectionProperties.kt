@@ -31,10 +31,19 @@ data class ConnectionProperties(
      * its provider is built. A statement marked `sqlStatement(...)` or `cypherStatement(...)` runs as it says either way.
      */
     val defaultLanguage: QueryLanguage? = null,
+    /**
+     * On Postgres, whether each connection is opened with a high JIT threshold, `jit_above_cost` at 10 million, as a startup
+     * option (drivine-cypher-spec#697): true where this is null. Postgres JIT-compiles the compiler's statements over tens
+     * of thousands of rows for no gain, a join four times slower. False opens them with no option of Drivine's: for a
+     * database whose role or database setting of `jit_above_cost` is to hold, as a startup option is taken over one. Behind
+     * a pooler that refuses startup options, as PgBouncer does by default, Drivine connects without it either way.
+     */
+    val setsJitThreshold: Boolean? = null,
 ) {
     override fun toString(): String =
         "ConnectionProperties(type=$type, host=$host, port=$port, userName=$userName, password=${password?.let { "***" }}, " +
             "idleTimeout=$idleTimeout, connectionTimeout=$connectionTimeout, poolMax=$poolMax, databaseName=$databaseName, " +
             "defaultGraphPath=$defaultGraphPath, protocol=$protocol, cypherDialect=$cypherDialect, " +
-            "falkorDbTransactionMode=$falkorDbTransactionMode, region=$region, neptuneAuth=$neptuneAuth, defaultLanguage=$defaultLanguage)"
+            "falkorDbTransactionMode=$falkorDbTransactionMode, region=$region, neptuneAuth=$neptuneAuth, defaultLanguage=$defaultLanguage, " +
+            "setsJitThreshold=$setsJitThreshold)"
 }
