@@ -365,7 +365,12 @@ of the label. Graph Bench's hand-written 1-hop walk, at 100,000 people, went fro
   repetition matched. A quantified path pattern's `WHERE` and properties read no variable from outside it on Oracle,
   whose recursive queries read nothing of the row they are in, and hold a subquery only where no variable of its
   `MATCH` or before it is named, and that walks no variable-length relationship or quantified path pattern of its own;
-  on Postgres they may. `CALL { … } IN TRANSACTIONS` is one statement here, applied whole, where a graph
+  on Postgres they may. A `rand()` or `randomUUID()` in a variable-length relationship's or a quantified path
+  pattern's map or `WHERE` is drawn once for each relationship of each row on Postgres and SQLite, so two paths of one
+  row that step over the same relationship share its draw, where Neo4j may draw it for each path: each path matches
+  as often as in Neo4j, but two such paths matching together can differ
+  ([drivine-cypher-spec#867](https://github.com/liberation-data/drivine-cypher-spec/issues/867)). Oracle refuses
+  such a statement. `CALL { … } IN TRANSACTIONS` is one statement here, applied whole, where a graph
   engine commits each batch as it goes. A list of nodes or relationships (`collect(n)`, `nodes(p)`, `[(a)-->(m) | m]`) is given as
   their properties, and unwound to the nodes themselves, so `FOREACH (n IN nodes(p) | SET …)` writes to them; compared,
   indexed, searched with `IN` or iterated, its items are the nodes themselves too, so two with equal properties differ.
