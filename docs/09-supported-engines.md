@@ -794,15 +794,18 @@ is the `stamp` column, returned by a load as `__drivine.stamp`. Deleting a node'
 relationships with it.
 
 **Notes:**
-- Postgres JIT-compiles no statement of Drivine's below a cost of 10 million (`jit_above_cost`;
-  [drivine-cypher-spec#697](https://github.com/liberation-data/drivine-cypher-spec/issues/697)): at Postgres's default,
-  100,000, it JIT-compiled the compiled statements over tens of thousands of rows for no gain, about 17 ms a call. A pool
-  of Drivine's opens each connection with `-c jit_above_cost=10000000` as a startup option, before the URL's own
+- Postgres JIT-compiles no statement of Drivine's (`jit_above_cost` at -1;
+  [drivine-cypher-spec#697](https://github.com/liberation-data/drivine-cypher-spec/issues/697),
+  [#841](https://github.com/liberation-data/drivine-cypher-spec/issues/841)): at Postgres's default, 100,000, it
+  JIT-compiled the compiled statements over tens of thousands of rows for no gain, about 17 ms a call. No threshold is
+  safe, as a compiled statement's planned cost says little of its work: one planned at 6.56e11 ran in 0.2 s without JIT
+  and 39 s with it at a threshold of 10 million. A pool
+  of Drivine's opens each connection with `-c jit_above_cost=-1` as a startup option, before the URL's own
   `options`, so a `jit_above_cost` there wins. Where the server or a pooler before it refuses startup options, as
   PgBouncer does unless its `ignore_startup_parameters` names `options`, the refusal is logged once and each connection
   is opened without it, and with no `SET` either, which a pooler in transaction mode would hand to another client: set
-  it on the database instead, `ALTER ROLE <user> SET jit_above_cost = 10000000`. On a `DataSource` of the application's,
-  Drivine runs `SET jit_above_cost = 10000000` on each session the first time it takes it, and again each time it takes
+  it on the database instead, `ALTER ROLE <user> SET jit_above_cost = -1`. On a `DataSource` of the application's,
+  Drivine runs `SET jit_above_cost = -1` on each session the first time it takes it, and again each time it takes
   it inside a transaction of the application's, whose rollback would undo the `SET`. `sets-jit-threshold: false`
   (`setsJitThreshold(false)` on a `ConnectionProviderBuilder`, `setsJitThreshold = false` to `pooled` or to the
   provider's constructor) leaves the connections as the URL, the role and the database set them.

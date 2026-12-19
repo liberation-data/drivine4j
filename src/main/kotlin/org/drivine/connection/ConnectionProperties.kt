@@ -32,8 +32,8 @@ data class ConnectionProperties(
      */
     val defaultLanguage: QueryLanguage? = null,
     /**
-     * On Postgres, whether each connection is opened with a high JIT threshold, `jit_above_cost` at 10 million, as a startup
-     * option (drivine-cypher-spec#697): true where this is null. Postgres JIT-compiles the compiler's statements over tens
+     * On Postgres, whether each connection is opened with JIT turned off, `jit_above_cost` at -1, as a startup option
+     * (drivine-cypher-spec#697, drivine-cypher-spec#841): true where this is null. Postgres JIT-compiles the compiler's statements over tens
      * of thousands of rows for no gain, a join four times slower. False opens them with no option of Drivine's: for a
      * database whose role or database setting of `jit_above_cost` is to hold, as a startup option is taken over one. Behind
      * a pooler that refuses startup options, as PgBouncer does by default, Drivine connects without it either way.

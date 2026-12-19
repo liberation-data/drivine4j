@@ -14,8 +14,8 @@ import javax.sql.DataSource
 
 /**
  * The Postgres connections of a pool Drivine makes ([JdbcConnectionProvider.pooled]), each opened with the startup options
- * the compiler's statements want ([PostgresSession.OPTIONS]): a JIT threshold high enough that Postgres doesn't JIT-compile
- * a statement for no gain (drivine-cypher-spec#697). A startup option holds for the connection's whole life, a `RESET ALL`
+ * the compiler's statements want ([PostgresSession.OPTIONS]): JIT turned off, `jit_above_cost` at -1, as Postgres would
+ * JIT-compile them for no gain (drivine-cypher-spec#697, drivine-cypher-spec#841). A startup option holds for the connection's whole life, a `RESET ALL`
  * or `DISCARD ALL` included, and is in place before the driver prepares anything, which a `SET` after connecting isn't:
  * Postgres decides JIT as it plans, and a prepared statement keeps its plan.
  *
@@ -26,7 +26,7 @@ import javax.sql.DataSource
  * ("unsupported startup parameter: options", SQLSTATE `08P01`). The first refusal is logged, once, and from then on each
  * connection is opened without Drivine's options and with no `SET` in their place: behind a pooler in transaction mode a
  * session's `SET` would reach another client's statements. There the threshold is the database's to hold, `ALTER ROLE … SET
- * jit_above_cost = 10000000`. The application's own options are sent either way, as it gave them.
+ * jit_above_cost = -1`. The application's own options are sent either way, as it gave them.
  */
 @OptIn(DrivineInternalApi::class)
 internal class PostgresStartupDataSource private constructor(

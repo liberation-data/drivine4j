@@ -94,9 +94,9 @@ class PostgresStartupDataSourceTest {
         val source = PostgresStartupDataSource.of(url, "drivine-test") { it.stringType = "unspecified" }
 
         assertEquals(
-            listOf("-c jit_above_cost=10000000 -c jit_above_cost=500 -c application_name=mine", "-c jit_above_cost=500 -c application_name=mine"),
+            listOf("-c jit_above_cost=-1 -c jit_above_cost=500 -c application_name=mine", "-c jit_above_cost=500 -c application_name=mine"),
             source.optionsSent(),
         )
-        assertEquals(listOf("-c jit_above_cost=10000000", null), PostgresStartupDataSource.of("jdbc:postgresql://localhost/db", "t") {}.optionsSent())
+        assertEquals(listOf("-c jit_above_cost=-1", null), PostgresStartupDataSource.of("jdbc:postgresql://localhost/db", "t") {}.optionsSent())
     }
 }

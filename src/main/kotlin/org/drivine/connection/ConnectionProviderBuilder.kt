@@ -54,7 +54,7 @@ class ConnectionProviderBuilder(
     /** The language of a statement that names none: see [ConnectionProperties.defaultLanguage]. */
     fun defaultLanguage(language: QueryLanguage): ConnectionProviderBuilder = apply { this.defaultLanguage = language }
 
-    /** On Postgres, whether each connection is opened with a high JIT threshold: see [ConnectionProperties.setsJitThreshold]. */
+    /** On Postgres, whether each connection is opened with JIT turned off: see [ConnectionProperties.setsJitThreshold]. */
     fun setsJitThreshold(sets: Boolean): ConnectionProviderBuilder = apply { this.setsJitThreshold = sets }
 
     /** Takes everything [properties] sets. What it leaves null keeps this builder's own default: a pool of 40 and five seconds to connect. */
