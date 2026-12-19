@@ -2,6 +2,7 @@ package org.drivine.backend.postgres
 
 import org.drivine.DrivineException
 import org.drivine.backend.oracle.OracleGraph
+import org.drivine.backend.sql.NeedsEnsuring
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.sql.SQLException
@@ -68,8 +69,8 @@ class PostgresGraphTest {
         val failure = assertThrows<DrivineException> { PostgresGraph("g").ensure { throw RuntimeException(denied) } }
         assertEquals(
             "The graph 'g' needs ensuring by a user with DDL rights: this user may not bring its tables and functions to the " +
-                "store layout ${PostgresGraph.VERSION}, which brought g_to_float, which toFloat() of a text calls - see " +
-                "https://drivine.org/store-layout/18/",
+                "store layout ${PostgresGraph.VERSION}, among them g_to_float, which toFloat() of a text calls - see " +
+                NeedsEnsuring.PAGE,
             failure.message,
         )
         assertSame(denied, failure.cause?.cause)

@@ -804,7 +804,8 @@ relationships with it.
   `options`, so a `jit_above_cost` there wins. Where the server or a pooler before it refuses startup options, as
   PgBouncer does unless its `ignore_startup_parameters` names `options`, the refusal is logged once and each connection
   is opened without it, and with no `SET` either, which a pooler in transaction mode would hand to another client: set
-  it on the database instead, `ALTER ROLE <user> SET jit_above_cost = -1`. On a `DataSource` of the application's,
+  it on the database instead, `ALTER ROLE <user> SET jit_above_cost = -1`. Naming `options` in PgBouncer's
+  `ignore_startup_parameters` doesn't do it: PgBouncer then drops the option, so JIT stays on. On a `DataSource` of the application's,
   Drivine runs `SET jit_above_cost = -1` on each session the first time it takes it, and again each time it takes
   it inside a transaction of the application's, whose rollback would undo the `SET`. `sets-jit-threshold: false`
   (`setsJitThreshold(false)` on a `ConnectionProviderBuilder`, `setsJitThreshold = false` to `pooled` or to the
@@ -843,11 +844,10 @@ relationships with it.
   [liberation-data/drivine#680](https://github.com/liberation-data/drivine/issues/680)). Autoanalyze puts it right on its
   own within about a minute with Postgres's default settings; a read planned before then is slow until it ends.
 - A temporal value is held as a tagged map of its ISO 8601 text and the key it orders by (`{"$t": "datetime", "v": "…", "s": "…"}`), and a year before 1 is numbered, as on Oracle.
-- Compiled Cypher works float arithmetic, `sum()` and `avg()` out in exact decimal (`numeric`), not as doubles,
-  so it is more accurate: `0.1 + 0.2` is `0.3`, where Neo4j gives `0.30000000000000004`. A result differs
-  from a graph engine's only around its 16th significant digit, and still comes back as a float. It shows only
-  where a result is compared for exact equality with one worked out in doubles, which is fragile with floats
-  anyway. A float's text carries no trailing zeros: `toString(4.0 / 2)` is `"2.0"`.
+- Compiled Cypher works float arithmetic and `sum()` out in doubles (`float8`), as Neo4j does: `0.1 + 0.2` is
+  `0.30000000000000004` ([drivine-cypher-spec#793](https://github.com/liberation-data/drivine-cypher-spec/issues/793)).
+  Integers stay exact `numeric`, as Neo4j's longs are. A float's text carries no trailing zeros: `toString(4.0 / 2)`
+  is `"2.0"`.
 - `jsonb` holds no NaN or infinity. A statement given one as a parameter writes it as a number past any double's,
   and works with it as the float it is, as Neo4j does; the rows give it back as that float. A statement that writes
   and is given one is refused, rather than store that number, and so is a save of one, with the same message.

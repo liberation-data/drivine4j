@@ -26,7 +26,9 @@ import javax.sql.DataSource
  * ("unsupported startup parameter: options", SQLSTATE `08P01`). The first refusal is logged, once, and from then on each
  * connection is opened without Drivine's options and with no `SET` in their place: behind a pooler in transaction mode a
  * session's `SET` would reach another client's statements. There the threshold is the database's to hold, `ALTER ROLE … SET
- * jit_above_cost = -1`. The application's own options are sent either way, as it gave them.
+ * jit_above_cost = -1`. Naming `options` in `ignore_startup_parameters` is no fix: PgBouncer then takes the connection and
+ * drops the option, so JIT stays on and nothing is logged. The application's own options are sent either way, as it gave
+ * them.
  */
 @OptIn(DrivineInternalApi::class)
 internal class PostgresStartupDataSource private constructor(
@@ -51,8 +53,8 @@ internal class PostgresStartupDataSource private constructor(
             if (refused.compareAndSet(false, true)) {
                 logger.warn(
                     "Postgres pool '{}': the server, or a pooler before it, refuses startup options ({}). Connecting without " +
-                        "Drivine's, '{}'. Behind PgBouncer, add `options` to its ignore_startup_parameters, or set the " +
-                        "threshold on the database: ALTER ROLE <user> SET jit_above_cost = {}.",
+                        "Drivine's, '{}'. Set the threshold on the database instead: ALTER ROLE <user> SET " +
+                        "jit_above_cost = {}.",
                     poolName, e.message, PostgresSession.OPTIONS, PostgresSession.JIT_ABOVE_COST,
                 )
             }

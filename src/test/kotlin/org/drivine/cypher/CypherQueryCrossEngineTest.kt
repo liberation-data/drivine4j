@@ -1389,13 +1389,16 @@ abstract class CypherQueryContract {
             if (given == kinds(value)) null else "$statement $parameters: $given, not ${kinds(value)}"
         }
         assertEquals(emptyList(), differing)
-        // Not compiled to SQL yet, so they give no integer for a float.
+        // A percentile is compiled to SQL (drivine-cypher-spec#741): a value it picks keeps its kind, an integer one.
         listOf(
             "UNWIND [2.0, 3.0] AS x RETURN percentileDisc(x, 0.5)" to 2.0,
             "UNWIND [1.0, 3.0] AS x RETURN percentileCont(x, 0.5)" to 2.0,
+            "UNWIND [1, 3] AS x RETURN percentileDisc(x, 0.5)" to 1L,
+        ).forEach { (statement, value) -> assertEquals(kinds(value), kinds(query(statement).single()), statement) }
+        // Not compiled to SQL yet, so they give no integer for a float.
+        listOf(
             "UNWIND [1.0, 3.0] AS x RETURN stDevP(x)" to 1.0,
             "UNWIND [1.0, 3.0] AS x RETURN stDev(x)" to 1.4142135623730951,
-            "UNWIND [1, 3] AS x RETURN percentileDisc(x, 0.5)" to 1L,
         ).forEach { (statement, value) ->
             if (compiles) {
                 val failed = assertThrows<Exception>(statement) { query(statement) }.message!!

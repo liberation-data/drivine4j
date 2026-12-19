@@ -63,7 +63,9 @@ class PostgresStartupDataSourceTest {
             val warnings = logged.list.filter { it.level == Level.WARN }
             assertEquals(1, warnings.size)
             assertTrue("ALTER ROLE" in warnings.single().formattedMessage, warnings.single().formattedMessage)
-            assertTrue("ignore_startup_parameters" in warnings.single().formattedMessage)
+            assertTrue("jit_above_cost = -1" in warnings.single().formattedMessage, warnings.single().formattedMessage)
+            // Not PgBouncer's ignore_startup_parameters, which drops the option and leaves JIT on.
+            assertFalse("ignore_startup_parameters" in warnings.single().formattedMessage, warnings.single().formattedMessage)
         } finally {
             logger.detachAppender(logged)
         }

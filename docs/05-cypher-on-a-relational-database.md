@@ -260,9 +260,9 @@ holds each store to the scenarios it passed, one by one, so none can slip back u
 ### Where the stores differ
 
 - A temporal value comes back as its ISO 8601 text, where a graph engine's driver gives a value of its own.
-- [Postgres](09-supported-engines.md#postgres) works float arithmetic, `sum()` and `avg()` out in exact decimal, so it is more accurate:
-  `0.1 + 0.2` is `0.3` there, where doubles give `0.30000000000000004`. A result differs from Neo4j's only around its
-  16th significant digit, and still comes back as a float.
+- [Postgres](09-supported-engines.md#postgres) works float arithmetic and `sum()` out in doubles, as Neo4j does: `0.1 + 0.2`
+  is `0.30000000000000004` there too ([drivine-cypher-spec#793](https://github.com/liberation-data/drivine-cypher-spec/issues/793)).
+  Integers stay exact.
 - [SQLite](09-supported-engines.md#sqlite) adds floats in `sum()` and `avg()` as doubles, as Neo4j does, but corrects for rounding as it
   adds, so a long sum of floats can be more accurate than Neo4j's in its last digit.
 - [Oracle](09-supported-engines.md#oracle) reads an empty text as the other stores do, though its own is null: in `STARTS WITH`,

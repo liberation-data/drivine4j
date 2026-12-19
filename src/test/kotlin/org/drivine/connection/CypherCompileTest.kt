@@ -146,11 +146,11 @@ class CypherCompileTest {
 
     @Test
     fun `a statement compiled again without a function, that then refuses a row, asks of the function of failure then`() {
-        // Without the function of temporal arithmetic, a date's arithmetic in a write is refused by name as the row reaches it:
-        // a refusal the statement compiled with it has none of, which a session without the function of failure may not call.
+        // Without the function of temporal arithmetic, a date's arithmetic in a write is refused by name as the row reaches it,
+        // a refusal a session without the function of failure may not call. (Compiled with it, the statement refuses a year
+        // the store doesn't hold as the row reaches it too, so both call it where it is stored.)
         val cypher = "CREATE (n:CyTemporal {day: date('-0044-03-15') + duration('P1D')}) RETURN toString(n.day)"
         val function = "${graph}_fail("
-        assertFalse(function in CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { true }, failStored = { true }).sql)
         val asked = mutableListOf<String>()
         val missing = CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { false }, failStored = { asked += "fail"; false }).sql
         assertEquals(listOf("fail"), asked)

@@ -1315,8 +1315,6 @@ The key comes back as the node itself, hydrated as a load of its fragment hydrat
 - A key is the value as it is stored, and is ordered, and `min`, `max` and `having` compare it, as Cypher does: a number and a text are two keys, never equal, and every text comes before every number. One instant written at two offsets is two keys, ordered by the instant and then by the offset.
 - Every value is bound as a parameter, and each condition has its own.
 
-On Oracle and Postgres, a `sum` or an `avg` of a `Double` is worked out in exact decimal, so it is more accurate: 0.1 + 0.2 is 0.3 there, where doubles give 0.30000000000000004. It differs from a graph engine's only around its 16th significant digit, and is still a `Double`.
-
 **What is refused**, before anything is sent, where the compiler does not refuse it first: a read with no `key` (a count of everything is `count`); a `@GraphView` as the source; a `where` or a filter that names anything but the source's own properties; `key` on a property declared nullable, and `key` or an aggregate on one that holds a list; a `path` with no hops, to a class that is no `@NodeFragment`, or whose last hop asks for a label the class does not carry.
 
 Not in this version: a view as the source, arithmetic inside `having` or `orderBy` (compute it in `rows`, as `it[votes] - it[likes]`), an aggregate over a related node's property (`@Aggregate` does that for one root), and a keyset `seek` over groups.
