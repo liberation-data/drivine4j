@@ -40,7 +40,9 @@ class SqliteCypherFunctionsTest {
                     "drivine_add('\"a\"', '1'), drivine_add('1.5', '\"b\"'), drivine_add('true', '\"b\"'), drivine_add('1', NULL)"
             ),
         )
-        assertEquals("18446744073709551614", row("SELECT drivine_add('9223372036854775807', '9223372036854775807')"), "past a long, still whole")
+        // Past a long's range an integer sum fails, as on Neo4j (liberation-data/drivine-cypher-spec#822).
+        val failed = assertFailsWith<DrivineException> { row("SELECT drivine_add('9223372036854775807', '9223372036854775807')") }
+        assertTrue(failed.message!!.contains("Integer arithmetic fails past a long's range"), failed.message)
     }
 
     @Test

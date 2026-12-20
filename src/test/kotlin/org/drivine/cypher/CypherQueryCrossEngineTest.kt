@@ -1298,7 +1298,7 @@ abstract class CypherQueryContract {
     @Test
     fun `an integer sum past a long's range is a float, as on Neo4j, and one in range a long`() {
         // #339: Oracle's NUMBER and Postgres's numeric sum exactly, and gave toString(sum(x)) as an integer past a long's range.
-        // A sum past the range is a float there now, as on Neo4j. SQLite's sum() fails where a running total would pass it.
+        // A sum past the range is a float there now, as on Neo4j, and on SQLite, whose sum() failed where a running total passed it (liberation-data/drivine-cypher-spec#843).
         clear()
         seed("CREATE (:S {k: 'a', x: 9223372036854775807}), (:S {k: 'a', x: 1}), (:S {k: 'b', x: 1}), (:S {k: 'b', x: 2})")
         fun kinds(value: Any?): Any? = if (value is List<*>) value.map(::kinds) else value?.let { it to it::class.simpleName }
@@ -1333,18 +1333,13 @@ abstract class CypherQueryContract {
             "MATCH (n:S) WHERE n.k = 'b' RETURN sum(n.x)" to 3L,
         )
         val neo4j = pm.type == DatabaseType.NEO4J
-        val sqlite = pm.type == DatabaseType.SQLITE
-        val expected = within + if (sqlite) emptyList() else past + back.map { (statement, value) -> statement to if (neo4j) value.first else value.second }
+        val expected = within + past + back.map { (statement, value) -> statement to if (neo4j) value.first else value.second }
         // Each that differs, so a store's every difference shows at once.
         val differing = expected.mapNotNull { (statement, value) ->
             val given = kinds(query(statement).single())
             if (given == kinds(value)) null else "$statement: $given, not ${kinds(value)}"
         }
         assertEquals(emptyList(), differing)
-        if (sqlite) (past.map { it.first } + back.map { it.first }).forEach { statement ->
-            val failed = assertThrows<Exception>(statement) { query(statement) }.message!!
-            assertTrue(failed.contains("integer overflow"), "$statement: $failed")
-        }
     }
 
     @Test

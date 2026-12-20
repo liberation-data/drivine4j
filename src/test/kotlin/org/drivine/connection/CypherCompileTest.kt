@@ -22,7 +22,8 @@ class CypherCompileTest {
     private val comparing = "MATCH (c:Claim) WITH [c.a, null] AS l RETURN reduce(acc = true, x IN [[1]] | acc AND x = l) AS same"
 
     /** A moment's arithmetic, which the store's era functions read and write. */
-    private val moments = "RETURN datetime.truncate('second', datetime('2017-10-11T12:31:14+01:00'), {hour: 3}).hour AS h"
+    /** Before 1600, so it is renumbered through the era functions: one from 1600 on is read as it is (drivine-cypher-spec#870). */
+    private val moments = "RETURN datetime.truncate('second', datetime('1517-10-11T12:31:14+01:00'), {hour: 3}).hour AS h"
 
     /** [cypher] compiled with each function kept as [kept] says, and which of them was asked of. */
     private fun compiled(cypher: String, parameters: Map<String, Any?>, kept: Boolean): Pair<String, List<String>> {
@@ -181,7 +182,7 @@ class CypherCompileTest {
     @Test
     fun `each function is asked of apart, so a store with one and not the other keeps calling the one`() {
         val cypher = "MATCH (c:Claim) WITH [c.a, null] AS l RETURN reduce(acc = true, x IN [[1]] | acc AND x = l) AS same, " +
-            "datetime.truncate('second', datetime('2017-10-11T12:31:14+01:00'), {hour: 3}).hour AS h"
+            "datetime.truncate('second', datetime('1517-10-11T12:31:14+01:00'), {hour: 3}).hour AS h"
         val asked = mutableListOf<String>()
         // The era functions kept, nulls-equal not.
         val sql = CypherCompile.oracle(graph, cypher, emptyMap(), { asked += "nullsEqual"; false }, { asked += "era"; true }, { true }).sql
