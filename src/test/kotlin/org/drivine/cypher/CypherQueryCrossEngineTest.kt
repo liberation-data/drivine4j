@@ -911,7 +911,7 @@ abstract class CypherQueryContract {
 
     @Test
     fun `a quotient of floats is written without the zeros its scale leaves`() {
-        // The spec's float arithmetic steps skip Postgres, which works a float out in exact decimal (#188): these it gives as a double does.
+        // A quotient of floats is written as a double is, on Postgres too, which works floats out in doubles (drivine-cypher-spec#793).
         assertEquals(
             listOf(listOf(2.0, 3.5, 2.5, "2.0", "2.5", "3.5")),
             query("RETURN [4.0 / 2, 7 / 2.0, 10.0 / 4, toString(4.0 / 2), toString(10.0 / 4), toString(7 / 2.0)]"),
@@ -1315,7 +1315,7 @@ abstract class CypherQueryContract {
         )
         // Past the range on the way and back in it at the end. Neo4j goes on as a double from the row where a long would
         // overflow, so its answer follows the order the rows come in: a float for these, and a long for [MAX, -1, 1] below.
-        // SQL keeps no order, so Oracle and Postgres tell the total alone, and give a long.
+        // SQL keeps no order, so each SQL store tells the total alone, and gives a long.
         val back = listOf(
             "UNWIND [9223372036854775807, 1, -1] AS x RETURN [sum(x), toString(sum(x))]"
                 to (listOf(9.223372036854776E18, "9.223372036854776E18") to listOf(Long.MAX_VALUE, "9223372036854775807")),

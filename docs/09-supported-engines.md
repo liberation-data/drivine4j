@@ -792,7 +792,7 @@ earlier version of Drivine made in this store layout is brought up to date on fi
 datasource's user may not alter it, ensuring the graph fails saying it needs ensuring by a user with DDL rights, and so
 does a statement that calls `<graph>_to_float` on it, the object manager's own (an order of the
 query DSL by `div()` calls `<graph>_to_float`) as well as Cypher, each naming the
-[layout's page](https://drivine.org/store-layout/18/); ensure it once as its owner. `toString()` of a list is written out
+[layout's page](https://drivine.org/store-layout/19/); ensure it once as its owner. `toString()` of a list is written out
 where it is read, and needs no function of the store. One
 in an earlier layout is judged as on [Oracle](#oracle). A node's stamp
 is the `stamp` column, returned by a load as `__drivine.stamp`. Deleting a node's row deletes its
@@ -1099,7 +1099,8 @@ There is no migration, as SQLite cannot change a table's key in place.
   too. SQLite also corrects for rounding as it adds (Kahan–Babuška summation), so a long sum of floats, or one that
   mixes an integer past 2^53 with a float, can be more accurate than Neo4j's in its last digit: `9007199254740993`
   and `0.5` sum to `9.007199254740994E15`, where Neo4j gives `9.007199254740992E15`. A result still comes back as a
-  float. A `sum()` of integers that passes a long's range fails with `integer overflow`, where Neo4j gives a float.
+  float. A `sum()` of integers whose total passes a long's range is a float, as on Neo4j
+  ([drivine-cypher-spec#843](https://github.com/liberation-data/drivine-cypher-spec/issues/843)).
 - An infinity is the number SQLite's JSON writes for one, and is stored, by a statement and a save alike. Its JSON holds no NaN: a statement given one as
   a parameter writes it as `{"$numberDouble": "NaN"}`, works with it as the float it is, as Neo4j does, and gives it
   back as NaN. A statement that writes and is given NaN is refused, rather than store that map, as is a save of NaN, and one that writes NaN

@@ -152,6 +152,8 @@ class CypherCompileTest {
         // the store doesn't hold as the row reaches it too, so both call it where it is stored.)
         val cypher = "CREATE (n:CyTemporal {day: date('-0044-03-15') + duration('P1D')}) RETURN toString(n.day)"
         val function = "${graph}_fail("
+        val withArithmetic = CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { true }, failStored = { true }).sql
+        assertTrue(function in withArithmetic, withArithmetic)
         val asked = mutableListOf<String>()
         val missing = CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { false }, failStored = { asked += "fail"; false }).sql
         assertEquals(listOf("fail"), asked)
