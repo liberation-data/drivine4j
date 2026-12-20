@@ -173,11 +173,12 @@ private const val repro = "UNWIND [0, 1] AS k WITH k, $list AS l"
 private const val keyed = "$repro WITH k, {l: l} AS m RETURN size(keys(m))"
 
 /**
- * Held for liberation-data/drivine-cypher-spec#244: the min and max of a collected list of moments take Oracle 6.5
- * seconds to hard parse at layout 2 and 13.4 on a CI runner, past the 10 [OracleZonedListSortRunTest.rows] gives, where they
- * took about 1 before it. Given 30 seconds until #244's fix lands, then the 10 again: take this out with it.
+ * Held for liberation-data/drivine-cypher-spec#874: the min and max of a collected list of moments take Oracle 26 to 36
+ * seconds to hard parse since the proleptic Gregorian guards of compiler 0.66 (drivine-cypher-spec#816, #779), past the 10
+ * [OracleZonedListSortRunTest.rows] gives, where 0.62 took about 2. The cost is paid once, on the statement's first parse:
+ * run again it takes milliseconds. Given 120 seconds until #874 is fixed, then the 10 again: take this out with it.
  */
-private const val HELD_FOR_244 = 30L
+private const val HELD_FOR_874 = 120L
 
 /**
  * The statements whose reads of a list stalled Oracle's parse (#331) run in moments, and lists of zoned values sort by their
@@ -249,7 +250,7 @@ class OracleZonedListSortRunTest {
         assertEquals(listOf("[10,9]"), rows("$comprehension RETURN [min(l)[0].hour, max(l)[0].hour]"))
         val collected = "UNWIND [0, 1] AS k UNWIND range(1, 3) AS i WITH k, $at + duration({minutes: i}) AS t WITH k, collect(t) AS l"
         assertEquals(listOf("0", "1"), rows("$collected RETURN k ORDER BY l"))
-        assertEquals(listOf("[10,9]"), rows("$collected RETURN [min(l)[0].hour, max(l)[0].hour]", seconds = HELD_FOR_244))
+        assertEquals(listOf("[10,9]"), rows("$collected RETURN [min(l)[0].hour, max(l)[0].hour]", seconds = HELD_FOR_874))
     }
 
     /**
