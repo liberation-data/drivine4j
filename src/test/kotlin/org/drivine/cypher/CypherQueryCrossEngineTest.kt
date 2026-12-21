@@ -911,7 +911,7 @@ abstract class CypherQueryContract {
 
     @Test
     fun `a quotient of floats is written without the zeros its scale leaves`() {
-        // The spec's float arithmetic steps skip Postgres, which works a float out in exact decimal (#188): these it gives as a double does.
+        // A quotient of floats is written as a double is, on Postgres too, which works floats out in doubles (drivine-cypher-spec#793).
         assertEquals(
             listOf(listOf(2.0, 3.5, 2.5, "2.0", "2.5", "3.5")),
             query("RETURN [4.0 / 2, 7 / 2.0, 10.0 / 4, toString(4.0 / 2), toString(10.0 / 4), toString(7 / 2.0)]"),
@@ -1298,7 +1298,7 @@ abstract class CypherQueryContract {
     @Test
     fun `an integer sum past a long's range is a float, as on Neo4j, and one in range a long`() {
         // #339: Oracle's NUMBER and Postgres's numeric sum exactly, and gave toString(sum(x)) as an integer past a long's range.
-        // A sum past the range is a float there now, as on Neo4j. SQLite's sum() fails where a running total would pass it.
+        // A sum past the range is a float there now, as on Neo4j, and on SQLite, whose sum() failed where a running total passed it (liberation-data/drivine-cypher-spec#843).
         clear()
         seed("CREATE (:S {k: 'a', x: 9223372036854775807}), (:S {k: 'a', x: 1}), (:S {k: 'b', x: 1}), (:S {k: 'b', x: 2})")
         fun kinds(value: Any?): Any? = if (value is List<*>) value.map(::kinds) else value?.let { it to it::class.simpleName }
@@ -1315,7 +1315,7 @@ abstract class CypherQueryContract {
         )
         // Past the range on the way and back in it at the end. Neo4j goes on as a double from the row where a long would
         // overflow, so its answer follows the order the rows come in: a float for these, and a long for [MAX, -1, 1] below.
-        // SQL keeps no order, so Oracle and Postgres tell the total alone, and give a long.
+        // SQL keeps no order, so each SQL store tells the total alone, and gives a long.
         val back = listOf(
             "UNWIND [9223372036854775807, 1, -1] AS x RETURN [sum(x), toString(sum(x))]"
                 to (listOf(9.223372036854776E18, "9.223372036854776E18") to listOf(Long.MAX_VALUE, "9223372036854775807")),
@@ -1333,18 +1333,13 @@ abstract class CypherQueryContract {
             "MATCH (n:S) WHERE n.k = 'b' RETURN sum(n.x)" to 3L,
         )
         val neo4j = pm.type == DatabaseType.NEO4J
-        val sqlite = pm.type == DatabaseType.SQLITE
-        val expected = within + if (sqlite) emptyList() else past + back.map { (statement, value) -> statement to if (neo4j) value.first else value.second }
+        val expected = within + past + back.map { (statement, value) -> statement to if (neo4j) value.first else value.second }
         // Each that differs, so a store's every difference shows at once.
         val differing = expected.mapNotNull { (statement, value) ->
             val given = kinds(query(statement).single())
             if (given == kinds(value)) null else "$statement: $given, not ${kinds(value)}"
         }
         assertEquals(emptyList(), differing)
-        if (sqlite) (past.map { it.first } + back.map { it.first }).forEach { statement ->
-            val failed = assertThrows<Exception>(statement) { query(statement) }.message!!
-            assertTrue(failed.contains("integer overflow"), "$statement: $failed")
-        }
     }
 
     @Test
@@ -1389,13 +1384,16 @@ abstract class CypherQueryContract {
             if (given == kinds(value)) null else "$statement $parameters: $given, not ${kinds(value)}"
         }
         assertEquals(emptyList(), differing)
-        // Not compiled to SQL yet, so they give no integer for a float.
+        // A percentile is compiled to SQL (drivine-cypher-spec#741): a value it picks keeps its kind, an integer one.
         listOf(
             "UNWIND [2.0, 3.0] AS x RETURN percentileDisc(x, 0.5)" to 2.0,
             "UNWIND [1.0, 3.0] AS x RETURN percentileCont(x, 0.5)" to 2.0,
+            "UNWIND [1, 3] AS x RETURN percentileDisc(x, 0.5)" to 1L,
+        ).forEach { (statement, value) -> assertEquals(kinds(value), kinds(query(statement).single()), statement) }
+        // Not compiled to SQL yet, so they give no integer for a float.
+        listOf(
             "UNWIND [1.0, 3.0] AS x RETURN stDevP(x)" to 1.0,
             "UNWIND [1.0, 3.0] AS x RETURN stDev(x)" to 1.4142135623730951,
-            "UNWIND [1, 3] AS x RETURN percentileDisc(x, 0.5)" to 1L,
         ).forEach { (statement, value) ->
             if (compiles) {
                 val failed = assertThrows<Exception>(statement) { query(statement) }.message!!

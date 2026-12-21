@@ -557,7 +557,7 @@ class JdbcConnectionProvider @JvmOverloads constructor(
         /**
          * A provider over a connection pool of its own, closed by [end].
          *
-         * On Postgres each connection is opened with a high JIT threshold as a startup option, before the URL's own
+         * On Postgres each connection is opened with JIT turned off as a startup option, before the URL's own
          * `options`, which win (see [PostgresStartupDataSource], drivine-cypher-spec#697); where the server or a pooler before it
          * refuses startup options, as PgBouncer does by default, without it. [setsJitThreshold] false opens them as the URL
          * says: for a database whose role or database setting of `jit_above_cost` is to hold, as a startup option is taken
@@ -581,7 +581,7 @@ class JdbcConnectionProvider @JvmOverloads constructor(
         ): JdbcConnectionProvider {
             val config = HikariConfig().apply {
                 if (type == DatabaseType.POSTGRES && setsJitThreshold) {
-                    // Each connection opened with a high JIT threshold as a startup option, before the URL's own options.
+                    // Each connection opened with JIT turned off as a startup option, before the URL's own options.
                     dataSource = PostgresStartupDataSource.of(jdbcUrl, "drivine-$name") { it.stringType = "unspecified" }
                 } else {
                     this.jdbcUrl = jdbcUrl

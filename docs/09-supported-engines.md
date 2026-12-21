@@ -792,22 +792,26 @@ earlier version of Drivine made in this store layout is brought up to date on fi
 datasource's user may not alter it, ensuring the graph fails saying it needs ensuring by a user with DDL rights, and so
 does a statement that calls `<graph>_to_float` on it, the object manager's own (an order of the
 query DSL by `div()` calls `<graph>_to_float`) as well as Cypher, each naming the
-[layout's page](https://drivine.org/store-layout/18/); ensure it once as its owner. `toString()` of a list is written out
+[layout's page](https://drivine.org/store-layout/19/); ensure it once as its owner. `toString()` of a list is written out
 where it is read, and needs no function of the store. One
 in an earlier layout is judged as on [Oracle](#oracle). A node's stamp
 is the `stamp` column, returned by a load as `__drivine.stamp`. Deleting a node's row deletes its
 relationships with it.
 
 **Notes:**
-- Postgres JIT-compiles no statement of Drivine's below a cost of 10 million (`jit_above_cost`;
-  [drivine-cypher-spec#697](https://github.com/liberation-data/drivine-cypher-spec/issues/697)): at Postgres's default,
-  100,000, it JIT-compiled the compiled statements over tens of thousands of rows for no gain, about 17 ms a call. A pool
-  of Drivine's opens each connection with `-c jit_above_cost=10000000` as a startup option, before the URL's own
+- Postgres JIT-compiles no statement of Drivine's (`jit_above_cost` at -1;
+  [drivine-cypher-spec#697](https://github.com/liberation-data/drivine-cypher-spec/issues/697),
+  [#841](https://github.com/liberation-data/drivine-cypher-spec/issues/841)): at Postgres's default, 100,000, it
+  JIT-compiled the compiled statements over tens of thousands of rows for no gain, about 17 ms a call. No threshold is
+  safe, as a compiled statement's planned cost says little of its work: one planned at 6.56e11 ran in 0.2 s without JIT
+  and 39 s with it at a threshold of 10 million. A pool
+  of Drivine's opens each connection with `-c jit_above_cost=-1` as a startup option, before the URL's own
   `options`, so a `jit_above_cost` there wins. Where the server or a pooler before it refuses startup options, as
   PgBouncer does unless its `ignore_startup_parameters` names `options`, the refusal is logged once and each connection
   is opened without it, and with no `SET` either, which a pooler in transaction mode would hand to another client: set
-  it on the database instead, `ALTER ROLE <user> SET jit_above_cost = 10000000`. On a `DataSource` of the application's,
-  Drivine runs `SET jit_above_cost = 10000000` on each session the first time it takes it, and again each time it takes
+  it on the database instead, `ALTER ROLE <user> SET jit_above_cost = -1`. Naming `options` in PgBouncer's
+  `ignore_startup_parameters` doesn't do it: PgBouncer then drops the option, so JIT stays on. On a `DataSource` of the application's,
+  Drivine runs `SET jit_above_cost = -1` on each session the first time it takes it, and again each time it takes
   it inside a transaction of the application's, whose rollback would undo the `SET`. `sets-jit-threshold: false`
   (`setsJitThreshold(false)` on a `ConnectionProviderBuilder`, `setsJitThreshold = false` to `pooled` or to the
   provider's constructor) leaves the connections as the URL, the role and the database set them.
@@ -845,11 +849,10 @@ relationships with it.
   [liberation-data/drivine#680](https://github.com/liberation-data/drivine/issues/680)). Autoanalyze puts it right on its
   own within about a minute with Postgres's default settings; a read planned before then is slow until it ends.
 - A temporal value is held as a tagged map of its ISO 8601 text and the key it orders by (`{"$t": "datetime", "v": "…", "s": "…"}`), and a year before 1 is numbered, as on Oracle.
-- Compiled Cypher works float arithmetic, `sum()` and `avg()` out in exact decimal (`numeric`), not as doubles,
-  so it is more accurate: `0.1 + 0.2` is `0.3`, where Neo4j gives `0.30000000000000004`. A result differs
-  from a graph engine's only around its 16th significant digit, and still comes back as a float. It shows only
-  where a result is compared for exact equality with one worked out in doubles, which is fragile with floats
-  anyway. A float's text carries no trailing zeros: `toString(4.0 / 2)` is `"2.0"`.
+- Compiled Cypher works float arithmetic and `sum()` out in doubles (`float8`), as Neo4j does: `0.1 + 0.2` is
+  `0.30000000000000004` ([drivine-cypher-spec#793](https://github.com/liberation-data/drivine-cypher-spec/issues/793)).
+  Integers stay exact `numeric`, as Neo4j's longs are. A float's text carries no trailing zeros: `toString(4.0 / 2)`
+  is `"2.0"`.
 - `jsonb` holds no NaN or infinity. A statement given one as a parameter writes it as a number past any double's,
   and works with it as the float it is, as Neo4j does; the rows give it back as that float. A statement that writes
   and is given one is refused, rather than store that number, and so is a save of one, with the same message.
@@ -1096,7 +1099,8 @@ There is no migration, as SQLite cannot change a table's key in place.
   too. SQLite also corrects for rounding as it adds (Kahan–Babuška summation), so a long sum of floats, or one that
   mixes an integer past 2^53 with a float, can be more accurate than Neo4j's in its last digit: `9007199254740993`
   and `0.5` sum to `9.007199254740994E15`, where Neo4j gives `9.007199254740992E15`. A result still comes back as a
-  float. A `sum()` of integers that passes a long's range fails with `integer overflow`, where Neo4j gives a float.
+  float. A `sum()` of integers whose total passes a long's range is a float, as on Neo4j
+  ([drivine-cypher-spec#843](https://github.com/liberation-data/drivine-cypher-spec/issues/843)).
 - An infinity is the number SQLite's JSON writes for one, and is stored, by a statement and a save alike. Its JSON holds no NaN: a statement given one as
   a parameter writes it as `{"$numberDouble": "NaN"}`, works with it as the float it is, as Neo4j does, and gives it
   back as NaN. A statement that writes and is given NaN is refused, rather than store that map, as is a save of NaN, and one that writes NaN

@@ -13,20 +13,20 @@ import java.sql.SQLException
  */
 internal object NeedsEnsuring {
 
-    /** The store layout whose functions a store made earlier lacks: what the node table's mark names, as `drivine:18`. */
+    /** The store layout whose functions a store made earlier lacks: what the node table's mark names, as `drivine:19`. */
     const val LAYOUT: String = PostgresDdl.VERSION
 
     /** The page that says what the layout [LAYOUT] brought and how a store is brought to it. */
     val PAGE: String = "https://drivine.org/store-layout/${LAYOUT.substringAfter(':')}/"
 
     /**
-     * Why ensuring the graph [graph] failed: its user may not make [function], the function the layout [LAYOUT] brought,
-     * and the rest of the layout.
+     * Why ensuring the graph [graph] failed: its user may not bring it to the layout [LAYOUT], [function], a function a
+     * compiled statement calls, among what that makes.
      */
     fun ensuring(graph: String, function: String): String {
         val calledBy = functions(graph)[function]?.first ?: "a compiled statement"
         return "The graph '$graph' needs ensuring by a user with DDL rights: this user may not bring its tables and functions " +
-            "to the store layout $LAYOUT, which brought $function, which $calledBy calls - see $PAGE"
+            "to the store layout $LAYOUT, among them $function, which $calledBy calls - see $PAGE"
     }
 
     /**

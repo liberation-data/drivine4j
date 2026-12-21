@@ -133,8 +133,8 @@ class JdbcConnectionProviderTest {
 
         // drivine-cypher-spec#697: the data source's own connections were opened without Drivine's startup options, so the
         // threshold is set as Drivine first takes each session, and reaches the plans made after.
-        assertEquals(listOf("SET jit_above_cost = 10000000"), JdbcConnectionProvider.POSTGRES_SESSION)
-        verify(statement, times(1)).execute("SET jit_above_cost = 10000000")
+        assertEquals(listOf("SET jit_above_cost = -1"), JdbcConnectionProvider.POSTGRES_SESSION)
+        verify(statement, times(1)).execute("SET jit_above_cost = -1")
         verify(statement, times(1)).close()
     }
 

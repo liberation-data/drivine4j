@@ -22,7 +22,8 @@ class CypherCompileTest {
     private val comparing = "MATCH (c:Claim) WITH [c.a, null] AS l RETURN reduce(acc = true, x IN [[1]] | acc AND x = l) AS same"
 
     /** A moment's arithmetic, which the store's era functions read and write. */
-    private val moments = "RETURN datetime.truncate('second', datetime('2017-10-11T12:31:14+01:00'), {hour: 3}).hour AS h"
+    /** Before 1600, so it is renumbered through the era functions: one from 1600 on is read as it is (drivine-cypher-spec#870). */
+    private val moments = "RETURN datetime.truncate('second', datetime('1517-10-11T12:31:14+01:00'), {hour: 3}).hour AS h"
 
     /** [cypher] compiled with each function kept as [kept] says, and which of them was asked of. */
     private fun compiled(cypher: String, parameters: Map<String, Any?>, kept: Boolean): Pair<String, List<String>> {
@@ -146,11 +147,13 @@ class CypherCompileTest {
 
     @Test
     fun `a statement compiled again without a function, that then refuses a row, asks of the function of failure then`() {
-        // Without the function of temporal arithmetic, a date's arithmetic in a write is refused by name as the row reaches it:
-        // a refusal the statement compiled with it has none of, which a session without the function of failure may not call.
+        // Without the function of temporal arithmetic, a date's arithmetic in a write is refused by name as the row reaches it,
+        // a refusal a session without the function of failure may not call. (Compiled with it, the statement refuses a year
+        // the store doesn't hold as the row reaches it too, so both call it where it is stored.)
         val cypher = "CREATE (n:CyTemporal {day: date('-0044-03-15') + duration('P1D')}) RETURN toString(n.day)"
         val function = "${graph}_fail("
-        assertFalse(function in CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { true }, failStored = { true }).sql)
+        val withArithmetic = CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { true }, failStored = { true }).sql
+        assertTrue(function in withArithmetic, withArithmetic)
         val asked = mutableListOf<String>()
         val missing = CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { false }, failStored = { asked += "fail"; false }).sql
         assertEquals(listOf("fail"), asked)
@@ -181,7 +184,7 @@ class CypherCompileTest {
     @Test
     fun `each function is asked of apart, so a store with one and not the other keeps calling the one`() {
         val cypher = "MATCH (c:Claim) WITH [c.a, null] AS l RETURN reduce(acc = true, x IN [[1]] | acc AND x = l) AS same, " +
-            "datetime.truncate('second', datetime('2017-10-11T12:31:14+01:00'), {hour: 3}).hour AS h"
+            "datetime.truncate('second', datetime('1517-10-11T12:31:14+01:00'), {hour: 3}).hour AS h"
         val asked = mutableListOf<String>()
         // The era functions kept, nulls-equal not.
         val sql = CypherCompile.oracle(graph, cypher, emptyMap(), { asked += "nullsEqual"; false }, { asked += "era"; true }, { true }).sql

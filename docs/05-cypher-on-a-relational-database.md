@@ -260,18 +260,19 @@ holds each store to the scenarios it passed, one by one, so none can slip back u
 ### Where the stores differ
 
 - A temporal value comes back as its ISO 8601 text, where a graph engine's driver gives a value of its own.
-- [Postgres](09-supported-engines.md#postgres) works float arithmetic, `sum()` and `avg()` out in exact decimal, so it is more accurate:
-  `0.1 + 0.2` is `0.3` there, where doubles give `0.30000000000000004`. A result differs from Neo4j's only around its
-  16th significant digit, and still comes back as a float.
+- [Postgres](09-supported-engines.md#postgres) works float arithmetic and `sum()` out in doubles, as Neo4j does: `0.1 + 0.2`
+  is `0.30000000000000004` there too ([drivine-cypher-spec#793](https://github.com/liberation-data/drivine-cypher-spec/issues/793)).
+  Integers stay exact.
 - [SQLite](09-supported-engines.md#sqlite) adds floats in `sum()` and `avg()` as doubles, as Neo4j does, but corrects for rounding as it
   adds, so a long sum of floats can be more accurate than Neo4j's in its last digit.
 - [Oracle](09-supported-engines.md#oracle) reads an empty text as the other stores do, though its own is null: in `STARTS WITH`,
   `ENDS WITH`, `CONTAINS` and `=~`, in `size()`, `isEmpty()`, `split()` and `replace()`, and as what a text function gives. `size()` of a text past 4,000 bytes counts a
   character past U+FFFF, an emoji say, as 2 ([#729](https://github.com/liberation-data/drivine4j/issues/729)).
-- A `sum()` of integers past a long's range is a float on Oracle and Postgres, as on Neo4j. Neo4j goes on as a
+- A `sum()` of integers past a long's range is a float on each SQL store, as on Neo4j
+  ([drivine-cypher-spec#843](https://github.com/liberation-data/drivine-cypher-spec/issues/843)). Neo4j goes on as a
   double from the row where a long would overflow, so a sum that passes the range on the way and comes back into it,
-  `[9223372036854775807, 1, -1]`, is a float there and a long on Oracle and Postgres, which keep no order and tell the
-  total alone. SQLite fails with `integer overflow` wherever a running total passes the range.
+  `[9223372036854775807, 1, -1]`, is a float there and a long on each SQL store, which keeps no order and tells the
+  total alone.
 - Where Neo4j gives NaN or an infinity from a function (`log(0)`, `sqrt(-1)`), the statement fails on each SQL store. A
   number divided by a float zero is the NaN or infinity Neo4j gives on each (`0.0 / 0.0` is NaN, `$x / 0.0` an
   infinity), and taken `%` by one is NaN. Neo4j fails a division or `%` by an integer zero, but where both numbers are

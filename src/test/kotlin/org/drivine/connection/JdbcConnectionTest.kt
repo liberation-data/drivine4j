@@ -5,6 +5,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import org.drivine.DrivineException
 import org.drivine.backend.postgres.PostgresStoredFunctions
+import org.drivine.backend.sql.NeedsEnsuring
 import org.drivine.mapper.JdbcResultMapper
 import org.drivine.query.QueryLanguage
 import org.drivine.query.QuerySpecification
@@ -166,7 +167,7 @@ class JdbcConnectionTest {
 
     @Test
     fun `a compiled statement that calls a list's text function the store hasn't says the graph needs ensuring, and keeps the store's error`() {
-        val page = "https://drivine.org/store-layout/18/"
+        val page = NeedsEnsuring.PAGE
         val postgres = SQLException("ERROR: function people_list_text(jsonb) does not exist", "42883")
         `when`(statement.execute()).thenThrow(postgres)
         // toString() of a list, written out where it is read, holds a run-time refusal: compiling it asks whether the store
@@ -211,9 +212,16 @@ class JdbcConnectionTest {
         // Worded alike in the three libraries (liberation-data/drivine#946, liberation-data/drivine-python#636).
         val postgres = SQLException("ERROR: function people_to_float(text) does not exist", "42883")
         `when`(statement.execute()).thenThrow(postgres)
+        // toFloat() of a text holds a run-time refusal: compiling it asks whether the store keeps <graph>_fail, a probe keyed
+        // by the connection's URL, which here finds no answer, as a store without it.
+        val metaData = Mockito.mock(java.sql.DatabaseMetaData::class.java)
+        `when`(metaData.url).thenReturn("jdbc:postgresql://mock/people")
+        `when`(metaData.userName).thenReturn("people")
+        `when`(jdbc.metaData).thenReturn(metaData)
+        `when`(statement.executeQuery()).thenThrow(SQLException("no probe here"))
         val onPostgres = JdbcConnection(jdbc, JdbcResultMapper(), DatabaseType.POSTGRES, "people")
         val expected = "The graph 'people' needs ensuring by a user with DDL rights: its function people_to_float, which " +
-            "toFloat() of a text calls, is missing (it came with the store layout drivine:18) - see https://drivine.org/store-layout/18/"
+            "toFloat() of a text calls, is missing (it came with the store layout drivine:18) - see ${NeedsEnsuring.PAGE}"
         val told = assertFailsWith<DrivineException> { onPostgres.query(QuerySpecification.withStatement(cypherStatement("MATCH (n) RETURN toFloat(n.s)"))) }
         assertEquals(expected, told.message)
         assertSame(postgres, told.cause)

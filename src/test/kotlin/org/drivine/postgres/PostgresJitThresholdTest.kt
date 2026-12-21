@@ -41,21 +41,21 @@ class PostgresJitThresholdTest {
         val provider = pooled("jit697a")
         try {
             provider.nativeDriver.connection.use { session ->
-                assertEquals("1e+07", show(session, "jit_above_cost"))
+                assertEquals("-1", show(session, "jit_above_cost"))
                 session.createStatement().use { it.execute("RESET ALL") }
-                assertEquals("1e+07", show(session, "jit_above_cost"), "a startup option is the session's default, which RESET ALL goes back to")
+                assertEquals("-1", show(session, "jit_above_cost"), "a startup option is the session's default, which RESET ALL goes back to")
                 session.createStatement().use { it.execute("DISCARD ALL") }
-                assertEquals("1e+07", show(session, "jit_above_cost"))
+                assertEquals("-1", show(session, "jit_above_cost"))
                 // pgjdbc prepares a statement on the server from its fifth run, and keeps its plan: the threshold is
                 // already in place for it.
                 session.prepareStatement("SELECT current_setting('jit_above_cost')").use { ps ->
-                    repeat(8) { ps.executeQuery().use { rs -> rs.next(); assertEquals("1e+07", rs.getString(1), "run ${it + 1}") } }
+                    repeat(8) { ps.executeQuery().use { rs -> rs.next(); assertEquals("-1", rs.getString(1), "run ${it + 1}") } }
                 }
             }
             // And on the connections Drivine hands out, every one of the pool's.
             val sessions = (1..3).map { provider.nativeDriver.connection }
             try {
-                sessions.forEach { assertEquals("1e+07", show(it, "jit_above_cost")) }
+                sessions.forEach { assertEquals("-1", show(it, "jit_above_cost")) }
             } finally {
                 sessions.forEach { it.close() }
             }
@@ -97,7 +97,7 @@ class PostgresJitThresholdTest {
                 databaseName = PostgresTestContainer.DATABASE, defaultGraphPath = "jit697", setsJitThreshold = setsJitThreshold,
             ),
         ).register(name) as JdbcConnectionProvider
-        for ((setsJitThreshold, expected) in listOf(null to "1e+07", false to "100000")) {
+        for ((setsJitThreshold, expected) in listOf(null to "-1", false to "100000")) {
             val provider = registered("jit697-$setsJitThreshold", setsJitThreshold)
             try {
                 provider.nativeDriver.connection.use { session -> assertEquals(expected, show(session, "jit_above_cost"), "setsJitThreshold = $setsJitThreshold") }
@@ -117,7 +117,7 @@ class PostgresJitThresholdTest {
         fun threshold(provider: JdbcConnectionProvider): Any? =
             NonTransactionalPersistenceManager(provider, provider.name, DatabaseType.POSTGRES, SubtypeRegistry())
                 .query(QuerySpecification.withStatement(sqlStatement("SHOW jit_above_cost"))).single()
-        assertEquals("1e+07", threshold(JdbcConnectionProvider("jit697d", DatabaseType.POSTGRES, dataSource, graphName = "jit697")))
+        assertEquals("-1", threshold(JdbcConnectionProvider("jit697d", DatabaseType.POSTGRES, dataSource, graphName = "jit697")))
         assertEquals("100000", threshold(JdbcConnectionProvider("jit697e", DatabaseType.POSTGRES, dataSource, graphName = "jit697", setsJitThreshold = false)))
     }
 }

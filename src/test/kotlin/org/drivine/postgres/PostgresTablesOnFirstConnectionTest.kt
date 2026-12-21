@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.drivine.DrivineException
 import org.drivine.backend.postgres.PostgresGraph
+import org.drivine.backend.sql.NeedsEnsuring
 import org.drivine.connection.DatabaseType
 import org.drivine.connection.JdbcConnectionProvider
 import org.drivine.connection.TablesOnFirstConnectionContract
@@ -105,7 +106,7 @@ class PostgresTablesOnFirstConnectionTest : TablesOnFirstConnectionContract() {
         val provider = readOnly(graph)
         try {
             val reader = NonTransactionalPersistenceManager(provider, provider.name, provider.type, SubtypeRegistry())
-            val page = "see https://drivine.org/store-layout/18/"
+            val page = "see ${NeedsEnsuring.PAGE}"
             val ensuring = assertFailsWith<DrivineException> { PostgresGraph.ensured(reader) }
             assertTrue(ensuring.message!!.startsWith("The graph 'drivine' needs ensuring by a user with DDL rights:"), ensuring.message)
             assertTrue("drivine_to_float" in ensuring.message!! && ensuring.message!!.endsWith(page), ensuring.message)

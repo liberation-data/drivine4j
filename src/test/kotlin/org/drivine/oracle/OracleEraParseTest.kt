@@ -67,13 +67,13 @@ class OracleEraParseTest {
             "UNWIND [0, 1] AS k UNWIND range(1, 3) AS i WITH k, $at + duration({minutes: i}) AS t WITH k, collect(t) AS l RETURN [min(l)[0].hour, max(l)[0].hour]",
         )
         assertEquals(listOf(listOf(10L, 9L)), rows)
-        assertTrue(ms < ZLS_HELD_FOR_244, "hard parse took $ms ms, over $ZLS_HELD_FOR_244 ms")
+        assertTrue(ms < FIRST_PARSE_HELD_FOR_874, "hard parse took $ms ms, over $FIRST_PARSE_HELD_FOR_874 ms")
     }
 
     @Test
     fun `a moment two CALLs deep is planned in a minute and a half`() {
         // 28 seconds on a fast machine, 51 on a CI runner; 72 renumbered inline on a fast machine. A fallback to inline SQL
-        // is caught by `parsed`'s check that the statement calls the era functions, and, once #244's hold is out, by ZLS_BOUND.
+        // is caught by `parsed`'s check that the statement calls the era functions, and, once #874's hold is out, by ZLS_BOUND.
         val (ms, rows) = parsed(
             "MATCH (n:CyTemporal) CALL { WITH n CALL { WITH n RETURN n.day + duration('P1D') AS e } RETURN e AS d } RETURN (d + duration('P1D')).day",
         )
@@ -95,10 +95,12 @@ class OracleEraParseTest {
         const val ZLS_BOUND = 3_500L
 
         /**
-         * Held for liberation-data/drivine-cypher-spec#244: layout 2 took this parse from about 1 second to 6.5 (13.4 on a CI
-         * runner), past [ZLS_BOUND]. Bounded by this until #244's fix lands, then by [ZLS_BOUND] again: take this out with it.
+         * Held for liberation-data/drivine-cypher-spec#874: since the proleptic Gregorian guards of compiler 0.66
+         * (drivine-cypher-spec#816, #779) Oracle takes this parse 26 to 36 seconds, past [ZLS_BOUND], where 0.62 took about 7.
+         * It is paid once, on the first parse of the statement's text: run again, on the same connection or another, the
+         * statement takes milliseconds with no hard parse. Bounded by this until #874 is fixed, then by [ZLS_BOUND] again.
          */
-        const val ZLS_HELD_FOR_244 = 30_000L
+        const val FIRST_PARSE_HELD_FOR_874 = 120_000L
         const val CALL_BOUND = 90_000L
         const val TRUNC_BOUND = 90_000L
     }

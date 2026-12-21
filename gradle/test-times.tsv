@@ -16,7 +16,7 @@ org.drivine.cypher.CypherQueryPostgresTest	57.2	0.0	0.0
 org.drivine.cypher.CypherQuerySqliteTest	9.7	19.2	0.8
 org.drivine.cypher.CypherTemporalNeo4jTest	5.8	17.9	0.0
 org.drivine.cypher.CypherTemporalOracleTest	0.0	0.0	71.1
-org.drivine.cypher.CypherTemporalOracleWithoutEraTest	0.0	0.0	150.7
+org.drivine.cypher.CypherTemporalOracleWithoutEraTest	0.0	0.0	719.8
 org.drivine.cypher.CypherTemporalPostgresTest	7.5	0.0	0.0
 org.drivine.cypher.CypherTemporalSqliteTest	2.2	1.5	0.0
 org.drivine.cypher.CypherWriteNeo4jTest	28.0	11.0	0.0

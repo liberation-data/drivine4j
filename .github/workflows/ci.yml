@@ -158,11 +158,14 @@ jobs:
   test-oracle:
     name: test (Oracle, ${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.part == 'nightly' && 75 || 45 }}
+    # A shard runs its classes whole. CypherTemporalOracleWithoutEraTest, the heaviest class, took about 45 minutes alone on
+    # compiler 0.67.0 and 0.67.1 and about 6 on the test box on 0.67.2 (drivine4j#1006): the weights still give it a shard of
+    # its own, and the shards keep an hour and a quarter, the room a compiler's slower first parse needs.
+    timeout-minutes: ${{ matrix.part == 'spring' && 45 || 75 }}
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((inputs.full || github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '["1/2", "2/2", "spring", "nightly"]' || '["1/2", "2/2", "spring"]') }}
+        part: ${{ fromJSON((inputs.full || github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '["1/3", "2/3", "3/3", "spring", "nightly"]' || '["1/3", "2/3", "3/3", "spring"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/test-part
