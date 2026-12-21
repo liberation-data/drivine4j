@@ -104,6 +104,7 @@ abstract class CypherQueryContract {
         val roleAsFloat = role.toDouble()
         val titles = rows("MATCH (:Person)-[r:ACTED_IN]->(m) RETURN [id(r), m.title]")
             .map { row -> (row as List<*>).let { (it[0] as Number).toLong() to it[1] as String } }
+        assertTrue(role to "The Matrix" in titles, "the role's own relationship is among $titles")
         assertEquals(
             titles.filter { (id, _) -> id == roleAsFloat.toLong() }.map { it.second },
             rows("MATCH (p:Person)-[r:ACTED_IN]->(m) WHERE id(r) = \$id RETURN m.title", "id" to roleAsFloat),
