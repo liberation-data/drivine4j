@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Publishes the Cypher compiler that gradle/cypher-compiler.properties pins into .compiler-repo, the Maven repository
 # in this checkout that the build reads it from, unless it is there already: a release is fetched from Maven
-# Central (or maven.liberation-data.com), a commit between releases is built. CI runs this before Gradle; run it once
-# in a new checkout, and again after the pin moves.
+# Central (its Google mirror first, or maven.liberation-data.com), a commit between releases is built. CI runs this
+# before Gradle; run it once in a new checkout, and again after the pin moves.
 #
 #   scripts/compiler-local.sh [<drivine-cypher-spec checkout>]
 #
@@ -27,8 +27,10 @@ case "$version" in
       echo "compiler-local: $version is in .compiler-repo"
       exit 0
     fi
-    # From Maven Central, or else from Drivine's own repository, which has each release first (the same bytes).
-    for source in "${COMPILER_LOCAL_CENTRAL:-https://repo.maven.apache.org/maven2}|Maven Central" "${COMPILER_LOCAL_DRIVINE:-https://maven.liberation-data.com}|maven.liberation-data.com"; do
+    # From Google's mirror of Maven Central, which doesn't refuse a CI runner as Central does now and then, then from
+    # Maven Central, for a release the mirror hasn't yet, or else from Drivine's own repository, which has each release
+    # first (the same bytes).
+    for source in "${COMPILER_LOCAL_MIRROR:-https://maven-central.storage-download.googleapis.com/maven2}|Google's mirror of Maven Central" "${COMPILER_LOCAL_CENTRAL:-https://repo.maven.apache.org/maven2}|Maven Central" "${COMPILER_LOCAL_DRIVINE:-https://maven.liberation-data.com}|maven.liberation-data.com"; do
       base="${source%%|*}/org/drivine" name="${source#*|}"
       fetched=$(mktemp -d)
       fetch() { mkdir -p "$fetched/$1/$version" && curl -fsSL --retry 8 -o "$fetched/$1/$version/$1-$version.$2" "$base/$1/$version/$1-$version.$2"; }

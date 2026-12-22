@@ -277,10 +277,11 @@ jobs:
           unzip -q "$RUNNER_TEMP/jbang.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/jbang-$JBANG_VERSION/bin" >> "$GITHUB_PATH"
       # From the repository's root, where JBang finds jbang-catalog.json's alias as it finds it in the repository's
-      # catalog for a user. The Cypher compiler a commit pins may be a commit's build, in .compiler-repo.
+      # catalog for a user. The Cypher compiler a commit pins may be a commit's build, in .compiler-repo. Google's mirror of
+      # Maven Central before Central, as the Gradle build reads them: Central refuses a CI runner now and then (429).
       - name: Run the CLI with JBang
         run: |
-          repos="mavenlocal,mavencentral,compiler=file://$PWD/.compiler-repo"
+          repos="mavenlocal,centralmirror=https://maven-central.storage-download.googleapis.com/maven2/,mavencentral,compiler=file://$PWD/.compiler-repo"
           version=$(sed -n "s/^version = '\([^']*\)'[[:space:]]*$/\1/p" build.gradle)
           out=$(jbang --repos "$repos" drivine --version)
           echo "$out"

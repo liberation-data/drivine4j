@@ -4,7 +4,11 @@ plugins {
     kotlin("jvm") version "2.2.20"
     application
 }
-repositories { mavenCentral() }
+// Google's mirror of Maven Central first, as drivine4j's build does: Central refuses a CI runner now and then.
+repositories {
+    maven("https://maven-central.storage-download.googleapis.com/maven2/")
+    mavenCentral()
+}
 dependencies {
     implementation("org.drivine:drivine4j:0.7.0")
     implementation("org.slf4j:slf4j-simple:2.0.13")

@@ -1,3 +1,13 @@
+// The plugins' repositories: Google's mirror of Maven Central first, as build.gradle's are, then the Plugin Portal, whose
+// plugins' jars are on Central.
+pluginManagement {
+	repositories {
+		maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+		gradlePluginPortal()
+		mavenCentral()
+	}
+}
+
 rootProject.name = 'drivine4j'
 
 // Code generation modules
