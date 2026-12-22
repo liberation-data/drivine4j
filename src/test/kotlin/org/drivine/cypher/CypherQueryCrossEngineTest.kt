@@ -99,7 +99,16 @@ abstract class CypherQueryContract {
         assertEquals(listOf("Hugo", "Laurence"), rows("MATCH (p:Person) WHERE NOT id(p) IN \$ids $names", "ids" to listOf(keanu, carrie, "x")))
         assertEquals(listOf("Carrie", "Keanu"), rows("MATCH (p:Person) WHERE id(p) = \$id OR p.name = 'Carrie' $names", "id" to keanu))
         assertEquals(listOf("Carrie", "Keanu"), rows("MATCH (p:Person) WHERE id(p) = \$id OR id(p) IN \$ids $names", "id" to "x", "ids" to mixed))
-        assertEquals(listOf("The Matrix"), rows("MATCH (p:Person)-[r:ACTED_IN]->(m) WHERE id(r) = \$id RETURN m.title", "id" to role.toDouble()))
+        // Neo4j 2026.11 numbers relationships from 2^60, past where a float holds every whole number: there the id as a
+        // float is the whole number nearest it, which another relationship, or none, may have.
+        val roleAsFloat = role.toDouble()
+        val titles = rows("MATCH (:Person)-[r:ACTED_IN]->(m) RETURN [id(r), m.title]")
+            .map { row -> (row as List<*>).let { (it[0] as Number).toLong() to it[1] as String } }
+        assertTrue(role to "The Matrix" in titles, "the role's own relationship is among $titles")
+        assertEquals(
+            titles.filter { (id, _) -> id == roleAsFloat.toLong() }.map { it.second },
+            rows("MATCH (p:Person)-[r:ACTED_IN]->(m) WHERE id(r) = \$id RETURN m.title", "id" to roleAsFloat),
+        )
         assertEquals(
             listOf("Johnny Mnemonic", "The Matrix", "The Matrix Reloaded"),
             rows("MATCH (p:Person)-[:ACTED_IN]->(m) WHERE id(p) = \$id RETURN m.title ORDER BY m.title", "id" to keanu),
