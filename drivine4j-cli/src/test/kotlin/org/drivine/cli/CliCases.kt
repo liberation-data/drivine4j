@@ -30,6 +30,14 @@ fun runCli(args: List<String>, env: Map<String, String> = emptyMap(), stdin: Str
     return CliRun(exit, out.toString(), err.toString())
 }
 
+/**
+ * How long one run of the binary may take: a case of the spec is one run, all its steps. 15 minutes, not 5: on Oracle,
+ * temporal.yaml's "Values worked out beside values stored, compared whole" takes about 250 s on the test box with
+ * compiler 0.67.2, nearly all of it Oracle's first parse of its statements (liberation-data/drivine-cypher-spec#874), and
+ * a CI runner past five minutes. It completes; a run that hangs still fails here.
+ */
+private const val RUN_MINUTES = 15L
+
 /** The binary the tests run, where `DRIVINE_CLI_BINARY` names one: see README.md. */
 private val CLI_BINARY: String? = System.getenv("DRIVINE_CLI_BINARY")?.ifBlank { null }
 
@@ -42,9 +50,9 @@ private fun runBinary(binary: String, args: List<String>, env: Map<String, Strin
         val process = builder.start()
         // Closed, so a run given no stdin reads an empty one, as from a pipe with nothing in it.
         process.outputStream.use { it.write(stdin.orEmpty().toByteArray(Charsets.UTF_8)) }
-        if (!process.waitFor(5, TimeUnit.MINUTES)) {
+        if (!process.waitFor(RUN_MINUTES, TimeUnit.MINUTES)) {
             process.destroyForcibly()
-            fail("$binary ${args.joinToString(" ")} ran past five minutes")
+            fail("$binary ${args.joinToString(" ")} ran past $RUN_MINUTES minutes")
         }
         return CliRun(process.exitValue(), out.readText(Charsets.UTF_8), err.readText(Charsets.UTF_8))
     } finally {
