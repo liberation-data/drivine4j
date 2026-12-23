@@ -167,8 +167,20 @@ class SearchSpecTest {
     @Test
     fun `each search of the file has a model class to load`() {
         val spec = SearchSpec.spec
-        (spec.cases.flatMap { case -> case.steps.map { it.search.label to it.search.properties } } + (spec.ranking.search.label to spec.ranking.search.properties))
+        (spec.cases.flatMap { case -> case.steps.map { it.search.label to it.search.properties } } + (spec.ranking.search.label to spec.ranking.search.properties) +
+            spec.writes.steps.mapNotNull { step -> step.search?.let { it.label to it.properties } } + (spec.writes.index.label to spec.writes.index.properties))
             .forEach { assertContains(SearchSpecContract.MODELS.keys, it) }
+    }
+
+    @Test
+    fun `a step of the writes is one of a write, a plain write and a search, and only a search gives ids`() {
+        val writes = SearchSpec.spec.writes
+        assertTrue(writes.steps.any { it.plain != null } && writes.steps.any { it.write != null } && writes.steps.any { it.search != null })
+        assertThrows<IllegalArgumentException> { SearchSpec.WriteStep() }
+        assertThrows<IllegalArgumentException> { SearchSpec.WriteStep(write = "CREATE (:Note)", search = search, ids = emptyList()) }
+        assertThrows<IllegalArgumentException> { SearchSpec.WriteStep(search = search) }
+        assertThrows<IllegalArgumentException> { SearchSpec.WriteStep(write = "CREATE (:Note)", ids = emptyList()) }
+        assertThrows<UnrecognizedPropertyException> { SearchSpec.yaml.readValue<SearchSpec.WriteStep>("{write: 'CREATE (:Note)', sql: x}") }
     }
 
     @Test
