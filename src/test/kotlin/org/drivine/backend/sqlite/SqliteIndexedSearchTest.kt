@@ -136,6 +136,36 @@ class SqliteIndexedSearchTest {
         assertLeftAsFound()
     }
 
+    private fun failingSearch(): SqliteIndexedSearch = SqliteIndexedSearch(
+        "SELECT 1", listOf("INSERT INTO t VALUES (1)"), rowsOf("indexed").let { QuerySpecification.withStatement(sqlStatement("SELECT * FROM missing")) as QuerySpecification<Map<*, *>> },
+        rowsOf("unindexed"), { false },
+    )
+
+    @Test
+    fun `a search's own statement that fails rolls back its transaction and its catch-up, and the connection is left as found`() {
+        assertFailsWith<SQLException> { failingSearch().rows(connection) }
+        assertEquals(0, written())
+        assertLeftAsFound()
+    }
+
+    @Test
+    fun `in a caller's transaction a search's own statement that fails rolls back to its savepoint, and the transaction goes on`() {
+        connection.startTransaction()
+        driver { it.createStatement().use { s -> s.execute("INSERT INTO t VALUES (0)") } }
+        assertFailsWith<SQLException> { failingSearch().rows(connection) }
+        assertEquals(1, written(), "the caller's write is kept, the catch-up's undone")
+        assertNoSavepointLeft()
+        connection.rollbackTransaction()
+        assertLeftAsFound()
+    }
+
+    @Test
+    fun `a behind that fails fails the search and leaves the connection as found`() {
+        val search = SqliteIndexedSearch("SELECT * FROM missing", listOf(failing), rowsOf("indexed"), rowsOf("unindexed"), { true })
+        assertFailsWith<SQLException> { search.rows(connection) }
+        assertLeftAsFound()
+    }
+
     private fun assertNoSavepointLeft() {
         val released = runCatching { driver { it.createStatement().use { s -> s.execute("RELEASE drivine_search") } } }
         assertContains(released.exceptionOrNull()?.message.orEmpty(), "no such savepoint")
