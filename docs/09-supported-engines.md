@@ -1141,9 +1141,18 @@ There is no migration, as SQLite cannot change a table's key in place.
   partial index over the property for the nodes of one label.
 - `matches` takes a regular expression in Java's dialect, matched against the whole value. A leading
   `(?i)` ignores case.
-- A vector index and a full-text index are recorded and nothing is made for them: `loadNearest` and
-  `loadMatching` measure every node of the label, and are exact. `loadMatching` scores by BM25, as
-  Postgres does.
+- A vector index is recorded and nothing is made for it: `loadNearest` measures every node of the
+  label, and is exact. `loadMatching` scores by BM25, as Postgres does. A full-text index is an FTS5
+  table of each node's words, which the node table's triggers keep, SQL alone, so a store a plain
+  `sqlite3` writes is kept too (SQLite 3.43 or later, built with FTS5, for every library and tool
+  that writes the store). A search through it reads each word's counts from the table, and scores
+  each node as it would without it, to the last bit. It first catches the table up with the nodes
+  written since, in one snapshot of the store with its read: in a transaction of its own (`BEGIN
+  DEFERRED`), or a savepoint inside the caller's. The catch-up asks for the write lock without
+  waiting for it: on a connection that can't write, or while another connection holds the lock, the
+  search reads every node of the label instead, at once, and finds and scores the same nodes. After a
+  bulk load, run one search (or `ensure`) before serving: the first search catches the table up with
+  every node written since, at about 37 µs a node.
 - The test kit's Cypher fixtures (`SqlCypherFixtures`) work here as on Oracle and Postgres, and so does
   `TestCleanup.beforeEach`. SQLite's tests need no container.
 

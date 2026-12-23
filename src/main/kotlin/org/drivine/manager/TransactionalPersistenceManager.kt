@@ -178,6 +178,16 @@ class TransactionalPersistenceManager(
 //        return txObject.openCursor(spec, database)
 //    }
 
+    /** Runs [run] on the transaction's connection to this database, as [query] runs [spec]. */
+    internal fun <R> onConnection(spec: QuerySpecification<*>, run: (org.drivine.connection.Connection) -> R): R {
+        val connection = currentTransactionOrThrow().getOrCreateConnection(database, contextHolder)
+        return try {
+            run(connection)
+        } catch (e: Exception) {
+            throw DrivineException.withRootCause(e, spec)
+        }
+    }
+
     private fun currentTransactionOrThrow(): DrivineTransactionObject {
         val txObject = contextHolder.currentTransaction
         if (txObject == null) {

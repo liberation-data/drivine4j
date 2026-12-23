@@ -9,7 +9,13 @@ import org.drivine.backend.sql.NodeIds
 import org.drivine.backend.sql.SqlBackend
 import org.drivine.cypher.store.ValueLayout
 import org.drivine.backend.sql.under
+import org.drivine.cypher.api.FullTextSearch
+import org.drivine.cypher.api.GraphOptions
+import org.drivine.cypher.api.SearchStore
 import org.drivine.manager.PersistenceManager
+import org.drivine.manager.onOneConnection
+import org.drivine.query.QuerySpecification
+import org.drivine.query.sqlStatement
 import org.drivine.query.FullTextIndexResolver
 import org.drivine.query.ScoredSearchPlan
 import org.drivine.query.StampWrite
@@ -24,10 +30,11 @@ import java.sql.SQLException
  * out, which a function Drivine registers on each connection carries out here (see
  * [SqliteWriteFunction]).
  *
- * A search measures every node it may find: SQLite has no vector index, and a full-text index is not
- * made yet. Everything an object manager asks of a store is here.
+ * A vector search measures every node it may find: SQLite has no vector index. A full-text search reads its index's FTS5
+ * table where the index is made, caught up first in the search's own snapshot (see [SqliteIndexedSearch]). Everything an
+ * object manager asks of a store is here.
  */
-internal class SqliteBackend(persistenceManager: PersistenceManager, objectMapper: ObjectMapper) : SqlBackend<SqliteSelect>(objectMapper) {
+internal class SqliteBackend(private val persistenceManager: PersistenceManager, objectMapper: ObjectMapper) : SqlBackend<SqliteSelect>(objectMapper) {
 
     /** The graph the manager names, made with the backend where it is not there yet. */
     private val graph = SqliteGraph.ensured(persistenceManager)
@@ -64,12 +71,51 @@ internal class SqliteBackend(persistenceManager: PersistenceManager, objectMappe
         return select.nearestAmong(index, idsJson(select, ids), topK, threshold, searchK, neighbours)
     }
 
+    /**
+     * Through the FTS5 table of the full-text index on the root's label, where the shared module's lookup of the catalog finds
+     * one: the search catches the table up and reads it in one snapshot, and where it can't catch it up, runs the same search
+     * without it, which reads every node of the label (see [SqliteIndexedSearch]). Without one, that search alone.
+     */
     override fun matching(graphClass: Class<*>, property: String?, query: GraphQuerySpec<*>?, text: String, topK: Int, threshold: Double): ScoredSearchPlan {
+        val index = FullTextIndexResolver.resolve(select(graphClass).rootFragment, property, "_", "_")
+        val unindexed = matching(graphClass, index.properties, query, text, topK, threshold, fts5 = null).first
+        val fts5 = fullTextTable(index.label, index.properties) ?: return unindexed
+        val (indexed, matched) = matching(graphClass, index.properties, query, text, topK, threshold, fts5)
+        // A query the table can't answer, as one of a word FTS5 holds cut, reads no part of it, and needs no catch-up.
+        val behind = matched.behind ?: return indexed
+        val search = SqliteIndexedSearch(behind, matched.catchUp, indexed.spec(), unindexed.spec(), ::cannotWrite)
+        return indexed.copy(run = { persistenceManager.onOneConnection(indexed.spec(), search::rows) ?: persistenceManager.query(unindexed.spec()) })
+    }
+
+    /** The search of [text] over [properties], through the FTS5 table [fts5] or with none, and what its candidates read. */
+    private fun matching(
+        graphClass: Class<*>, properties: List<String>, query: GraphQuerySpec<*>?, text: String, topK: Int, threshold: Double, fts5: String?,
+    ): Pair<ScoredSearchPlan, SqliteSelect.Matching> {
         val select = select(graphClass)
-        val index = FullTextIndexResolver.resolve(select.rootFragment, property, "_", "_")
-        val candidates = select.matching(index.properties, text)
-        val statement = select.scored(candidates, listOfNotNull(query?.let { select.predicate(it.conditions) }), threshold, topK)
-        return ScoredSearchPlan(statement.statement, statement.bindings, language = statement.language)
+        val matched = select.matching(properties, text, fts5)
+        val statement = select.scored(matched.candidates, listOfNotNull(query?.let { select.predicate(it.conditions) }), threshold, topK)
+        return ScoredSearchPlan(statement.statement, statement.bindings, language = statement.language) to matched
+    }
+
+    /**
+     * The FTS5 table of the full-text index on [label]'s [properties], as the shared module's lookup of the catalog finds it,
+     * with its vocabulary and its queue there; null where the index is not made.
+     */
+    private fun fullTextTable(label: String, properties: List<String>): String? {
+        val lookup = requireNotNull(FullTextSearch.lookup(SearchStore.SQLITE, GraphOptions(graph.name), label, properties))
+        return persistenceManager.query(QuerySpecification.withStatement(sqlStatement(lookup.sql)).bind(lookup.parameters).transform(String::class.java)).firstOrNull()
+    }
+
+    /**
+     * Whether [failure], of a full-text index's catch-up, is a failure to write, after which the search runs without the
+     * index: the connection can't write (`SQLITE_READONLY`), or the file or a table is locked, or the search's snapshot is no
+     * longer the latest ([contended]: `SQLITE_BUSY`, `SQLITE_BUSY_SNAPSHOT` among it, and `SQLITE_LOCKED`).
+     */
+    private fun cannotWrite(failure: Throwable): Boolean {
+        if (contended(failure)) return true
+        if (failure !is SQLException) return false
+        val code = (failure as? org.sqlite.SQLiteException)?.resultCode?.code?.and(0xff)
+        return code == SQLITE_READONLY || READ_ONLY.any { it in failure.message.orEmpty() }
     }
 
     // ----- Writing -----
@@ -166,6 +212,12 @@ internal class SqliteBackend(persistenceManager: PersistenceManager, objectMappe
         /** SQLite's result codes for a locked file and a locked table. */
         const val SQLITE_BUSY = 5
         const val SQLITE_LOCKED = 6
+
+        /** SQLite's result code for a write to a database the connection can't write. */
+        const val SQLITE_READONLY = 8
+
+        /** What SQLite says of a write it can't make, in a message that has lost its code. */
+        val READ_ONLY = listOf("[SQLITE_READONLY", "attempt to write a readonly database")
 
         /** What SQLite says of a lock, in a message that has lost its code. */
         val CONTENTION = listOf("[SQLITE_BUSY", "[SQLITE_LOCKED", "database is locked", "database table is locked")

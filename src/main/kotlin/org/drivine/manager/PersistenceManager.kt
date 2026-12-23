@@ -262,3 +262,17 @@ internal fun PersistenceManager.requireCypher(purpose: String) {
         )
     }
 }
+
+/**
+ * Runs [block] on the one connection [spec] runs on, as a statement would: a caller's transaction's where the manager runs in one,
+ * otherwise one borrowed for the block (or held for a schema command), given back as it ends. A failure is thrown as the
+ * manager throws a statement's, a [DrivineException] with its root cause. Null where the manager has no connection of its own to
+ * give, as one an application wrote: the caller then runs its statements one by one. For a search that must read one snapshot
+ * in several statements (`org.drivine.backend.sqlite.SqliteIndexedSearch`).
+ */
+internal fun <R> PersistenceManager.onOneConnection(spec: QuerySpecification<*>, block: (org.drivine.connection.Connection) -> R): R? = when (this) {
+    is DelegatingPersistenceManager -> current().onOneConnection(spec, block)
+    is NonTransactionalPersistenceManager -> onConnection(spec, block)
+    is TransactionalPersistenceManager -> onConnection(spec, block)
+    else -> null
+}

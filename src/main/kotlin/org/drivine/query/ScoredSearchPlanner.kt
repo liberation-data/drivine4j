@@ -55,7 +55,18 @@ internal data class ScoredSearchPlan(
     val indexK: Int? = null,
     /** The language [cypher] is in: SQL from a backend over a SQL store, none for a graph engine's Cypher. */
     val language: QueryLanguage = QueryLanguage.PLATFORM_DEFAULT,
-)
+    /**
+     * How the search's rows are had where [cypher] can't be run on its own; null where it can. On SQLite a search through a
+     * full-text index's FTS5 table first catches the table up with the nodes written since, in the search's own snapshot
+     * (see `SqliteIndexedSearch`): the rows are [cypher]'s, or where the table can't be caught up, the rows of the same
+     * search without the table.
+     */
+    val run: (() -> List<Any?>)? = null,
+) {
+    /** [cypher] as a statement whose rows are each a map, `{value, score}`. */
+    fun spec(): QuerySpecification<Map<*, *>> =
+        QuerySpecification.withStatement(Statement(cypher, language)).bind(bindings).transform(Map::class.java)
+}
 
 /**
  * Builds vector (approximate nearest-neighbour) search queries — the query-construction half of

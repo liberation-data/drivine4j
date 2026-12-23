@@ -89,7 +89,7 @@ class NonTransactionalPersistenceManager(
     override fun plan(spec: QuerySpecification<*>): org.drivine.query.QueryPlan = onConnection(spec) { it.plan(spec) }
 
     /** Runs [spec] by [run] on the connection a schema command holds, where one does: see SchemaCommands. */
-    private fun <R> onConnection(spec: QuerySpecification<*>, run: (Connection) -> R): R = try {
+    internal fun <R> onConnection(spec: QuerySpecification<*>, run: (Connection) -> R): R = try {
         PinnedConnections.on(connectionProvider, run)
     } catch (e: ReusedIdsException) {
         // The graph is refused as the connection is had, not the statement: given as it is (#713).

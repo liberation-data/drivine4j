@@ -33,8 +33,9 @@ import java.sql.SQLException
  *   which a unique index does not hold, so it is not constrained, as on the graph engines; and the
  *   index finds a node as a range index does, so no range index is made beside it.
  *
- * A vector index and a full-text index are recorded, so that a schema that declares one is applied, and
- * nothing is made for them yet: a search measures every node it may find (see [SqliteBackend]).
+ * A vector index is recorded, so that a schema that declares one is applied, and nothing is made for it: a vector search
+ * measures every node it may find. A full-text index is an FTS5 table of its nodes' words, which the node table's triggers
+ * keep and a search catches up before it reads it (liberation-data/drivine-cypher-spec#834, see [SqliteIndexedSearch]).
  *
  * What Drivine made is recorded in the graph's catalog table, as on Oracle and Postgres, and read back
  * from there: an index's expression does not say which label and properties it was made for. An index
