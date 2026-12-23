@@ -46,8 +46,8 @@ class SqliteIndexedSearchTest {
 
     /** A statement whose one row is [value]: the search's rows are its, untransformed. */
     @Suppress("UNCHECKED_CAST")
-    private fun rowsOf(value: String): QuerySpecification<Map<*, *>> =
-        QuerySpecification.withStatement(sqlStatement("SELECT '$value'")) as QuerySpecification<Map<*, *>>
+    private fun rowsOf(value: String, from: String? = null): QuerySpecification<Map<*, *>> =
+        QuerySpecification.withStatement(sqlStatement("SELECT '$value'" + (from?.let { " FROM $it" } ?: ""))) as QuerySpecification<Map<*, *>>
 
     private fun search(behind: Int, catchUp: List<String>, cannotWrite: Boolean): String {
         val rows = SqliteIndexedSearch("SELECT $behind", catchUp, rowsOf("indexed"), rowsOf("unindexed"), { cannotWrite }).rows(connection)
@@ -137,8 +137,7 @@ class SqliteIndexedSearchTest {
     }
 
     private fun failingSearch(): SqliteIndexedSearch = SqliteIndexedSearch(
-        "SELECT 1", listOf("INSERT INTO t VALUES (1)"), rowsOf("indexed").let { QuerySpecification.withStatement(sqlStatement("SELECT * FROM missing")) as QuerySpecification<Map<*, *>> },
-        rowsOf("unindexed"), { false },
+        "SELECT 1", listOf("INSERT INTO t VALUES (1)"), rowsOf("indexed", from = "missing"), rowsOf("unindexed"), { false },
     )
 
     @Test
@@ -155,7 +154,11 @@ class SqliteIndexedSearchTest {
         assertFailsWith<SQLException> { failingSearch().rows(connection) }
         assertEquals(1, written(), "the caller's write is kept, the catch-up's undone")
         assertNoSavepointLeft()
+        assertTrue(inTransaction(), "the caller's transaction is still open")
+        driver { it.createStatement().use { s -> s.execute("INSERT INTO t VALUES (2)") } }
+        assertEquals(2, written())
         connection.rollbackTransaction()
+        assertEquals(0, written(), "nothing was committed")
         assertLeftAsFound()
     }
 
