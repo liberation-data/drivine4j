@@ -42,6 +42,25 @@ class SqliteBackendTest {
     }
 
     @Test
+    fun `a full-text index's catch-up that can't write is told from one that failed otherwise, by its code or its message`() {
+        val backend = backend()
+
+        for (code in listOf(
+            SQLiteErrorCode.SQLITE_READONLY, SQLiteErrorCode.SQLITE_READONLY_DBMOVED, SQLiteErrorCode.SQLITE_READONLY_DIRECTORY,
+            SQLiteErrorCode.SQLITE_BUSY, SQLiteErrorCode.SQLITE_BUSY_SNAPSHOT, SQLiteErrorCode.SQLITE_LOCKED, SQLiteErrorCode.SQLITE_LOCKED_SHAREDCACHE,
+        )) {
+            assertTrue(backend.cannotWrite(SQLiteException("[${code.name}] ${code.message}", code)), code.name)
+        }
+        // A write turned away inside a function reaches the statement as its message alone.
+        assertTrue(backend.cannotWrite(SQLiteException("[SQLITE_ERROR] SQL error or missing database (attempt to write a readonly database)", SQLiteErrorCode.SQLITE_ERROR)))
+        for (code in listOf(SQLiteErrorCode.SQLITE_IOERR, SQLiteErrorCode.SQLITE_IOERR_WRITE, SQLiteErrorCode.SQLITE_FULL, SQLiteErrorCode.SQLITE_CORRUPT, SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE)) {
+            assertFalse(backend.cannotWrite(SQLiteException("[${code.name}] ${code.message}", code)), code.name)
+        }
+        assertFalse(backend.cannotWrite(SQLException("no such table: g_t_q")))
+        assertFalse(backend.cannotWrite(IllegalStateException("attempt to write a readonly database")))
+    }
+
+    @Test
     fun `a text search ranks the roots as the shared module does, and joins them back to the node table`() {
         val plan = backend().matching(EntityNode::class.java, null, null, "graph +data", topK = 3, threshold = 0.25)
 

@@ -72,22 +72,28 @@ internal class SqliteIndexedSearch(
         if (!queued) return CaughtUp.YES
         val timeout = driver.createStatement().use { statement -> statement.executeQuery("PRAGMA busy_timeout").use { if (it.next()) it.getLong(1) else 0L } }
         driver.run("PRAGMA busy_timeout = 0")
+        val caught = runCatching { catchingUp(driver, caller) }
+        // A restore that fails is kept with the failure that ended the catch-up, not thrown in its place.
+        runCatching { driver.run("PRAGMA busy_timeout = $timeout") }.exceptionOrNull()?.let { restore ->
+            caught.exceptionOrNull()?.addSuppressed(restore) ?: throw restore
+        }
+        return caught.getOrThrow()
+    }
+
+    /** [catchUp] under a savepoint of its own: see [caughtUp]. */
+    private fun catchingUp(driver: java.sql.Connection, caller: Boolean): CaughtUp {
+        driver.run("SAVEPOINT $CATCH_UP")
         try {
-            driver.run("SAVEPOINT $CATCH_UP")
-            try {
-                catchUp.forEach { driver.run(it) }
-                driver.run("RELEASE $CATCH_UP")
-                return CaughtUp.YES
-            } catch (e: Exception) {
-                if (!cannotWrite(e)) throw e
-                // Rolled back to the savepoint where the transaction is still there; where SQLite ended it, the savepoint went with it.
-                val kept = runCatching { driver.run("ROLLBACK TO $CATCH_UP"); driver.run("RELEASE $CATCH_UP") }
-                if (kept.isSuccess) return CaughtUp.NO
-                if (caller) throw e.apply { kept.exceptionOrNull()?.let(::addSuppressed) }
-                return CaughtUp.ENDED
-            }
-        } finally {
-            driver.run("PRAGMA busy_timeout = $timeout")
+            catchUp.forEach { driver.run(it) }
+            driver.run("RELEASE $CATCH_UP")
+            return CaughtUp.YES
+        } catch (e: Exception) {
+            if (!cannotWrite(e)) throw e
+            // Rolled back to the savepoint where the transaction is still there; where SQLite ended it, the savepoint went with it.
+            val kept = runCatching { driver.run("ROLLBACK TO $CATCH_UP"); driver.run("RELEASE $CATCH_UP") }
+            if (kept.isSuccess) return CaughtUp.NO
+            if (caller) throw e.apply { kept.exceptionOrNull()?.let(::addSuppressed) }
+            return CaughtUp.ENDED
         }
     }
 

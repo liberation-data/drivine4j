@@ -111,7 +111,7 @@ internal class SqliteBackend(private val persistenceManager: PersistenceManager,
      * index: the connection can't write (`SQLITE_READONLY`), or the file or a table is locked, or the search's snapshot is no
      * longer the latest ([contended]: `SQLITE_BUSY`, `SQLITE_BUSY_SNAPSHOT` among it, and `SQLITE_LOCKED`).
      */
-    private fun cannotWrite(failure: Throwable): Boolean {
+    internal fun cannotWrite(failure: Throwable): Boolean {
         if (contended(failure)) return true
         if (failure !is SQLException) return false
         val code = (failure as? org.sqlite.SQLiteException)?.resultCode?.code?.and(0xff)
