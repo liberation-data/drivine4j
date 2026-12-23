@@ -40,14 +40,27 @@ class SqliteSchemaGrammarTest {
     }
 
     @Test
-    fun `a vector and a full-text index are recorded, and nothing is made for them`() {
+    fun `a vector index is recorded, and nothing is made for it`() {
         val vector = texts(grammar.createIndex(VectorIndexSpec("Doc", "embedding", 4, SimilarityFunction.COSINE)))
-        val text = texts(grammar.createIndex(FullTextIndexSpec("Doc", listOf("title"))))
-        for (made in listOf(vector, text)) {
-            assertEquals(graph.ddl.size + 1, made.size, made.joinToString("\n"))
-            assertTrue(made.last().contains("NULL, '{"), made.last())
-        }
+        assertEquals(graph.ddl.size + 1, vector.size, vector.joinToString("\n"))
+        assertTrue(vector.last().contains("NULL, '{"), vector.last())
         assertTrue("\"dimensions\": 4" in vector.last())
+    }
+
+    @Test
+    fun `a full-text index is an FTS5 table of its nodes' words, kept by the node table's triggers, caught up as it is made, and recorded under it`() {
+        val text = texts(grammar.createIndex(FullTextIndexSpec("Doc", listOf("title"))))
+        val made = text.drop(graph.ddl.size)
+        val table = graph.objectName("t", listOf("Doc", "title"))
+        assertTrue(made.first().startsWith("CREATE VIRTUAL TABLE IF NOT EXISTS $table USING fts5("), made.first())
+        assertTrue(made.any { it.startsWith("CREATE VIRTUAL TABLE IF NOT EXISTS ${table}_v USING fts5vocab($table, 'instance')") }, made.joinToString("\n"))
+        assertTrue(made.any { it.startsWith("CREATE TABLE IF NOT EXISTS ${table}_q") }, made.joinToString("\n"))
+        listOf("i" to "AFTER INSERT ON g_node", "d" to "AFTER DELETE ON g_node", "u" to "AFTER UPDATE OF labels, props ON g_node").forEach { (suffix, fires) ->
+            assertTrue(made.any { it.startsWith("CREATE TRIGGER IF NOT EXISTS ${table}_$suffix $fires") }, "no trigger ${table}_$suffix")
+        }
+        // The nodes there already are caught up as the index is made, by the words of drivine_fts_words.
+        assertTrue(made.any { it.startsWith("INSERT INTO $table (rowid, w) SELECT c.nid, drivine_fts_words(") }, made.joinToString("\n"))
+        assertTrue(made.last().startsWith("INSERT INTO g_schema") && "'$table'" in made.last(), made.last())
     }
 
     @Test

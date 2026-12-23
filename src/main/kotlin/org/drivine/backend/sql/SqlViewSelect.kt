@@ -245,11 +245,20 @@ internal abstract class SqlViewSelect<Scope : StatementScope>(
      * @throws IllegalArgumentException where the module refuses the query: one with no word to look for
      */
     protected fun ranked(store: SearchStore, graph: String, properties: List<String>, query: String, index: SearchIndex): String =
+        requireNotNull(rankedPlan(store, graph, properties, query, index).sql) { "The full-text search on ${store.id} gave no SQL." }
+
+    /**
+     * [ranked]'s plan whole, its parameters bound in this statement: on SQLite, with an FTS5 table, it has the statements that
+     * catch the table up before its `sql` runs, and the read that says whether they have anything to do.
+     *
+     * @throws IllegalArgumentException where the module refuses the query: one with no word to look for
+     */
+    protected fun rankedPlan(store: SearchStore, graph: String, properties: List<String>, query: String, index: SearchIndex): SearchPlan =
         when (val planned = FullTextSearch.plan(store, GraphOptions(graph), SearchRequest(rootLabels(), properties, query, index))) {
             is SearchPlan -> {
                 planned.warnings.forEach { logger.warn(it) }
                 scope.boundAs(planned.parameters)
-                requireNotNull(planned.sql) { "The full-text search on ${store.id} gave no SQL." }
+                planned
             }
             is Refusal -> throw IllegalArgumentException(planned.message)
         }

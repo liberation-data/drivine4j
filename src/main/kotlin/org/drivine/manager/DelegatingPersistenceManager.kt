@@ -89,6 +89,9 @@ class DelegatingPersistenceManager(
     override fun queryBatch(specs: List<QuerySpecification<*>>): List<List<Any?>> =
         persistenceManager().queryBatch(specs)
 
+    /** The manager a statement run now runs through: the transactional one inside a transaction, else the non-transactional. */
+    internal fun current(): PersistenceManager = persistenceManager()
+
     private fun persistenceManager(): PersistenceManager {
         val type = if (contextHolder.currentTransaction != null) {
             PersistenceManagerType.TRANSACTIONAL

@@ -65,7 +65,7 @@ import kotlin.test.fail
  *
  * As the shared module's HostSpecTest runs it: a step with an `error` must fail, with a message that holds it; a step
  * whose note holds [HELD] waits for layout 2, and must fail, so the hold comes off when it passes; and
- * `drivine_host_version`'s steps, which no compiled statement calls, need no pair.
+ * the steps of `drivine_host_version` and `drivine_fts_words`, which no compiled statement calls, need no pair.
  */
 class HostSpecTest {
 
@@ -130,8 +130,12 @@ class HostSpecTest {
         const val TEMPORAL = "\$temporal"
         const val MAP = "\$map"
 
-        /** The function a library calls itself, once on each connection, and no compiled statement does: its steps pair nothing. */
-        const val UNPAIRED = "drivine_host_version"
+        /**
+         * The functions a library calls itself, and no compiled statement does: `drivine_host_version`, once on each connection,
+         * and `drivine_fts_words`, in a full-text index's catch-up before a search (liberation-data/drivine-cypher-spec#834).
+         * Their steps pair nothing.
+         */
+        val UNPAIRED = setOf("drivine_host_version", "drivine_fts_words")
     }
 
     private val spec: Spec = ObjectMapper(YAMLFactory()).registerKotlinModule()
@@ -185,13 +189,17 @@ class HostSpecTest {
     }
 
     @Test
-    fun `drivine_host_version's steps alone pair nothing`() {
-        val version = mapOf("function" to UNPAIRED, "args" to emptyList<Any>(), "result" to org.drivine.cypher.store.SqliteFunctions.HOST_VERSION.toLong())
+    fun `the steps of drivine_host_version and drivine_fts_words alone pair nothing`() {
+        val version = mapOf("function" to "drivine_host_version", "args" to emptyList<Any>(), "result" to org.drivine.cypher.store.SqliteFunctions.HOST_VERSION.toLong())
         check(case(version, pairs = emptyMap()))
         val add = mapOf("function" to "drivine_add", "args" to listOf("1", "2"), "result" to "3")
         assertContains(assertFails { check(Case("a case", steps = listOf(version, add))) }.message!!, "pairs no store case")
         // Beside another function's steps, it still needs no pair of its own.
         check(Case("a case", pairs = mapOf("writes.yaml" to listOf("NaN and the infinities written")), steps = listOf(version, add)))
+        // A full-text index's catch-up calls drivine_fts_words, which no compiled statement does.
+        val words = mapOf("function" to "drivine_fts_words", "args" to listOf("kiwi"), "result" to "6b697769")
+        check(case(words, pairs = emptyMap()))
+        assertContains(assertFails { check(Case("a case", steps = listOf(words, add))) }.message!!, "pairs no store case")
     }
 
     @Test
@@ -520,7 +528,7 @@ class HostSpecTest {
      */
     private fun paired(case: Case) {
         // drivine_host_version's steps need no pair, as no compiled statement calls it: a case of them alone pairs none.
-        if (case.pairs.isEmpty() && case.steps.all { it["function"] == UNPAIRED }) return
+        if (case.pairs.isEmpty() && case.steps.all { it["function"] in UNPAIRED }) return
         require(case.pairs.isNotEmpty()) { "${case.name}: pairs no store case" }
         val paired = case.pairs.flatMap { (file, names) ->
             val cypher = CypherSpec.load(file)
@@ -529,7 +537,7 @@ class HostSpecTest {
         fun compiled(store: String, compile: (String, Map<String, Any?>) -> CompiledCypher) = paired.flatMap { it.steps }.filter { it.runsOn(store) }
             .mapNotNull { step -> runCatching { compile(step.cypher, expanded(step.parameters)) }.getOrNull() }
         val sqlite by lazy { compiled("sqlite") { cypher, parameters -> CypherCompile.sqlite("g", cypher, parameters) } }
-        case.steps.mapNotNull { it["function"] as String? }.distinct().filter { it != UNPAIRED }.forEach { function ->
+        case.steps.mapNotNull { it["function"] as String? }.distinct().filter { it !in UNPAIRED }.forEach { function ->
             val calls: (String) -> Boolean = if (function == "regexp") ::holdsRegexp else { sql -> "$function(" in sql }
             assertTrue(sqlite.any { calls(it.sql) }, "${case.name}: no step of ${case.pairs} compiles on SQLite to SQL that calls $function")
         }

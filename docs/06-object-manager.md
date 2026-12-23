@@ -647,7 +647,10 @@ best hits can return fewer than `topK` rows while the index holds more that pass
 `GraphObjectManager` logs for a short result says how many hits the index was asked for.
 
 > Engine note: full-text search runs on Neo4j (`db.index.fulltext`), FalkorDB (`db.idx.fulltext`, by
-> label), and Memgraph (`text_search`, GA — no experimental flag needed).
+> label), and Memgraph (`text_search`, GA — no experimental flag needed), and on the SQL stores, which
+> score by BM25 as the shared compiler writes it: Postgres, Oracle (or Oracle Text, by its own measure,
+> where the index is made) and SQLite, whose index is an FTS5 table (SQLite 3.43 or later, built with
+> FTS5). See [Supported engines](09-supported-engines.md).
 
 ### Type-Safe Query DSL
 

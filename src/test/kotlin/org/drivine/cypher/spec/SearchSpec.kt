@@ -21,6 +21,8 @@ data class SearchSpec(
     /** The full-text indexes made before the graph is written, on every store but `oracle`. */
     val indexes: List<Index>,
     val cases: List<Case>,
+    /** A full-text index kept as the nodes it is over are written, searched after each write. */
+    val writes: Writes,
     val ranking: Ranking,
 ) {
     data class Index(val kind: String, val label: String, val properties: List<String>) {
@@ -56,6 +58,42 @@ data class SearchSpec(
 
         fun runsOn(store: String) = (only == null || named(only, store)) && !named(except, store)
     }
+
+    /**
+     * A full-text index after the nodes it is over are written (liberation-data/drivine-cypher-spec#834): [graph] written, its
+     * label's [index] made, and each of [steps] run in order. On a SQL store a runner also checks each search's scores against
+     * the same search of a store made afresh, holding the nodes as they then stand with the index made over them: alike to the
+     * last bit.
+     */
+    data class Writes(
+        /** Not read: the Neo4j the hits were recorded on. */
+        val recorded: Any? = null,
+        /** The Cypher that writes the section's nodes, of a label no case reads. */
+        val graph: String,
+        val index: Index,
+        val steps: List<WriteStep>,
+    )
+
+    /** A step of [Writes]: one of a [write] in Cypher, a [plain] write, and a [search] that gives [ids]. */
+    data class WriteStep(
+        val write: String? = null,
+        val plain: Plain? = null,
+        val search: Search? = null,
+        /** The hits, by `id`, in any order. */
+        val ids: List<String>? = null,
+        val note: String? = null,
+    ) {
+        init {
+            require(listOfNotNull(write, plain, search).size == 1) { "A step of search.yaml's writes is one of write, plain and search: $this" }
+            require((search == null) == (ids == null)) { "A search of search.yaml's writes gives ids, and only a search does: $this" }
+        }
+    }
+
+    /**
+     * A write made as a tool other than Drivine makes it: on SQLite the SQL [sqlite], `{nodes}` the graph's node table, and on
+     * every other store the Cypher [cypher].
+     */
+    data class Plain(val sqlite: String, val cypher: String)
 
     /** Neo4j's own ranking of a corpus, and the bar each store's must reach, Neo4j's own included. */
     data class Ranking(
@@ -244,10 +282,6 @@ data class SearchSpec(
                 Hold(MEMGRAPH, listOf("memgraph"), listOf(1, 2, 3, 4)),
                 Hold("liberation-data/drivine4j#761", listOf("sql", "falkordb"), listOf(2, 3, 4)),
             ),
-            // Memgraph 3.14.0 indexes only the first property of a text index over several when another text index was made
-            // before it, as search.yaml's Doc index is (memgraph/memgraph#5353, #762). On a container of its own, as
-            // MemgraphSearchSpecTest runs, that's every run, on arm64 and amd64 alike.
-            "Several properties" to listOf(Hold(MEMGRAPH, listOf("memgraph"), listOf(1, 2, 3))),
             "Escapes" to listOf(Hold("liberation-data/drivine4j#765", listOf("sql", "memgraph", "falkordb"), listOf(6))),
             "No word to look for" to listOf(Hold(GRAPH_ENGINES, listOf("neo4j", "memgraph"))),
             "An empty query" to listOf(Hold(GRAPH_ENGINES, listOf("neo4j", "memgraph"))),

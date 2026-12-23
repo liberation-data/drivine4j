@@ -473,11 +473,24 @@ internal class SqliteSelect(
     /**
      * The nodes whose text under [keys] meets the user's [query], each with its columns and its `score`: the candidates the
      * shared module's full-text search ranks (`org.drivine.cypher.api.FullTextSearch`), by BM25, as Postgres ranks them, joined
-     * back to the node table. Each term is counted by the function [SqliteRegexpCountFunction] registers. There is no
-     * full-text index yet: every node of the root's labels is read.
+     * back to the node table. Each term is counted by the function [SqliteRegexpCountFunction] registers.
+     *
+     * Without [fts5], every node of the root's labels is read. With it, the FTS5 table of the label's full-text index, the
+     * search reads each word's counts from the table, or finds its candidates by its `MATCH`, and scores them as it would
+     * without it, to the last bit: the plan's [Matching.catchUp] then brings the table up to date first, where its
+     * [Matching.behind] reads 1 (see [SqliteIndexedSearch]).
      */
-    fun matching(keys: List<String>, query: String): String =
-        Query("${SqliteSql.columns("c")}, m.score", OnceReached(ranked(SearchStore.SQLITE, graph.name, keys, query, SearchIndex()), "m", graph.nodes, "c")).text()
+    fun matching(keys: List<String>, query: String, fts5: String? = null): Matching {
+        val plan = rankedPlan(SearchStore.SQLITE, graph.name, keys, query, SearchIndex(fts5 = fts5))
+        val sql = requireNotNull(plan.sql) { "The full-text search on sqlite gave no SQL." }
+        return Matching(Query("${SqliteSql.columns("c")}, m.score", OnceReached(sql, "m", graph.nodes, "c")).text(), plan.catchUp, plan.behind)
+    }
+
+    /**
+     * A full-text search's candidates, and where they read an FTS5 table, the statements that catch it up ([catchUp]), and the
+     * read that gives 1 where it is behind the nodes ([behind]); null where they read none.
+     */
+    class Matching(val candidates: String, val catchUp: List<String>, val behind: String?)
 
     // ----- What a delete selects -----
 

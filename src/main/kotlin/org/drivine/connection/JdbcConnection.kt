@@ -582,6 +582,13 @@ class JdbcConnection(
     }
 
     /**
+     * Runs [block] on the driver's own connection, which [query] runs statements on: for SQLite's search through a full-text
+     * index, which begins and ends the transaction or savepoint its statements read one snapshot in itself
+     * (`org.drivine.backend.sqlite.SqliteIndexedSearch`). It must leave the connection as it found it.
+     */
+    internal fun <T> onDriver(block: (java.sql.Connection) -> T): T = block(connection)
+
+    /**
      * Copies [rows], each a line of CSV with its own line end, into the table the Postgres statement [copy] (`COPY … FROM
      * STDIN`) names, through the driver's own copy, in this connection's transaction: a bulk import's staging tables
      * (`org.drivine.bulk.BulkImport`). The lines are read as the copy asks for them, so none is held. Gives the rows copied.

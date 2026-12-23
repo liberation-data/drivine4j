@@ -28,6 +28,9 @@ import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
+import org.drivine.backend.sqlite.SqliteGraph
+import org.drivine.query.sqlStatement
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -89,6 +92,19 @@ abstract class SearchSpecContract {
     private fun search(label: String, properties: List<String>, query: String, topK: Int): List<String> =
         manager.loadMatching(model(label, properties), query, topK, 0.0).map { (it.value as SpecNode).id }
 
+    /** Writes [plain] as a tool other than Drivine writes the store: its Cypher, but on SQLite its SQL. */
+    open fun writePlain(plain: SearchSpec.Plain) = write(plain.cypher)
+
+    /**
+     * [search]'s scores, by id, on a store made afresh holding the nodes of [writes]'s label as they stand now, with its index
+     * made over them; null on a store not checked so, a graph engine.
+     */
+    open fun afresh(writes: SearchSpec.Writes, search: SearchSpec.Search): Map<String, Double>? = null
+
+    /** A search's hits, each id's score, with no threshold. */
+    internal fun scores(manager: StatelessGraphObjectManager, search: SearchSpec.Search): Map<String, Double> =
+        manager.loadMatching(model(search.label, search.properties), search.query, search.topK, 0.0).associate { (it.value as SpecNode).id to it.score }
+
     /**
      * A test for each case. Each search's model class is found first, so that one the file names and [MODELS] lacks fails
      * the run, and isn't taken, in a held step, for the store's failure.
@@ -122,6 +138,29 @@ abstract class SearchSpecContract {
         assertTrue(held() == spec.indexes.map { it.label to it.properties }.toSet(), "$store holds ${held()}")
     }
 
+    /**
+     * search.yaml's `writes`: its graph written, its index made, and each step run in order, each search finding the nodes
+     * Neo4j's index finds, and on a SQL store scoring each as a store made afresh scores it, to the last bit.
+     */
+    @Test
+    fun `a full-text index is kept as the nodes it is over are written`() {
+        val writes = spec.writes
+        model(writes.index.label, writes.index.properties)
+        ready(listOf(writes.index)) { write(writes.graph) }
+        writes.steps.forEachIndexed { index, step ->
+            val where = "search.yaml's writes, step ${index + 1}, on $store"
+            step.write?.let(::write)
+            step.plain?.let(::writePlain)
+            val search = step.search ?: return@forEachIndexed
+            if (indexed) settle()
+            val hits = scores(manager, search)
+            assertEquals(step.ids!!.sorted(), hits.keys.sorted(), "$where: $search")
+            afresh(writes, search)?.let { fresh ->
+                assertEquals(fresh.mapValues { it.value.toRawBits() }, hits.mapValues { it.value.toRawBits() }, "$where: the scores of $search, against a store made afresh ($fresh, kept $hits)")
+            }
+        }
+    }
+
     @Test
     fun `the store ranks the corpus as closely to Neo4j as its bar says`() {
         val ranking = spec.ranking
@@ -141,6 +180,7 @@ abstract class SearchSpecContract {
             ("Paper" to listOf("title", "body")) to SpecPaper::class.java,
             ("Article" to listOf("body")) to SpecArticle::class.java,
             ("It's \\label" to listOf("body")) to SpecEscapedLabel::class.java,
+            ("Note" to listOf("body")) to SpecNote::class.java,
         )
     }
 }
@@ -162,6 +202,10 @@ data class SpecArticle(@NodeId override val id: String, val title: String?, @Ful
 /** A label with a quote and a backslash in it, which each engine is given escaped (liberation-data/drivine4j#767). */
 @NodeFragment(labels = ["It's \\label"])
 data class SpecEscapedLabel(@NodeId override val id: String, @FullTextIndex val body: String) : SpecNode
+
+/** The nodes search.yaml's `writes` writes and searches: one may have no body. */
+@NodeFragment(labels = ["Note"])
+data class SpecNote(@NodeId override val id: String, @FullTextIndex val body: String?) : SpecNode
 
 /** A graph engine's manager over Bolt, ended after the class. */
 abstract class BoltSearchSpecContract : SearchSpecContract() {
@@ -192,10 +236,10 @@ class Neo4jSearchSpecTest : BoltSearchSpecContract() {
 }
 
 /**
- * On a Memgraph container of its own, not the shared one: Memgraph 3.14.0 indexes only the first property of a text index
+ * On a Memgraph container of its own, not the shared one: Memgraph 3.14.0 indexed only the first property of a text index
  * over several made after another text index (memgraph/memgraph#5353), and what other classes made on the shared
- * container before decides that, not the indexes there now. On its own container every text index is this class's, so
- * "Several properties" fails alike in a run of one class and of all, on arm64 and amd64, and its hold holds.
+ * container before decided that, not the indexes there now. 3.15.0 indexes each of them, and on its own container every
+ * text index is still this class's, so a run of one class and of all search alike.
  */
 class MemgraphSearchSpecTest : BoltSearchSpecContract() {
     override val store = "memgraph"
@@ -227,12 +271,35 @@ class FalkorDbSearchSpecTest : SearchSpecContract() {
 
 /** A SQL store: the graph written through compiled Cypher, as the cross-engine tests write it. */
 abstract class SqlSearchSpecContract : SearchSpecContract() {
-    abstract fun fixtures(): PersistenceManager
+    /** A graph of its own on the same store, made afresh for each search of search.yaml's `writes` (see [afresh]). */
+    abstract val fresh: NonTransactionalPersistenceManager
+
+    abstract fun fixtures(pm: NonTransactionalPersistenceManager): PersistenceManager
+
+    fun fixtures(): PersistenceManager = fixtures(pm)
 
     override fun clear() = org.drivine.test.SqlCypherFixtures.clear(pm)
 
     override fun write(cypher: String, parameters: Map<String, Any?>) {
         fixtures().query(QuerySpecification.withStatement(CypherStatement(cypher.trimIndent())).bind(parameters))
+    }
+
+    private val freshManager by lazy { StatelessGraphObjectManager(fresh, Neo4jObjectMapper.instance, SubtypeRegistry()) }
+
+    /**
+     * The nodes of the index's label as they stand, each under its own id, written to [fresh] emptied, and the index made over
+     * them there, where this store makes it, after the write: the index a rebuild makes, which one kept as the nodes are
+     * written must equal.
+     */
+    override fun afresh(writes: SearchSpec.Writes, search: SearchSpec.Search): Map<String, Double>? {
+        val nodes = StatelessGraphObjectManager(pm, Neo4jObjectMapper.instance, SubtypeRegistry()).loadAll(SpecNote::class.java)
+        org.drivine.test.SqlCypherFixtures.clear(fresh)
+        val index = FullTextIndexSpec(writes.index.label, writes.index.properties)
+        if (indexed) fresh.indexes.drop(index)
+        val rows = nodes.map { node -> listOfNotNull("id" to node.id, node.body?.let { "body" to it }).toMap() }
+        fixtures(fresh).query(QuerySpecification.withStatement(CypherStatement("UNWIND \$rows AS r CREATE (n:Note) SET n = r")).bind(mapOf("rows" to rows)))
+        if (indexed) fresh.indexes.ensure(index)
+        return scores(freshManager, search)
     }
 }
 
@@ -240,7 +307,8 @@ abstract class SqlSearchSpecContract : SearchSpecContract() {
 class PostgresSearchSpecTest : SqlSearchSpecContract() {
     override val store = "postgres"
     override val pm by lazy { PostgresTestDatabase.graphManager("searchspeci") }
-    override fun fixtures() = PostgresTestDatabase.fixtures(pm)
+    override val fresh by lazy { PostgresTestDatabase.graphManager("searchspecif") }
+    override fun fixtures(pm: NonTransactionalPersistenceManager) = PostgresTestDatabase.fixtures(pm)
 }
 
 /** Postgres with no full-text index made: the index only narrows the nodes read, and the hits are the same. */
@@ -249,13 +317,20 @@ class PostgresUnindexedSearchSpecTest : SqlSearchSpecContract() {
     override val store = "postgres"
     override val indexed = false
     override val pm by lazy { PostgresTestDatabase.graphManager("searchspec") }
-    override fun fixtures() = PostgresTestDatabase.fixtures(pm)
+    override val fresh by lazy { PostgresTestDatabase.graphManager("searchspecf") }
+    override fun fixtures(pm: NonTransactionalPersistenceManager) = PostgresTestDatabase.fixtures(pm)
 }
 
 class SqliteSearchSpecTest : SqlSearchSpecContract() {
     override val store = "sqlite"
     override val pm by lazy { SqliteTestDatabase.graphManager("searchspec") }
-    override fun fixtures() = SqliteTestDatabase.fixtures(pm)
+    override val fresh by lazy { SqliteTestDatabase.graphManager("searchspecf") }
+    override fun fixtures(pm: NonTransactionalPersistenceManager) = SqliteTestDatabase.fixtures(pm)
+
+    /** Run as SQL on the node table, as a plain `sqlite3` writes the store: its triggers queue the node for the index. */
+    override fun writePlain(plain: SearchSpec.Plain) {
+        pm.execute(QuerySpecification.withStatement(sqlStatement(plain.sqlite.replace("{nodes}", SqliteGraph("searchspec").nodes))))
+    }
 }
 
 /** Oracle with no full-text index made, which Drivine scores by BM25. */
@@ -264,7 +339,8 @@ class OracleSearchSpecTest : SqlSearchSpecContract() {
     override val store = "oracle"
     override val indexed = false
     override val pm by lazy { OracleTestDatabase.graphManager("searchspec") }
-    override fun fixtures() = OracleTestDatabase.fixtures(pm)
+    override val fresh by lazy { OracleTestDatabase.graphManager("searchspecf") }
+    override fun fixtures(pm: NonTransactionalPersistenceManager) = OracleTestDatabase.fixtures(pm)
 }
 
 /** Oracle with the full-text index made, which is Oracle Text: it holds what is committed, and each write commits. */
@@ -272,5 +348,13 @@ class OracleSearchSpecTest : SqlSearchSpecContract() {
 class OracleTextSearchSpecTest : SqlSearchSpecContract() {
     override val store = "oracle-text"
     override val pm by lazy { OracleTestDatabase.graphManager("searchspect") }
-    override fun fixtures() = OracleTestDatabase.fixtures(pm)
+    override val fresh by lazy { OracleTestDatabase.graphManager("searchspectf") }
+    override fun fixtures(pm: NonTransactionalPersistenceManager) = OracleTestDatabase.fixtures(pm)
+
+    /**
+     * Not checked against a store made afresh: Oracle Text scores by its own measure, not BM25, from what its index has held,
+     * the rows written over and deleted among it until the index is optimized, so a kept index and one made again score a
+     * node apart (0.571 against 0.5 for `b` at the writes' step 14). Its hits are checked as on every store.
+     */
+    override fun afresh(writes: SearchSpec.Writes, search: SearchSpec.Search): Map<String, Double>? = null
 }

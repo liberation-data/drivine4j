@@ -26,7 +26,6 @@ import org.drivine.query.grammar.CypherGrammar
 import org.drivine.schema.NodeIdIndexCheck
 import org.drivine.session.SessionManager
 import org.drivine.store.StoreIdentity
-import org.drivine.query.Statement
 import org.slf4j.LoggerFactory
 
 /**
@@ -463,9 +462,7 @@ class GraphObjectManager internal constructor(
         used(graphClass)
         autoRegisterSubtypesIfNeeded(graphClass)
 
-        val rows = persistenceManager.query(
-            QuerySpecification.withStatement(Statement(plan.cypher, plan.language)).bind(plan.bindings).transform(Map::class.java)
-        )
+        val rows = plan.run?.invoke() ?: persistenceManager.query(plan.spec())
 
         val transform = TransformPostProcessor<Any, T>(graphClass, subtypeRegistry)
         val scored = rows.map { row ->
