@@ -1152,7 +1152,10 @@ There is no migration, as SQLite cannot change a table's key in place.
   waiting for it: on a connection that can't write, or while another connection holds the lock, the
   search reads every node of the label instead, at once, and finds and scores the same nodes. After a
   bulk load, run one search (or `ensure`) before serving: the first search catches the table up with
-  every node written since, at about 37 µs a node.
+  every node written since, at about 37 µs a node. A full-text index made by an earlier release is
+  a record alone, with no FTS5 table: it is kept, and a search of it reads every node of the label as
+  before, until it is made again (`indexes.recreate(spec)` or `SchemaManager.recreateAll`, see
+  [Schema management](10-schema-management.md)).
 - The test kit's Cypher fixtures (`SqlCypherFixtures`) work here as on Oracle and Postgres, and so does
   `TestCleanup.beforeEach`. SQLite's tests need no container.
 

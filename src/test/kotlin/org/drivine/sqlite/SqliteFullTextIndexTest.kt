@@ -31,6 +31,9 @@ import org.sqlite.SQLiteConfig
 import org.sqlite.SQLiteDataSource
 import java.nio.file.Path
 import java.sql.DriverManager
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -245,5 +248,88 @@ class SqliteFullTextIndexTest {
         assertEquals(setOf("a", "e"), search(manager, "alpha").keys)
         assertEquals(bits(search(plain, "alpha")), bits(search(manager, "alpha")))
         assertEquals(0, queued())
+    }
+
+    @Test
+    fun `a query the table can't answer reads the nodes without it, and catches nothing up`() {
+        save(Memo("a", "alpha beta alpha"), Memo("b", "alpha"))
+        search(manager, "alpha")
+        save(Memo("c", "alpha beta alpha gamma"))
+        val queuedBefore = queued()
+        assertTrue(queuedBefore > 0)
+        // A phrase that holds a word twice is scored without the table, so reads no part of it, and needs no catch-up.
+        val phrase = "\"alpha beta alpha\""
+        val found = search(manager, phrase)
+        assertEquals(setOf("a", "c"), found.keys)
+        assertEquals(bits(search(plain, phrase)), bits(found))
+        assertEquals(queuedBefore, queued(), "a search that reads no part of the table caught nothing up")
+    }
+
+    @Test
+    fun `two searches at once that each read the table is behind both find what a search without it finds, and one catches it up`() {
+        save(Memo("a", "alpha beta"), Memo("b", "alpha"))
+        search(manager, "alpha")
+        save(Memo("c", "alpha alpha gamma"), Memo("d", "delta alpha"))
+        assertTrue(queued() > 0)
+        val expected = bits(search(plain, "alpha"))
+        // Each waits for the other after reading behind, so both ask for the write lock with the table still behind.
+        val barrier = CyclicBarrier(2)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val searches = (1..2).map {
+                pool.submit<Map<String, Double>> {
+                    SqliteIndexedSearch.afterBehind.set { barrier.await(10, TimeUnit.SECONDS) }
+                    try {
+                        search(manager, "alpha")
+                    } finally {
+                        SqliteIndexedSearch.afterBehind.remove()
+                    }
+                }
+            }
+            searches.forEach { assertEquals(expected, bits(it.get(30, TimeUnit.SECONDS))) }
+        } finally {
+            pool.shutdownNow()
+        }
+        assertEquals(0, queued(), "one of the two caught the table up")
+        assertEquals(expected, bits(search(manager, "alpha")))
+    }
+
+    @Test
+    fun `through the delegating manager the search has a connection of its own outside a transaction and the caller's inside one, and gives it back`() {
+        // One connection in the pool: a search that kept its connection, or borrowed a second, would wait for it in vain.
+        val single = JdbcConnectionProvider.sqlite("single", path, poolMax = 1, graphName = "fts")
+        try {
+            val registry = DatabaseRegistry(DataSourceMap()).also { it.register(single) }
+            val holder = TransactionContextHolder(registry)
+            val delegating = managerOf(PersistenceManagerFactory(registry, holder).get("single"))
+            save(Memo("a", "alpha beta"))
+            repeat(3) { n ->
+                delegating.save(Memo("o$n", "alpha omicron"))
+                plain.save(Memo("o$n", "alpha omicron"))
+                assertEquals(bits(search(plain, "alpha")), bits(search(delegating, "alpha")))
+                assertEquals(0, queued())
+            }
+            Transactions(holder).transaction(rollback = true) {
+                delegating.save(Memo("t", "alpha tau"))
+                assertEquals(setOf("a", "o0", "o1", "o2", "t"), search(delegating, "alpha").keys)
+            }
+            assertEquals(bits(search(plain, "alpha")), bits(search(delegating, "alpha")))
+        } finally {
+            single.end()
+        }
+    }
+
+    @Test
+    fun `through a manager of the application's own, which gives no connection, the search runs without the index`() {
+        save(Memo("a", "alpha beta"), Memo("b", "alpha"))
+        search(manager, "alpha")
+        save(Memo("c", "alpha gamma"))
+        val queuedBefore = queued()
+        assertTrue(queuedBefore > 0)
+        val wrapped = managerOf(object : PersistenceManager by pm {})
+        val found = search(wrapped, "alpha")
+        assertEquals(setOf("a", "b", "c"), found.keys)
+        assertEquals(bits(search(plain, "alpha")), bits(found))
+        assertEquals(queuedBefore, queued(), "a search with no connection of its own caught nothing up")
     }
 }
