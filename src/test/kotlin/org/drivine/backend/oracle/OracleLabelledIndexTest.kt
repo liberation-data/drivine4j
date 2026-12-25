@@ -97,6 +97,15 @@ class OracleLabelledIndexTest {
     }
 
     @Test
+    fun `an IN of items of one kind the index holds a key of is answered through the index, as an equality is`() {
+        // The index's class compared with the items', and its key among theirs (liberation-data/drivine-cypher-spec#917).
+        val select = select()
+        val sql = select.predicate(listOf(condition("text", ComparisonOperator.IN, listOf("x", "y"))), indexed = true)!!
+        assertTrue(anyThroughIndex(sql, "Claim"), sql)
+        assertEquals("", select.selecting(emptyList()), "no label is left to test")
+    }
+
+    @Test
     fun `the other conditions on the root are as they were, a property an index holds further in among them`() {
         for (labelled in listOf(claimText, claimTextNote)) {
             val select = select(labelled = labelled)
@@ -122,7 +131,10 @@ class OracleLabelledIndexTest {
     fun `what no index answers leaves the label tested, read through the index over labels`() {
         val unanswered = listOf(
             listOf(condition("text", ComparisonOperator.NOT_EQUALS, "x")),
-            listOf(condition("text", ComparisonOperator.IN, listOf("x", "y"))),
+            // An IN of items of two kinds, or of a text past the 4,000 bytes the index keeps a key of: a node equal to such an
+            // item would be left out (liberation-data/drivine-cypher-spec#917).
+            listOf(condition("text", ComparisonOperator.IN, listOf("x", 3))),
+            listOf(condition("text", ComparisonOperator.IN, listOf("x", "y".repeat(5000)))),
             listOf(condition("text", ComparisonOperator.CONTAINS, "x")),
             listOf(condition("text", ComparisonOperator.STARTS_WITH, "x")),
             listOf(condition("text", ComparisonOperator.IS_NULL, null)),

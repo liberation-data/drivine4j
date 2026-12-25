@@ -1,6 +1,5 @@
 package org.drivine.manager
 
-import org.drivine.DrivineException
 import org.drivine.connection.DatabaseType
 import org.drivine.connection.FalkorDbConnectionProvider
 import org.drivine.connection.Neo4jConnectionProvider
@@ -109,10 +108,8 @@ private fun BeliefQueryDsl.score(days: OrderExpression): OrderExpression = case(
 /**
  * @param readsMoments whether the engine can read a stored moment as a number; where it cannot, an
  *   order that asks it to is refused before the load runs
- * @param refusesDivisionByZero whether the engine fails a statement that divides by a whole-number
- *   zero, as `div` documents; where it does not, the load runs and every root comes back
  */
-private fun verify(gom: StatelessGraphObjectManager, readsMoments: Boolean, refusesDivisionByZero: Boolean) {
+private fun verify(gom: StatelessGraphObjectManager, readsMoments: Boolean) {
     BELIEFS.forEach { gom.save(it) }
 
     fun fragments(spec: GraphQuerySpec<BeliefQueryDsl>.() -> Unit) =
@@ -156,14 +153,9 @@ private fun verify(gom: StatelessGraphObjectManager, readsMoments: Boolean, refu
         fragments { orderBy { case(query.boost.hasValue() then 1, otherwise = 0).desc(); query.id.asc() } },
     )
 
-    // Division by a whole-number zero: the engine's own behaviour, as `div` documents it.
-    val byZero = { fragments { orderBy { (query.confidence / 0).desc(); query.id.asc() } } }
-    if (refusesDivisionByZero) {
-        // The store fails it: an error of the engine, not a refusal as the statement is built.
-        assertThrows<DrivineException> { byZero() }
-    } else {
-        assertEquals(RANKED.sorted(), byZero().sorted())
-    }
+    // Division of a float by a whole-number zero runs on every engine, as `div` documents: an infinity, or NaN, as Java
+    // divides doubles, as Neo4j 2026.11.0 gives it (liberation-data/drivine-cypher-spec#899), and every root comes back.
+    assertEquals(RANKED.sorted(), fragments { orderBy { (query.confidence / 0).desc(); query.id.asc() } }.sorted())
 
     // From the moment itself, where the engine can read one as a number; refused before anything runs where it cannot.
     if (readsMoments) {
@@ -210,7 +202,7 @@ class OrderExpressionNeo4jTest {
     }
 
     @Test
-    fun `roots are ranked by a computed score on Neo4j`() = verify(buildGom(pm, SubtypeRegistry()), readsMoments = true, refusesDivisionByZero = true)
+    fun `roots are ranked by a computed score on Neo4j`() = verify(buildGom(pm, SubtypeRegistry()), readsMoments = true)
 }
 
 class OrderExpressionFalkorDbTest {
@@ -244,7 +236,7 @@ class OrderExpressionFalkorDbTest {
 
     @Test
     fun `roots are ranked by a computed score on FalkorDB, which refuses to read a moment as a number`() =
-        verify(buildGom(pm, SubtypeRegistry()), readsMoments = false, refusesDivisionByZero = false)
+        verify(buildGom(pm, SubtypeRegistry()), readsMoments = false)
 }
 
 class OrderExpressionMemgraphTest {
@@ -277,7 +269,7 @@ class OrderExpressionMemgraphTest {
     }
 
     @Test
-    fun `roots are ranked by a computed score on Memgraph`() = verify(buildGom(pm, SubtypeRegistry()), readsMoments = true, refusesDivisionByZero = false)
+    fun `roots are ranked by a computed score on Memgraph`() = verify(buildGom(pm, SubtypeRegistry()), readsMoments = true)
 }
 
 @OracleTests
@@ -289,7 +281,7 @@ class OrderExpressionOracleTest {
     fun clear() = OracleTestDatabase.clear(pm)
 
     @Test
-    fun `roots are ranked by a computed score on Oracle`() = verify(buildGom(pm, registry), readsMoments = true, refusesDivisionByZero = true)
+    fun `roots are ranked by a computed score on Oracle`() = verify(buildGom(pm, registry), readsMoments = true)
 }
 
 @PostgresTests
@@ -301,7 +293,7 @@ class OrderExpressionPostgresTest {
     fun clear() = PostgresTestDatabase.clear(pm)
 
     @Test
-    fun `roots are ranked by a computed score on Postgres`() = verify(buildGom(pm, registry), readsMoments = true, refusesDivisionByZero = true)
+    fun `roots are ranked by a computed score on Postgres`() = verify(buildGom(pm, registry), readsMoments = true)
 }
 
 class OrderExpressionSqliteTest {
@@ -312,5 +304,5 @@ class OrderExpressionSqliteTest {
     fun clear() = SqliteTestDatabase.clear(pm)
 
     @Test
-    fun `roots are ranked by a computed score on SQLite`() = verify(buildGom(pm, registry), readsMoments = true, refusesDivisionByZero = true)
+    fun `roots are ranked by a computed score on SQLite`() = verify(buildGom(pm, registry), readsMoments = true)
 }

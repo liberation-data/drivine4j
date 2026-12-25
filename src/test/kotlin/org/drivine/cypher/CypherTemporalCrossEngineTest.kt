@@ -586,10 +586,10 @@ class CypherTemporalOracleWithoutEraTest : CypherTemporalContract() {
      */
     override val held = mapOf(
         "Arithmetic on temporal values read from the store" to listOf(CypherSpec.Hold("liberation-data/drivine4j#1004", listOf("oracle"), steps = listOf(3, 4, 5, 6, 9))),
-        // A duration read from the store, scaled or divided (drivine-cypher-spec#254). The steps that expect an error, 26, 34
-        // and 35, fail here too, so they are not held.
+        // A duration read from the store, scaled or divided, that gives rows (drivine-cypher-spec#254). The steps that read
+        // one and expect an error, 24 to 27, 29, 30, 37 and 39 to 42, fail here too, so they are not held.
         "A duration multiplied or divided by a number, as Neo4j works it out" to listOf(
-            CypherSpec.Hold("liberation-data/drivine4j#1004", listOf("oracle"), steps = listOf(17, 20, 21, 22, 23, 24, 25, 27, 30, 31, 33)),
+            CypherSpec.Hold("liberation-data/drivine4j#1004", listOf("oracle"), steps = listOf(21, 28, 31, 34, 35, 38)),
         ),
         "A duration divided, and its seconds written" to listOf(CypherSpec.Hold("liberation-data/drivine4j#418", listOf("oracle"), steps = listOf(5))),
         // Two values read from the store, of a nanosecond past the microsecond, worked out by the arithmetic function.

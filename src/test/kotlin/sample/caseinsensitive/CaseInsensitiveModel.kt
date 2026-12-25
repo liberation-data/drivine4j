@@ -29,6 +29,10 @@ data class CiAccount(
 @NodeFragment(labels = ["CiLate"])
 data class CiLate(@NodeId val id: String, @CaseInsensitive val email: String? = null)
 
+/** Holds a letter of Unicode 16, saved before its copies by Cypher of the test's own, then looked up on the copy. */
+@NodeFragment(labels = ["CiUnicode"])
+data class CiUnicode(@NodeId val id: String, @CaseInsensitive val email: String? = null)
+
 /** Recreated by a test of its own: an index another test ensures is not dropped beneath it. */
 @NodeFragment(labels = ["CiRedone"])
 data class CiRedone(@NodeId val id: String, @CaseInsensitive val email: String? = null)

@@ -28,4 +28,20 @@ class SqliteFunctionsTest {
         }
         assertEquals(emptySet(), names - registered, "Functions the compiler calls that SqliteFunctions.register doesn't register")
     }
+
+    @Test
+    fun `toLower and toUpper are the module's, as Java's ROOT locale and Neo4j's JVM have them`() {
+        // On every connection the data source opens: drivine4j has no lower or upper of its own (spec v0.70.0).
+        SqliteDataSource(":memory:").connection.use { connection ->
+            fun one(sql: String) = connection.createStatement().executeQuery(sql).use { it.next(); it.getString(1) }
+            assertEquals("SS", one("SELECT ${SqliteFunctions.UPPER}('ß')"))
+            assertEquals("FI", one("SELECT ${SqliteFunctions.UPPER}('ﬁ')"))
+            assertEquals("οδος και", one("SELECT ${SqliteFunctions.LOWER}('ΟΔΟΣ ΚΑΙ')"))
+            assertEquals("i\u0307stanbul", one("SELECT ${SqliteFunctions.LOWER}('İstanbul')"))
+            // Unicode 16, newer than JDK 21's own tables: the module's answer whatever JDK runs it.
+            assertEquals("\u0264", one("SELECT ${SqliteFunctions.LOWER}('\uA7CB')"))
+            assertEquals("\uA7CB", one("SELECT ${SqliteFunctions.UPPER}('\u0264')"))
+            assertEquals(null, one("SELECT ${SqliteFunctions.LOWER}(NULL)"))
+        }
+    }
 }

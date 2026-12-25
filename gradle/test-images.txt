@@ -10,7 +10,7 @@
 # as the pin here. Its image can be overridden with NEO4J_TEST_IMAGE or -Dtest.neo4j.image.
 #
 # the image a test names        the image it runs
-neo4j:latest                    neo4j:2026.10.1
+neo4j:latest                    neo4j:2026.11.0
 falkordb/falkordb:latest        falkordb/falkordb:6.0.3
 memgraph/memgraph:latest        memgraph/memgraph:3.15.0
 neo4j:5.26-community            neo4j:5.26.32-community

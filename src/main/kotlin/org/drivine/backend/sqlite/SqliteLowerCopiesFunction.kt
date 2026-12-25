@@ -9,7 +9,8 @@ import java.sql.Connection
  * `drivine_lower_copies(graph, label, property, batch)`: writes the lowercased copy of `property` (see
  * [LowerCopies]) on at most `batch` nodes of `label` whose copy is not the property lowercased, removes
  * it from those whose property has no value, and gives how many nodes it wrote. The copy is lowercased
- * by [SqliteLowerFunction], as a lookup lowercases what it compares the copy with.
+ * by the module's `drivine_lower` (`org.drivine.cypher.host.HostFunctions.lower`), as a lookup lowercases what it
+ * compares the copy with.
  *
  * SQLite has no update that a query reads, so the statement that fills the copies in and counts them
  * calls this, as one that deletes calls [SqliteDeleteFunction]. The update runs on the connection the

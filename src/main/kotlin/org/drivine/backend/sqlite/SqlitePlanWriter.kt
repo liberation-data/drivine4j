@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.drivine.cypher.api.Store
+import org.drivine.cypher.host.HostCall
 import org.drivine.cypher.store.IdSql
 import org.drivine.cypher.store.ValueLayout
 import org.drivine.backend.sql.WriteReturns
@@ -462,8 +463,10 @@ internal class SqlitePlanWriter(
 
     /**
      * [o] with the lowercased copy of each property [keys] names, from what [o] holds, and without the
-     * copy of one that holds nothing: see [LowerCopies]. It is lowercased as [SqliteLowerFunction]
-     * lowercases what a lookup compares the copy with. [o] itself where [keys] names none.
+     * copy of one that holds nothing: see [LowerCopies]. It is lowercased by the module's `drivine_lower` itself
+     * ([HostCall]), which lowercases what a lookup compares the copy with: the JVM's own `lowercase()` is of its JDK's
+     * Unicode release, and a letter newer than that would be left as it is in the copy and lowered in the lookup.
+     * [o] itself where [keys] names none.
      *
      * Each key is the property as the node holds it, `$$mail` for `$mail`, and its copy is named for the user's name
      * ([ValueLayout.unescape]), `__drivine.lower.$mail`, which every lookup and the index over the copy read (#950).
@@ -474,10 +477,14 @@ internal class SqlitePlanWriter(
         names.forEach { key ->
             val value = copied[key]?.takeUnless { it.isNull }
             val copy = LowerCopies.of(ValueLayout.unescape(key))
-            if (value == null) copied.remove(copy) else copied.put(copy, value.asText().lowercase())
+            if (value == null) copied.remove(copy) else copied.put(copy, lowercased(value.asText()))
         }
         return copied
     }
+
+    /** [text] as the module's `drivine_lower` lowers it. */
+    private fun lowercased(text: String): String =
+        HostCall.call(SqliteFunctions.LOWER, "t${text.length}:$text").also { check(it.startsWith("t")) { it } }.substring(1)
 
     /**
      * Whether the property bag [bag] owns the stored key [key]. A bag with a prefix owns the keys that begin

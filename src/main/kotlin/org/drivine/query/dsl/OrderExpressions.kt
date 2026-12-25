@@ -49,8 +49,10 @@ operator fun Number.times(other: Operand): OrderExpression = arithmetic(Arithmet
 
 /**
  * Division of real numbers on every backend: `3 / 2` is `1.5` even where both are whole numbers.
- * Division by zero is not: Neo4j, Oracle, Postgres and SQLite fail the statement where the divisor is a
- * whole-number zero, and FalkorDB and Memgraph run it. Guard a divisor that can be zero with a [case].
+ * Division by a whole-number zero runs, as the number divided is a float: on Neo4j 2026.11.0, Oracle, Postgres and
+ * SQLite it is an infinity, or NaN where the number is zero, as Java divides doubles, and FalkorDB and Memgraph run it
+ * too. Neo4j 2026.10.1 failed the statement (liberation-data/drivine-cypher-spec#899). Where such a row sorts is each
+ * engine's to say: guard a divisor that can be zero with a [case].
  */
 operator fun Operand.div(other: Operand): OrderExpression = arithmetic(ArithmeticOperator.DIVIDE, expression(), other.expression())
 
