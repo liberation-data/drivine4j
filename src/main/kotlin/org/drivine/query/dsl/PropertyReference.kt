@@ -752,7 +752,7 @@ infix fun StringPropertyReference.matches(pattern: String) {
     )
 }
 
-/** Case-insensitive contains, `toLower(lhs) CONTAINS $p`. */
+/** Case-insensitive contains, `toLower(lhs) CONTAINS toLower($p)`. */
 context(builder: WhereBuilder<*>)
 infix fun StringPropertyReference.containsIgnoreCase(value: String) {
     builder.conditions.add(
@@ -760,7 +760,7 @@ infix fun StringPropertyReference.containsIgnoreCase(value: String) {
     )
 }
 
-/** Case-insensitive equals, `toLower(lhs) = $p`. */
+/** Case-insensitive equals, `toLower(lhs) = toLower($p)`. */
 context(builder: WhereBuilder<*>)
 infix fun StringPropertyReference.eqIgnoreCase(value: String) {
     builder.conditions.add(

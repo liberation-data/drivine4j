@@ -78,8 +78,8 @@ class OraclePredicatesTest {
             Triple("name", ComparisonOperator.CONTAINS, "da") to "n.name CONTAINS \$v",
             Triple("name", ComparisonOperator.STARTS_WITH, "ad") to "n.name STARTS WITH \$v",
             Triple("name", ComparisonOperator.ENDS_WITH, "da") to "n.name ENDS WITH \$v",
-            Triple("name", ComparisonOperator.CONTAINS_IGNORE_CASE, "AdA") to "toLower(n.name) CONTAINS \$v",
-            Triple("name", ComparisonOperator.EQUALS_IGNORE_CASE, "AdA") to "toLower(n.name) = \$v",
+            Triple("name", ComparisonOperator.CONTAINS_IGNORE_CASE, "AdA") to "toLower(n.name) CONTAINS toLower(\$v)",
+            Triple("name", ComparisonOperator.EQUALS_IGNORE_CASE, "AdA") to "toLower(n.name) = toLower(\$v)",
             Triple("name", ComparisonOperator.MATCHES, "(?i)a.*") to "n.name =~ \$v",
             // The empty string, which Oracle keeps as null, is bound as JSON text, which keeps it apart from null.
             Triple("name", ComparisonOperator.EQUALS, "") to "n.name = \$v",
@@ -89,23 +89,21 @@ class OraclePredicatesTest {
             Triple("name", ComparisonOperator.ENDS_WITH, "") to "n.name ENDS WITH \$v",
         )
         for ((case, cypher) in cases) {
-            val (key, operator, given) = case
-            // An operator that ignores case binds the value lower-cased, as the DSL binds it for Neo4j, and lowers the property.
-            val value = if (operator == ComparisonOperator.CONTAINS_IGNORE_CASE || operator == ComparisonOperator.EQUALS_IGNORE_CASE) (given as String).lowercase() else given
-            val (sql, bound) = compared(key, operator, given)
-            assertEquals(expected(cypher, bound, value), sql, "$operator $given")
+            val (key, operator, value) = case
+            val (sql, bound) = compared(key, operator, value)
+            assertEquals(expected(cypher, bound, value), sql, "$operator $value")
             // A value an equality compares by its key is bound as that key, plain text (spec#287); any other as its JSON text.
             // A pattern is bound as plain text the module writes for Oracle's regular expressions, its flag group kept and
             // its `.` and `$` reading Java's line terminators (drivine-cypher-spec#505), so it is checked by its form here.
             for ((name, text) in bound) {
                 when {
-                    name.startsWith("_cyp_") -> assertTrue(text is String && text.startsWith("(?i)") && text != value, "$operator $given: $text")
-                    name.startsWith("_cyk_") -> assertEquals("$value", text, "$operator $given")
-                    else -> assertEquals(json(value), text, "$operator $given")
+                    name.startsWith("_cyp_") -> assertTrue(text is String && text.startsWith("(?i)") && text != value, "$operator $value: $text")
+                    name.startsWith("_cyk_") -> assertEquals("$value", text, "$operator $value")
+                    else -> assertEquals(json(value), text, "$operator $value")
                 }
             }
             // Every name bound is one the predicate reads: no key of an index is bound where no index answers (#286).
-            assertTrue(bound.keys.all { "\$$it" in sql }, "$operator $given: $bound in $sql")
+            assertTrue(bound.keys.all { "\$$it" in sql }, "$operator $value: $bound in $sql")
         }
     }
 

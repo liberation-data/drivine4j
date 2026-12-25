@@ -610,9 +610,9 @@ enum class ComparisonOperator(val cypherOperator: String) {
     ENDS_WITH("ENDS WITH"),
     /** Regex match, `lhs =~ $p`. */
     MATCHES("=~"),
-    /** Case-insensitive contains — `toLower(lhs) CONTAINS $p` (the bound value is lower-cased). */
+    /** Case-insensitive contains — `toLower(lhs) CONTAINS toLower($p)`: the database lowercases both sides alike. */
     CONTAINS_IGNORE_CASE("CONTAINS"),
-    /** Case-insensitive equals — `toLower(lhs) = $p` (the bound value is lower-cased). */
+    /** Case-insensitive equals — `toLower(lhs) = toLower($p)`: the database lowercases both sides alike. */
     EQUALS_IGNORE_CASE("="),
     /**
      * Equals the bound value as the database lowercases it — `lhs = toLower($p)`: what [EQUALS_IGNORE_CASE]

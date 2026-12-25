@@ -103,18 +103,18 @@ class DynamicPropertyPredicateTest {
     }
 
     @Test
-    fun `case-insensitive operators wrap the LHS in toLower and lower-case the bound value`() {
+    fun `case-insensitive operators wrap both sides in toLower, the value bound as given for the database to lower`() {
         val (where, bindings) = render {
             where { query.predicate("metadata.source", ComparisonOperator.CONTAINS_IGNORE_CASE, "GRAPH") }
         }
-        assertEquals("toLower(n.`metadata.source`) CONTAINS \$param_n_metadata_source_0", where)
-        assertEquals("graph", bindings["param_n_metadata_source_0"])
+        assertEquals("toLower(n.`metadata.source`) CONTAINS toLower(\$param_n_metadata_source_0)", where)
+        assertEquals("GRAPH", bindings["param_n_metadata_source_0"])
 
         val (eqWhere, eqBindings) = render {
             where { query.predicate("metadata.source", ComparisonOperator.EQUALS_IGNORE_CASE, "Wiki") }
         }
-        assertEquals("toLower(n.`metadata.source`) = \$param_n_metadata_source_0", eqWhere)
-        assertEquals("wiki", eqBindings["param_n_metadata_source_0"])
+        assertEquals("toLower(n.`metadata.source`) = toLower(\$param_n_metadata_source_0)", eqWhere)
+        assertEquals("Wiki", eqBindings["param_n_metadata_source_0"])
     }
 
     @Test
@@ -124,7 +124,7 @@ class DynamicPropertyPredicateTest {
             render { where { query.name matches "a.*" } }.first,
         )
         assertEquals(
-            "toLower(n.name) CONTAINS \$param_n_name_0",
+            "toLower(n.name) CONTAINS toLower(\$param_n_name_0)",
             render { where { query.name containsIgnoreCase "X" } }.first,
         )
         assertEquals(

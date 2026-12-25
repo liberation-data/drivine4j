@@ -68,6 +68,7 @@ import sample.caseinsensitive.CiDollarMember
 import sample.caseinsensitive.CiDollarQueryDsl
 import sample.caseinsensitive.CiEmailQueryDsl
 import sample.caseinsensitive.CiLate
+import sample.caseinsensitive.CiUnicode
 import sample.caseinsensitive.CiLong
 import sample.caseinsensitive.CiLongLate
 import sample.caseinsensitive.CiMember
@@ -515,6 +516,26 @@ abstract class CaseInsensitiveContract {
     }
 
     @Test
+    fun `a value is found ignoring case by itself, the database lowering both sides, whatever Unicode the JVM is of`() {
+        // U+A7CB, of Unicode 16: the JVM's own lowercase() may not know it where the database does, or the other way round.
+        // Saved before there were copies: a lookup lowercases the property and the value.
+        run("CREATE (:CiUnicode {id: 'l1', email: '\uA7CBX@X.COM'})")
+        fun found(email: String, contains: Boolean = false): Set<String> = stateless.loadAll(CiUnicode::class.java, CiEmailQueryDsl.INSTANCE) {
+            where { if (contains) query.email containsIgnoreCase email else query.email eqIgnoreCase email }
+        }.map { it.id }.toSet()
+        assertFalse(readsCopy(lookup(CiUnicode::class.java, "\uA7CBX@X.COM")))
+        assertEquals(setOf("l1"), found("\uA7CBX@X.COM"))
+        assertEquals(setOf("l1"), found("\uA7CBX", contains = true))
+
+        // Then on the copy, filled in and saved, the value lowercased by the database as the copy is.
+        pm.indexes.ensure(RangeIndexSpec("CiUnicode", "email", ignoreCase = true))
+        stateless.save(CiUnicode("l2", "Y\uA7CB@X.COM"))
+        assertTrue(readsCopy(lookup(CiUnicode::class.java, "\uA7CBX@X.COM")))
+        assertEquals(setOf("l1"), found("\uA7CBX@X.COM"))
+        assertEquals(setOf("l2"), found("y\uA7CB@x.com"))
+    }
+
+    @Test
     fun `an index over the copy serves the lookup`() {
         seedPlanned(PLANNED)
         assertTrue(pm.indexes.ensure(RangeIndexSpec("CiPlanned", "email", ignoreCase = true)) is EnsureResult.Created)
@@ -808,7 +829,7 @@ class CaseInsensitiveOracleTest : CaseInsensitiveContract() {
 
     override fun forgetCopies() {
         OracleTestDatabase.run("DELETE FROM ${graph.catalog} WHERE kind = 'LOWER_COPY'")
-        listOf("CiLate", "CiAccount", "CiPlanned", "CiRedone", "CiLong", "CiLongLate").forEach { pm.indexes.drop(RangeIndexSpec(it, "email", ignoreCase = true)) }
+        listOf("CiLate", "CiAccount", "CiPlanned", "CiRedone", "CiLong", "CiLongLate", "CiUnicode").forEach { pm.indexes.drop(RangeIndexSpec(it, "email", ignoreCase = true)) }
         pm.constraints.drop(UniquenessConstraintSpec("CiMember", "email", ignoreCase = true))
         pm.indexes.drop(RangeIndexSpec("CiDollar", "\$mail", ignoreCase = true))
         pm.constraints.drop(UniquenessConstraintSpec("CiDollarMember", "\$mail", ignoreCase = true))
@@ -871,7 +892,7 @@ class CaseInsensitivePostgresTest : CaseInsensitiveContract() {
 
     override fun forgetCopies() {
         PostgresTestDatabase.run("DELETE FROM contracts_schema WHERE kind = 'LOWER_COPY'")
-        listOf("CiLate", "CiAccount", "CiPlanned", "CiRedone", "CiLong", "CiLongLate").forEach { pm.indexes.drop(RangeIndexSpec(it, "email", ignoreCase = true)) }
+        listOf("CiLate", "CiAccount", "CiPlanned", "CiRedone", "CiLong", "CiLongLate", "CiUnicode").forEach { pm.indexes.drop(RangeIndexSpec(it, "email", ignoreCase = true)) }
         pm.constraints.drop(UniquenessConstraintSpec("CiMember", "email", ignoreCase = true))
         pm.indexes.drop(RangeIndexSpec("CiDollar", "\$mail", ignoreCase = true))
         pm.constraints.drop(UniquenessConstraintSpec("CiDollarMember", "\$mail", ignoreCase = true))
@@ -904,7 +925,7 @@ class CaseInsensitiveSqliteTest : CaseInsensitiveContract() {
 
     override fun forgetCopies() {
         SqliteTestDatabase.run("DELETE FROM ${graph.catalog} WHERE kind = 'LOWER_COPY'")
-        listOf("CiLate", "CiAccount", "CiPlanned", "CiRedone", "CiLong", "CiLongLate").forEach { pm.indexes.drop(RangeIndexSpec(it, "email", ignoreCase = true)) }
+        listOf("CiLate", "CiAccount", "CiPlanned", "CiRedone", "CiLong", "CiLongLate", "CiUnicode").forEach { pm.indexes.drop(RangeIndexSpec(it, "email", ignoreCase = true)) }
         pm.constraints.drop(UniquenessConstraintSpec("CiMember", "email", ignoreCase = true))
         pm.indexes.drop(RangeIndexSpec("CiDollar", "\$mail", ignoreCase = true))
         pm.constraints.drop(UniquenessConstraintSpec("CiDollarMember", "\$mail", ignoreCase = true))
@@ -950,5 +971,36 @@ class CaseInsensitiveSqliteTest : CaseInsensitiveContract() {
         assertEquals(setOf("a1"), found("École@x.com"))
         assertEquals(setOf("a2"), found("åSA@x.COM"))
         assertEquals(setOf("a1"), found("ÉCOLE", contains = true))
+    }
+
+    @Test
+    fun `a letter of Unicode 16 is lowered as the module's drivine_lower lowers it, by a lookup, the fill, a save and a patch alike`() {
+        // U+A7CB lowers to U+0264 in the module's tables; the JVM drivine4j runs on may leave it as it is.
+        val upper = "\uA7CBX@X.COM"
+        val stateless = StatelessGraphObjectManager(pm, Neo4jObjectMapper.instance, SubtypeRegistry())
+        fun found(email: String, contains: Boolean = false): Set<String> = stateless.loadAll(CiAccount::class.java, CiAccountQueryDsl.INSTANCE) {
+            where { if (contains) query.email containsIgnoreCase email else query.email eqIgnoreCase email }
+        }.map { it.id }.toSet()
+        // Saved before there are copies, by Cypher of your own: a lookup lowers the property and the value it is given alike.
+        pm.execute(QuerySpecification.withStatement("CREATE (:CiAccount {id: 'a1', email: '$upper'})"))
+        assertEquals(setOf("a1"), found(upper))
+        assertEquals(setOf("a1"), found("\uA7CBX", contains = true))
+
+        pm.indexes.ensure(RangeIndexSpec("CiAccount", "email", ignoreCase = true))
+        assertEquals("\u0264x@x.com", copyOf("CiAccount", "a1"))
+        assertContains(lookup(CiAccount::class.java, upper).statement, LowerCopies.of("email"))
+        assertEquals(setOf("a1"), found(upper))
+        assertEquals(setOf("a1"), found("\uA7CBX", contains = true))
+
+        stateless.save(CiAccount("a2", "\uA7CBY@X.COM"))
+        assertEquals("\u0264y@x.com", copyOf("CiAccount", "a2"))
+        stateless.patch("a2", CiAccount::class.java, CiAccountQueryDsl.INSTANCE) { fields { query.email setTo "\uA7CBZ@X.COM" } }
+        assertEquals("\u0264z@x.com", copyOf("CiAccount", "a2"))
+        stateless.patchAll(listOf(CiAccount("a2", "W\uA7CB@X.COM")), only = setOf(CiAccount::email))
+        assertEquals("w\u0264@x.com", copyOf("CiAccount", "a2"))
+        assertEquals(setOf("a2"), found("w\uA7CB@x.com"))
+        // The fill finds every copy as it would write it.
+        val fill = SqliteLowerCopies(graph).fill("CiAccount", "email")
+        assertEquals(0L, pm.getOne(QuerySpecification.withStatement(sqlStatement(fill)).bind(mapOf("batch" to 100)).transform(Number::class.java)).toLong())
     }
 }

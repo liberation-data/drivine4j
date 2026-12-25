@@ -423,13 +423,13 @@ object CypherGenerator {
                         if (condition.operator != ComparisonOperator.IS_NULL &&
                             condition.operator != ComparisonOperator.IS_NOT_NULL) {
                             val paramName = generateParamName(condition.propertyPath, paramIndex)
-                            // The case-insensitive operators lower-case both sides: the LHS via
-                            // toLower(...) in the Cypher, the RHS by lower-casing the bound value here.
+                            // The case-insensitive operators compare text, which the Cypher lowercases on both sides as
+                            // the database lowercases: not here, by the JVM's own tables, which may be of another Unicode.
                             bindings[paramName] = if (
                                 condition.operator == ComparisonOperator.CONTAINS_IGNORE_CASE ||
                                 condition.operator == ComparisonOperator.EQUALS_IGNORE_CASE
                             ) {
-                                condition.value?.toString()?.lowercase()
+                                condition.value?.toString()
                             } else {
                                 convertToNeo4jValue(condition.value)
                             }
@@ -501,14 +501,14 @@ object CypherGenerator {
                 "\$$paramName IN $lhs"
             }
             ComparisonOperator.CONTAINS_IGNORE_CASE -> {
-                // Case-insensitive contains — the bound value is lower-cased in extractBindings.
+                // Case-insensitive contains — both sides lowercased by the database.
                 val paramName = generateParamName(condition.propertyPath, index)
-                "toLower($lhs) CONTAINS \$$paramName"
+                "toLower($lhs) CONTAINS toLower(\$$paramName)"
             }
             ComparisonOperator.EQUALS_IGNORE_CASE -> {
-                // Case-insensitive equals — the bound value is lower-cased in extractBindings.
+                // Case-insensitive equals — both sides lowercased by the database.
                 val paramName = generateParamName(condition.propertyPath, index)
-                "toLower($lhs) = \$$paramName"
+                "toLower($lhs) = toLower(\$$paramName)"
             }
             // A lowercased copy, compared with the value as the engine lowercases it.
             ComparisonOperator.EQUALS_LOWERED -> "$lhs = toLower(\$${generateParamName(condition.propertyPath, index)})"
@@ -740,8 +740,8 @@ object CypherGenerator {
             ComparisonOperator.IS_NOT_NULL -> "$lhs ${condition.operator.cypherOperator}"
             ComparisonOperator.NOT_IN -> "NOT $lhs IN \$${generateParamName(condition.propertyPath, index)}"
             ComparisonOperator.HAS_ELEMENT -> "\$${generateParamName(condition.propertyPath, index)} IN $lhs"
-            ComparisonOperator.CONTAINS_IGNORE_CASE -> "toLower($lhs) CONTAINS \$${generateParamName(condition.propertyPath, index)}"
-            ComparisonOperator.EQUALS_IGNORE_CASE -> "toLower($lhs) = \$${generateParamName(condition.propertyPath, index)}"
+            ComparisonOperator.CONTAINS_IGNORE_CASE -> "toLower($lhs) CONTAINS toLower(\$${generateParamName(condition.propertyPath, index)})"
+            ComparisonOperator.EQUALS_IGNORE_CASE -> "toLower($lhs) = toLower(\$${generateParamName(condition.propertyPath, index)})"
             ComparisonOperator.EQUALS_LOWERED -> "$lhs = toLower(\$${generateParamName(condition.propertyPath, index)})"
             ComparisonOperator.CONTAINS_LOWERED -> "$lhs CONTAINS toLower(\$${generateParamName(condition.propertyPath, index)})"
             else -> {
