@@ -275,10 +275,11 @@ holds each store to the scenarios it passed, one by one, so none can slip back u
   total alone.
 - Where Neo4j gives NaN or an infinity from a function (`log(0)`, `sqrt(-1)`), the statement fails on each SQL store. A
   number divided by a float zero is the NaN or infinity Neo4j gives on each (`0.0 / 0.0` is NaN, `$x / 0.0` an
-  infinity), and taken `%` by one is NaN. Neo4j fails a division or `%` by an integer zero, but where both numbers are
-  written in the statement, which it works out before it runs, as Java does: `1.0 / 0` and `1.0 / (1 - 1)` are an
-  infinity there and on each SQL store, and `1 / 0` fails. `$x / 0`, `WITH 0 AS z RETURN 1.0 / z` and `5.0 % $z` given
-  `0` fail on Neo4j and on each SQL store. On Postgres, a statement that writes and divides a float by zero fails, as
+  infinity), and taken `%` by one is NaN. An integer divided or taken `%` by an integer zero fails, as on Neo4j, while a
+  float, NaN or an infinity divided or taken `%` by one is as by a float zero, as Java has it and Neo4j 2026.11 gives it:
+  `1.0 / 0`, `WITH 0 AS z RETURN 1.0 / z` and `$x / 0` given a float are an infinity there and on each SQL store, `5.0 %
+  $z` given `0` is NaN, and `1 / 0` fails. Neo4j 2026.10 failed a float divided by an integer zero, but where both
+  numbers were written in the statement. On Postgres, a statement that writes and divides a float by zero fails, as
   its `jsonb` holds neither. `toFloat` reads a text that names NaN or an infinity as Java does (`'NaN'`, `'-Infinity'`)
   on each SQL store, but is null in a statement that writes on Postgres. Other spellings (`'nan'`, `'inf'`,
   `'INFINITY'`) are null, as on Neo4j.

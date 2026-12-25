@@ -382,8 +382,8 @@ of the label. Graph Bench's hand-written 1-hop walk, at 100,000 people, went fro
   are the floats they are, and are stored as them, as in Neo4j, by a statement and a save alike; but `^` and functions of numbers given one give null,
   where Neo4j gives NaN or an infinity. `%` gives what Neo4j gives: a finite number taken `%` by an infinity is that
   number, as a float, any other `%` of NaN or an infinity is NaN, and so is one by a float zero, not the number taken
-  that Oracle's `MOD` gives. A number divided or taken `%` by an integer zero fails, as in Neo4j, but a float where both
-  are written in the statement (`1.0 / 0` is an infinity). `toFloat` reads NaN and the infinities by Java's names alone
+  that Oracle's `MOD` gives. An integer divided or taken `%` by an integer zero fails, as in Neo4j, but a float divided
+  or taken `%` by one is as by a float zero (`1.0 / 0` is an infinity), as Neo4j 2026.11 gives it. `toFloat` reads NaN and the infinities by Java's names alone
   (`'NaN'`, `'-Infinity'`), as Neo4j does: `'nan'`, `'inf'` and `'INFINITY'` are null. A `MERGE` that would make a property NaN fails, as in Neo4j.
 - A property that a `RETURN` or a `WITH` returns or passes on (`RETURN n.name`) is read through its text, which
   costs about 2.4 to 3.8 times a plain read: 100,000 rows of `RETURN n.name` take about 490 ms, against 150 ms.
@@ -864,8 +864,8 @@ relationships with it.
   2,000 a filter keeps takes about 1.8 times as long (18 ms against 10), and three values worked out from each node
   about 3 times (226 ms against 75). Any other statement compiles exactly as before. A statement that writes and divides
   a float by zero fails with `division by zero`, rather than store that number, and `toFloat` of a text that names NaN
-  or an infinity is null in it. A number divided by an integer zero fails, as on Neo4j, but where both are written in
-  the statement, which Neo4j works out before it runs, as Java does: `1.0 / 0` is an infinity.
+  or an infinity is null in it. An integer divided by an integer zero fails, as on Neo4j, but a float divided by one is
+  as by a float zero, as Neo4j 2026.11 gives it: `1.0 / 0` is an infinity.
 - A statement that writes and returns rows is one with `RETURNING`, or a data-modifying `WITH`: one
   statement, which writes nothing when it fails.
 - A raw `whereClause` is a SQL predicate. A property of the root may be written as Cypher writes it
@@ -1107,8 +1107,8 @@ There is no migration, as SQLite cannot change a table's key in place.
   it works out from an infinity (`$i - $i`, `n.inf + n.negative`) fails. A statement that may work NaN or an infinity
   out, as on [Postgres](#postgres) (dividing or taking `%` by anything but a number other than 0, `toFloat` of a text),
   is compiled as one given one: a number divided by a float zero is NaN or an infinity, as on Neo4j, and so is a float
-  by an integer zero where both are written in the statement (`1.0 / 0`); an infinity it works out is stored. A number
-  divided or taken `%` by any other integer zero fails, as on Neo4j, where SQLite's own `/` and `%` give null. NaN
+  by an integer zero (`1.0 / 0`), as Neo4j 2026.11 gives it; an infinity it works out is stored. An integer divided or
+  taken `%` by an integer zero fails, as on Neo4j, where SQLite's own `/` and `%` give null. NaN
   worked out from a stored infinity by any other statement (`n.inf - n.inf`, `n.inf * 0`, `n.inf % 2`, `sum()` of both
   infinities) is NaN too, as on Neo4j.
 - A raw `whereClause` is a SQL predicate, as on Postgres: `n.note = 'unverified'`, or SQL over
