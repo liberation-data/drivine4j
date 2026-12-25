@@ -209,10 +209,18 @@ data class CypherSpec(
         else -> value
     }
 
-    /** [value]'s text with each map's keys in order, so items that are equal maps sort the same whatever order their keys are in. */
+    /**
+     * [value]'s text with each map's keys in order, so items that are equal maps sort the same whatever order their keys are in;
+     * a map whose key order counts, a list of its entries, keeps its order.
+     * A text is quoted, so it never sorts as a number, null or a truth value of the same text does: the text `"7"` and the integer
+     * `7`, both written `7`, would otherwise tie, and keep the order each side gave them, so one row order passed and the other failed
+     * (#1024). The other libraries' runners already tell them apart: Python's by `repr()`, TypeScript's by `JSON.stringify`.
+     */
     private fun sortKey(value: Any?): String = when (value) {
         is Map<*, *> -> value.entries.map { (key, item) -> "$key=${sortKey(item)}" }.sorted().joinToString(prefix = "{", postfix = "}")
         is List<*> -> value.joinToString(prefix = "[", postfix = "]", transform = ::sortKey)
+        is Pair<*, *> -> "${value.first}=${sortKey(value.second)}"
+        is String -> "\"$value\""
         else -> value.toString()
     }
 }
