@@ -40,7 +40,11 @@ class SqliteLowerCopiesTest {
             plan.node(shape, "id", "p1", "p1", listOf("P"), NodeWrites(set = mapOf("id" to "p1", "\$mail" to "ÀDA@X"), lower = listOf("\$mail")))
             // Saved with no copy, as by Cypher of your own: the fill writes it.
             plan.node(shape, "id", "p2", "p2", listOf("P"), NodeWrites(set = mapOf("id" to "p2", "\$mail" to "BOB@X")))
+            // A letter of Unicode 16 (U+A7CB), which JDK 21's own lowercase() leaves as it is: the save's copy is the module's
+            // drivine_lower, as the fill's and a lookup's are, so the fill finds nothing to write again.
+            plan.node(shape, "id", "p3", "p3", listOf("P"), NodeWrites(set = mapOf("id" to "p3", "\$mail" to "\uA7CBΟΣ@X"), lower = listOf("\$mail")))
             run(plan.text(WriteReturns.EACH_STAMP), plan.bindings())
+            assertEquals("\u0264ος@x", props("p3")["__drivine.lower.\$mail"])
 
             assertEquals("ÀDA@X", props("p1")["\$\$mail"])
             assertEquals("àda@x", props("p1")["__drivine.lower.\$mail"])
@@ -49,7 +53,7 @@ class SqliteLowerCopiesTest {
             val fill = SqliteLowerCopies(graph).fill("P", "\$mail")
             assertEquals(listOf<Any?>(1L), run(fill, mapOf("batch" to 100)).map { (it as Number).toLong() })
             assertEquals("bob@x", props("p2")["__drivine.lower.\$mail"])
-            for (id in listOf("p1", "p2")) {
+            for (id in listOf("p1", "p2", "p3")) {
                 assertEquals(listOf("__drivine.lower.\$mail"), props(id).keys.map { it as String }.filter { it.startsWith("__drivine.lower.") }, id)
             }
 
