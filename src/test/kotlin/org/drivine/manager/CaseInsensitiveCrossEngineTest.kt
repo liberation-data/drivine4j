@@ -26,6 +26,7 @@ import org.drivine.oracle.OracleTestDatabase
 import org.drivine.oracle.OracleTests
 import org.drivine.postgres.PostgresTestDatabase
 import org.drivine.postgres.PostgresTests
+import org.drivine.backend.sqlite.SqliteFunctions
 import org.drivine.backend.sqlite.SqliteGraph
 import org.drivine.backend.sqlite.SqliteLowerCopies
 import org.drivine.backend.sqlite.SqliteSql
@@ -971,6 +972,53 @@ class CaseInsensitiveSqliteTest : CaseInsensitiveContract() {
         assertEquals(setOf("a1"), found("École@x.com"))
         assertEquals(setOf("a2"), found("åSA@x.COM"))
         assertEquals(setOf("a1"), found("ÉCOLE", contains = true))
+    }
+
+    @Test
+    fun `a value is found by the other case of each letter the lowering treats specially, as the module lowers both sides, before and after the fill`() {
+        val stateless = StatelessGraphObjectManager(pm, Neo4jObjectMapper.instance, SubtypeRegistry())
+        val garayUpper = String(Character.toChars(0x10D50))
+        val garayLower = String(Character.toChars(0x10D70))
+        // (stored, searched): each pair in both directions below. What each answers is the module's lowering of both sides.
+        val pairs = listOf(
+            "\uA7CB" to "\u0264", "\u1C89" to "\u1C8A", garayUpper to garayLower,
+            "\u039F\u0394\u039F\u03A3" to "\u03BF\u03B4\u03BF\u03C2", "\u0130" to "i\u0307", "stra\u00DFe" to "STRASSE",
+            "\u212A" to "k", "\u017F" to "s", "\uFB01" to "FI", "\uFB01" to "\uFB01", "\u01C5" to "\u01C6", "\u2126" to "\u03C9",
+        )
+        val cases = pairs.flatMap { (a, b) -> listOf(a to b, b to a) }.distinct()
+        fun lowered(text: String): String = pm.getOne(
+            QuerySpecification.withStatement(sqlStatement("SELECT ${SqliteFunctions.LOWER}(\$text)")).bind(mapOf("text" to text)).transform(String::class.java)
+        )
+        cases.forEachIndexed { i, (stored, _) -> pm.execute(QuerySpecification.withStatement("CREATE (:CiAccount {id: 'c$i', email: '$stored'})")) }
+        fun found(search: String, contains: Boolean): Set<String> = stateless.loadAll(CiAccount::class.java, CiAccountQueryDsl.INSTANCE) {
+            where { if (contains) query.email containsIgnoreCase search else query.email eqIgnoreCase search }
+        }.map { it.id }.toSet()
+        fun check(stage: String) {
+            cases.forEachIndexed { i, (stored, search) ->
+                val eq = lowered(stored) == lowered(search)
+                val has = lowered(stored).contains(lowered(search))
+                // Every node lowering to the same text matches, so a case matches when its own node does; others may too.
+                assertEquals(eq, "c$i" in found(search, contains = false), "$stage eq stored=${stored.codePoints().toArray().toList()} search=${search.codePoints().toArray().toList()}")
+                assertEquals(has, "c$i" in found(search, contains = true), "$stage contains stored=${stored.codePoints().toArray().toList()} search=${search.codePoints().toArray().toList()}")
+            }
+        }
+        // What Neo4j's toLower, which lowers both sides, answers.
+        assertEquals("stra\u00DFe", lowered("stra\u00DFe"))
+        assertEquals("strasse", lowered("STRASSE"))
+        assertEquals("\u017F", lowered("\u017F"))
+        assertEquals("k", lowered("\u212A"))
+        assertEquals("\u03C9", lowered("\u2126"))
+        assertEquals("\u01C6", lowered("\u01C5"))
+        assertEquals("\uFB01", lowered("\uFB01"))
+        assertEquals("i\u0307", lowered("\u0130"))
+        assertEquals(garayLower, lowered(garayUpper))
+
+        check("before the fill")
+        assertFalse("c${cases.indexOf("stra\u00DFe" to "STRASSE")}" in found("STRASSE", contains = false))
+        assertFalse("c${cases.indexOf("\u017F" to "s")}" in found("s", contains = false))
+        pm.indexes.ensure(RangeIndexSpec("CiAccount", "email", ignoreCase = true))
+        assertContains(lookup(CiAccount::class.java, "\uA7CB").statement, LowerCopies.of("email"))
+        check("after the fill")
     }
 
     @Test
