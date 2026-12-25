@@ -73,6 +73,23 @@ class CypherSpecTest {
     }
 
     @Test
+    fun `unordered rows, and unordered lists, of a text and a number written alike compare equal in either order`() {
+        // queries.yaml's two :Code nodes hold the text '7' and the integer 7, both written 7: the order the store gives them
+        // in depends on its history, and each must pass (#1024).
+        val rows = Step(cypher = "MATCH (c:Code) RETURN c.code", unordered = true, rows = listOf(listOf("7", true), listOf(7L, true)))
+        run(spec(rows), "neo4j") { listOf(listOf("7", true), listOf(7L, true)) }
+        run(spec(rows), "neo4j") { listOf(listOf(7L, true), listOf("7", true)) }
+        assertThrows<AssertionError> { run(spec(rows), "neo4j") { listOf(listOf(7L, true), listOf(7L, true)) } }
+
+        val lists = Step(cypher = "RETURN [7, '7', null, 'null', true, 'true']", unorderedLists = true, rows = listOf(listOf(7L, "7", null, "null", true, "true")))
+        run(spec(lists), "neo4j") { listOf(listOf("true", true, "null", null, "7", 7L)) }
+        assertThrows<AssertionError> { run(spec(lists), "neo4j") { listOf(listOf("true", "true", "null", null, "7", 7L)) } }
+
+        val maps = Step(cypher = "MATCH (c:Code) RETURN {code: c.code}", unordered = true, keyOrder = true, rows = listOf(mapOf("code" to "7"), mapOf("code" to 7L)))
+        run(spec(maps), "neo4j") { listOf(mapOf("code" to 7L), mapOf("code" to "7")) }
+    }
+
+    @Test
     fun `a step is held only on the stores its hold names`() {
         assertThrows<AssertionError> { run(spec(step), "neo4j", heldOnSql) { listOf(2L) } }
     }
