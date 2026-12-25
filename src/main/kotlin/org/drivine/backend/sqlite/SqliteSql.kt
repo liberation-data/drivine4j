@@ -131,8 +131,8 @@ internal object SqliteSql {
 
     /**
      * The text a full-text search reads of [alias]: its properties [keys], each as text, a space between
-     * them, in lower case, by the function [SqliteLowerFunction] registers: SQLite's own `lower` lowers
-     * only ASCII.
+     * them, in lower case, by the module's `drivine_lower` (`org.drivine.cypher.host.HostFunctions.lower`):
+     * SQLite's own `lower` lowers only ASCII.
      */
     fun searchedText(alias: String, keys: List<String>): String = "${SqliteFunctions.LOWER}(${joinedText(alias, keys)})"
 

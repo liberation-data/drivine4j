@@ -462,7 +462,7 @@ internal class SqlitePlanWriter(
 
     /**
      * [o] with the lowercased copy of each property [keys] names, from what [o] holds, and without the
-     * copy of one that holds nothing: see [LowerCopies]. It is lowercased as [SqliteLowerFunction]
+     * copy of one that holds nothing: see [LowerCopies]. It is lowercased as the module's `drivine_lower`
      * lowercases what a lookup compares the copy with. [o] itself where [keys] names none.
      *
      * Each key is the property as the node holds it, `$$mail` for `$mail`, and its copy is named for the user's name

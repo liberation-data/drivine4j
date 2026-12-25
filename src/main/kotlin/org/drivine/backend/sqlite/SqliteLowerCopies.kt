@@ -5,7 +5,7 @@ import org.drivine.schema.LowerCopyStatements
 
 /**
  * The lowercased copies on SQLite, as on Oracle and Postgres: a property of the node's JSON, filled in
- * by [SqliteLowerCopiesFunction], which lowercases it as [SqliteLowerFunction] does, and recorded in
+ * by [SqliteLowerCopiesFunction], which lowercases it as the module's `drivine_lower` does, and recorded in
  * the graph's catalog under the same kind, [OracleLowerCopies.KIND].
  */
 internal class SqliteLowerCopies(private val graph: SqliteGraph) : LowerCopyStatements {

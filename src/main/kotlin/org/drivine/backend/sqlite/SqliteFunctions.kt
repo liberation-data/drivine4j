@@ -18,7 +18,6 @@ import org.drivine.cypher.store.SqliteFunctions as Shared
  *   [SqliteLowerCopiesFunction].
  * - [SIMILARITY] scores an embedding against a vector: see [SqliteSimilarityFunction].
  * - [REGEXP_COUNT] counts the matches of a regular expression: see [SqliteRegexpCountFunction].
- * - [LOWER] lowers text as Unicode does: see [SqliteLowerFunction].
  * - [EPOCH] reads a moment as nanoseconds since the epoch: see [SqliteEpochFunction].
  *
  * Compiled Cypher calls the rest, for what Cypher does with its values, JSON text each, that SQLite does not:
@@ -30,11 +29,13 @@ import org.drivine.cypher.store.SqliteFunctions as Shared
  *   does, `[1, a]`, where Postgres and Oracle call the graph's `<graph>_list_text`, [Shared.TO_FLOAT] reads a text as
  *   `toFloat` does, `'1_000'` and `'0x10'`, where Postgres calls the graph's `<graph>_to_float` and Oracle its
  *   `<graph>_text_float`, [SORT_KEY]
- *   orders a list as Cypher does, and [LIST_ORDER] compares two lists as Cypher does; [TRUNC], [TO_CHAR] and [TEMPORAL]
+ *   orders a list as Cypher does, and [LIST_ORDER] compares two lists as Cypher does; [LOWER] and [UPPER] are Cypher's
+ *   `toLower` and `toUpper`, as Java's `toLowerCase(Locale.ROOT)` and `toUpperCase(Locale.ROOT)` do, [LOWER] also what a
+ *   full-text search and a lookup that ignores case lower by; [TRUNC], [TO_CHAR] and [TEMPORAL]
  *   work out temporal values; and `drivine_host_version`, their version, which [register] checks is the compiler's
  *   ([HostCheck]). Each is registered through [SqliteHostFunction], as the module declares it.
- * - [UPPER], [SPLIT], [REVERSE] and [UUID] are Cypher's `toUpper`, `split`, `reverse` and `randomUUID`: see
- *   [SqliteUpperFunction], [SqliteSplitFunction], [SqliteReverseFunction] and [SqliteUuidFunction].
+ * - [SPLIT], [REVERSE] and [UUID] are Cypher's `split`, `reverse` and `randomUUID`: see [SqliteSplitFunction],
+ *   [SqliteReverseFunction] and [SqliteUuidFunction].
  * - [MATH] works out Cypher's functions of numbers, `exp`, `log`, `sin` …: see [SqliteMathFunction].
  * - [CYPHER] carries out the procedure a statement that writes compiles to: see [SqliteCypherFunction].
  * - [FAIL] fails the statement with its text, where Neo4j fails on a value it reads: see [SqliteFailFunction].
@@ -86,9 +87,7 @@ internal object SqliteFunctions {
         Function.create(connection, CYPHER, SqliteCypherFunction(connection), 2, 0)
         Function.create(connection, SIMILARITY, SqliteSimilarityFunction(), 3, Function.FLAG_DETERMINISTIC)
         Function.create(connection, REGEXP_COUNT, SqliteRegexpCountFunction(), 2, Function.FLAG_DETERMINISTIC)
-        Function.create(connection, LOWER, SqliteLowerFunction(), 1, Function.FLAG_DETERMINISTIC)
         Function.create(connection, EPOCH, SqliteEpochFunction(), 1, Function.FLAG_DETERMINISTIC)
-        Function.create(connection, UPPER, SqliteUpperFunction(), 1, Function.FLAG_DETERMINISTIC)
         Function.create(connection, SPLIT, SqliteSplitFunction(), 2, Function.FLAG_DETERMINISTIC)
         Function.create(connection, REVERSE, SqliteReverseFunction(), 1, Function.FLAG_DETERMINISTIC)
         Function.create(connection, UUID, SqliteUuidFunction(), 0, 0)
