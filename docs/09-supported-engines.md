@@ -785,7 +785,9 @@ datasource's first connection:
 A GIN index over `labels` answers whether a node carries a label. Beside them are three functions,
 `<graph>_write`, `<graph>_find` and `<graph>_owns`, which a save is carried out by, and those a compiled Cypher
 statement calls, as `<graph>_list_text`, which writes `toString()` of a list whose items' kinds the statement doesn't
-know as Neo4j writes it, `[1, a]`, and `<graph>_to_float`, which reads a text for `toFloat()` as Neo4j does. A statement
+know as Neo4j writes it, `[1, a]`, `<graph>_key_text`, which writes each key of a map's text, `<graph>_lower`, which
+`toLower()` calls and which lowers each lowercased copy of a `@CaseInsensitive` field as a save writes it, and
+`<graph>_to_float`, which reads a text for `toFloat()` as Neo4j does. A statement
 refused only as a row reaches the refusal (`keys()` of a list, arithmetic of a truth value, a read of a node the statement
 deleted) fails with the refusal's own message once the store has `<graph>_fail`, which ensuring the graph makes where
 the user may make a function; a store without it, made before it and not ensured since, or a user without `EXECUTE` on
@@ -795,9 +797,9 @@ it, fails the same statements at the same rows with `invalid input syntax for ty
 such a node loads as before). A store that an
 earlier version of Drivine made in this store layout is brought up to date on first use, and keeps its rows. Where the
 datasource's user may not alter it, ensuring the graph fails saying it needs ensuring by a user with DDL rights, and so
-does a statement that calls `<graph>_to_float` on it, the object manager's own (an order of the
-query DSL by `div()` calls `<graph>_to_float`) as well as Cypher, each naming the
-[layout's page](https://drivine.org/store-layout/19/); ensure it once as its owner. `toString()` of a list is written out
+does a statement that calls `<graph>_to_float`, `<graph>_key_text` or `<graph>_lower` on it, the object manager's own (an
+order of the query DSL by `div()` calls `<graph>_to_float`) as well as Cypher, each naming the
+[layout's page](https://drivine.org/store-layout/23/); ensure it once as its owner. `toString()` of a list is written out
 where it is read, and needs no function of the store. One
 in an earlier layout is judged as on [Oracle](#oracle). A node's stamp
 is the `stamp` column, returned by a load as `__drivine.stamp`. Deleting a node's row deletes its
