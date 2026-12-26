@@ -7519,6 +7519,70 @@ schema:
         oracle: |-
           SELECT JSON_OBJECT('properties' VALUE JSON_OBJECT('__drivine.lower.email' VALUE k0), 'count' VALUE MAX(c),
                              'nodes' VALUE JSON_ARRAYAGG(JSON_OBJECT('elementId' VALUE nid) ORDER BY nid RETURNING JSON) RETURNING JSON)
+          FROM (SELECT n.nid, drivine_lower_short(JSON_VALUE(n.props, '$.email')) AS k0, COUNT(*) OVER (PARTITION BY drivine_lower_short(JSON_VALUE(n.props, '$.email'))) AS c, ROW_NUMBER() OVER (PARTITION BY drivine_lower_short(JSON_VALUE(n.props, '$.email')) ORDER BY n.nid) AS r
+                FROM drivine_node n
+                WHERE JSON_EXISTS(n.labels, '$[*]?(@ == "Person")') AND drivine_lower_short(JSON_VALUE(n.props, '$.email')) IS NOT NULL)
+          WHERE c > 1 AND r <= 10
+          GROUP BY k0
+          FETCH FIRST 10 ROWS ONLY
+        sqlite: |-
+          /* drivine:json */
+          SELECT json_object('properties', json_object('__drivine.lower.email', k.k0), 'count', MAX(k.total),
+                             'nodes', json_group_array(json_object('elementId', k.nid) ORDER BY k.nid) FILTER (WHERE k.position <= 10))
+          FROM (
+              SELECT n.nid, drivine_lower((CASE json_type(n.props, '$."email"') WHEN 'text' THEN n.props ->> '$."email"' WHEN 'null' THEN NULL ELSE n.props -> '$."email"' END)) AS k0,
+                     row_number() OVER (PARTITION BY drivine_lower((CASE json_type(n.props, '$."email"') WHEN 'text' THEN n.props ->> '$."email"' WHEN 'null' THEN NULL ELSE n.props -> '$."email"' END)) ORDER BY n.nid) AS position,
+                     COUNT(*) OVER (PARTITION BY drivine_lower((CASE json_type(n.props, '$."email"') WHEN 'text' THEN n.props ->> '$."email"' WHEN 'null' THEN NULL ELSE n.props -> '$."email"' END))) AS total
+              FROM drivine_node n
+              WHERE instr(n.labels, '"Person"') > 0 AND drivine_lower((CASE json_type(n.props, '$."email"') WHEN 'text' THEN n.props ->> '$."email"' WHEN 'null' THEN NULL ELSE n.props -> '$."email"' END)) IS NOT NULL
+          ) k
+          WHERE k.total > 1
+          GROUP BY k0
+          LIMIT 10
+    - spec: {kind: "UNIQUENESS_CONSTRAINT", label: "Person", properties: ["email"], ignoreCase: true}
+      limit: 10
+      refilled: true
+      casingStored: false
+      stores:
+        neo4j: |-
+          MATCH (n:Person)
+          WHERE n.`__drivine.lower.email` IS NOT NULL
+          WITH n.`__drivine.lower.email` AS _k0, count(*) AS _count, collect({elementId: elementId(n)}) AS _nodes
+          WHERE _count > 1
+          RETURN {properties: {`__drivine.lower.email`: _k0}, count: _count, nodes: _nodes[0..10]}
+          LIMIT 10
+        neo4j4: |-
+          MATCH (n:Person)
+          WHERE n.`__drivine.lower.email` IS NOT NULL
+          WITH n.`__drivine.lower.email` AS _k0, count(*) AS _count, collect({elementId: id(n)}) AS _nodes
+          WHERE _count > 1
+          RETURN {properties: {`__drivine.lower.email`: _k0}, count: _count, nodes: _nodes[0..10]}
+          LIMIT 10
+        memgraph: |-
+          MATCH (n:Person)
+          WHERE n.`__drivine.lower.email` IS NOT NULL
+          WITH n.`__drivine.lower.email` AS _k0, count(*) AS _count, collect({elementId: id(n)}) AS _nodes
+          WHERE _count > 1
+          RETURN {properties: {`__drivine.lower.email`: _k0}, count: _count, nodes: _nodes[0..10]}
+          LIMIT 10
+        falkordb: |-
+          MATCH (n:Person)
+          WHERE n.`__drivine.lower.email` IS NOT NULL
+          WITH n.`__drivine.lower.email` AS _k0, count(*) AS _count, collect({elementId: id(n)}) AS _nodes
+          WHERE _count > 1
+          RETURN {properties: {`__drivine.lower.email`: _k0}, count: _count, nodes: _nodes[0..10]}
+          LIMIT 10
+        postgres: |-
+          SELECT jsonb_build_object('properties', jsonb_build_object('__drivine.lower.email', drivine_lower((n.props ->> 'email'))), 'count', COUNT(*),
+                                    'nodes', to_jsonb((array_agg(jsonb_build_object('elementId', n.nid) ORDER BY n.nid))[1:10]))
+          FROM drivine_node n
+          WHERE n.labels @> '["Person"]' AND drivine_lower((n.props ->> 'email')) IS NOT NULL
+          GROUP BY drivine_lower((n.props ->> 'email'))
+          HAVING COUNT(*) > 1
+          LIMIT 10
+        oracle: |-
+          SELECT JSON_OBJECT('properties' VALUE JSON_OBJECT('__drivine.lower.email' VALUE k0), 'count' VALUE MAX(c),
+                             'nodes' VALUE JSON_ARRAYAGG(JSON_OBJECT('elementId' VALUE nid) ORDER BY nid RETURNING JSON) RETURNING JSON)
           FROM (SELECT n.nid, CASE WHEN REGEXP_LIKE(JSON_VALUE(n.props, '$.email'), '[ΣİȺȾ]') THEN CASE WHEN LENGTHB(JSON_VALUE(n.props, '$.email')) <= 2666 THEN LOWER(CASE WHEN INSTR(JSON_VALUE(n.props, '$.email'), 'Σ') > 0 AND INSTR(JSON_VALUE(n.props, '$.email'), '') = 0 THEN REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REPLACE(REPLACE(REPLACE(JSON_VALUE(n.props, '$.email'), 'İ', 'i̇'), 'Ⱥ', 'ⱥ'), 'Ⱦ', 'ⱦ'), '([[:upper:][:lower:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*(["''._­‐-―‧-]|([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*|[[:digit:]][‌‍̀-̈́͆-͢]*(["'',.٫][[:digit:]][‌‍̀-̈́͆-͢]*)*)*([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*["''._­‐-―‧-])?))Σ', '\1'), '([‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*["''._­‐-―‧-]?[[:upper:][:lower:]]|[‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*|[[:digit:]][‌‍̀-̈́͆-͢]*(["'',.٫][[:digit:]][‌‍̀-̈́͆-͢]*)*)*([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*["''._­‐-―‧-])?[[:upper:][:lower:]])', 'σ\1'), '', 'ς') ELSE REPLACE(REPLACE(REPLACE(JSON_VALUE(n.props, '$.email'), 'İ', 'i̇'), 'Ⱥ', 'ⱥ'), 'Ⱦ', 'ⱦ') END) END ELSE LOWER(JSON_VALUE(n.props, '$.email')) END AS k0, COUNT(*) OVER (PARTITION BY CASE WHEN REGEXP_LIKE(JSON_VALUE(n.props, '$.email'), '[ΣİȺȾ]') THEN CASE WHEN LENGTHB(JSON_VALUE(n.props, '$.email')) <= 2666 THEN LOWER(CASE WHEN INSTR(JSON_VALUE(n.props, '$.email'), 'Σ') > 0 AND INSTR(JSON_VALUE(n.props, '$.email'), '') = 0 THEN REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REPLACE(REPLACE(REPLACE(JSON_VALUE(n.props, '$.email'), 'İ', 'i̇'), 'Ⱥ', 'ⱥ'), 'Ⱦ', 'ⱦ'), '([[:upper:][:lower:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*(["''._­‐-―‧-]|([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*|[[:digit:]][‌‍̀-̈́͆-͢]*(["'',.٫][[:digit:]][‌‍̀-̈́͆-͢]*)*)*([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*["''._­‐-―‧-])?))Σ', '\1'), '([‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*["''._­‐-―‧-]?[[:upper:][:lower:]]|[‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*|[[:digit:]][‌‍̀-̈́͆-͢]*(["'',.٫][[:digit:]][‌‍̀-̈́͆-͢]*)*)*([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*["''._­‐-―‧-])?[[:upper:][:lower:]])', 'σ\1'), '', 'ς') ELSE REPLACE(REPLACE(REPLACE(JSON_VALUE(n.props, '$.email'), 'İ', 'i̇'), 'Ⱥ', 'ⱥ'), 'Ⱦ', 'ⱦ') END) END ELSE LOWER(JSON_VALUE(n.props, '$.email')) END) AS c, ROW_NUMBER() OVER (PARTITION BY CASE WHEN REGEXP_LIKE(JSON_VALUE(n.props, '$.email'), '[ΣİȺȾ]') THEN CASE WHEN LENGTHB(JSON_VALUE(n.props, '$.email')) <= 2666 THEN LOWER(CASE WHEN INSTR(JSON_VALUE(n.props, '$.email'), 'Σ') > 0 AND INSTR(JSON_VALUE(n.props, '$.email'), '') = 0 THEN REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REPLACE(REPLACE(REPLACE(JSON_VALUE(n.props, '$.email'), 'İ', 'i̇'), 'Ⱥ', 'ⱥ'), 'Ⱦ', 'ⱦ'), '([[:upper:][:lower:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*(["''._­‐-―‧-]|([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*|[[:digit:]][‌‍̀-̈́͆-͢]*(["'',.٫][[:digit:]][‌‍̀-̈́͆-͢]*)*)*([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*["''._­‐-―‧-])?))Σ', '\1'), '([‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*["''._­‐-―‧-]?[[:upper:][:lower:]]|[‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*|[[:digit:]][‌‍̀-̈́͆-͢]*(["'',.٫][[:digit:]][‌‍̀-̈́͆-͢]*)*)*([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*["''._­‐-―‧-])?[[:upper:][:lower:]])', 'σ\1'), '', 'ς') ELSE REPLACE(REPLACE(REPLACE(JSON_VALUE(n.props, '$.email'), 'İ', 'i̇'), 'Ⱥ', 'ⱥ'), 'Ⱦ', 'ⱦ') END) END ELSE LOWER(JSON_VALUE(n.props, '$.email')) END ORDER BY n.nid) AS r
                 FROM drivine_node n
                 WHERE JSON_EXISTS(n.labels, '$[*]?(@ == "Person")') AND CASE WHEN REGEXP_LIKE(JSON_VALUE(n.props, '$.email'), '[ΣİȺȾ]') THEN CASE WHEN LENGTHB(JSON_VALUE(n.props, '$.email')) <= 2666 THEN LOWER(CASE WHEN INSTR(JSON_VALUE(n.props, '$.email'), 'Σ') > 0 AND INSTR(JSON_VALUE(n.props, '$.email'), '') = 0 THEN REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REPLACE(REPLACE(REPLACE(JSON_VALUE(n.props, '$.email'), 'İ', 'i̇'), 'Ⱥ', 'ⱥ'), 'Ⱦ', 'ⱦ'), '([[:upper:][:lower:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*(["''._­‐-―‧-]|([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*|[[:digit:]][‌‍̀-̈́͆-͢]*(["'',.٫][[:digit:]][‌‍̀-̈́͆-͢]*)*)*([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*["''._­‐-―‧-])?))Σ', '\1'), '([‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*["''._­‐-―‧-]?[[:upper:][:lower:]]|[‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*|[[:digit:]][‌‍̀-̈́͆-͢]*(["'',.٫][[:digit:]][‌‍̀-̈́͆-͢]*)*)*([[:alpha:]][‌‍̀-̈́͆-͢]*(["''._­‐-―‧-][[:alpha:]][‌‍̀-̈́͆-͢]*)*["''._­‐-―‧-])?[[:upper:][:lower:]])', 'σ\1'), '', 'ς') ELSE REPLACE(REPLACE(REPLACE(JSON_VALUE(n.props, '$.email'), 'İ', 'i̇'), 'Ⱥ', 'ⱥ'), 'Ⱦ', 'ⱦ') END) END ELSE LOWER(JSON_VALUE(n.props, '$.email')) END IS NOT NULL)
