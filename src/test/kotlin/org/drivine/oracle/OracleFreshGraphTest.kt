@@ -125,12 +125,13 @@ class OracleFreshGraphTest {
         }
         // Layout 2's store keeps a temporal value's key function beside them (drivine-cypher-spec#161), its function of
         // temporal arithmetic (drivine4j#418), the list's text function (drivine-cypher-spec#346), the text's float
-        // function (drivine-cypher-spec#624), and the function a refusal as a row reaches it fails by (drivine-cypher-spec#400).
-        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_FAIL,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY,FRESH_UPGRADE_TEXT_FLOAT", made())
+        // function (drivine-cypher-spec#624), the function a refusal as a row reaches it fails by (drivine-cypher-spec#400), and the
+        // function the lowercased copies are lowered by, compiled toLower()'s lowering (drivine-cypher-spec#953).
+        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_FAIL,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_LOWER,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY,FRESH_UPGRADE_TEXT_FLOAT", made())
         // One of the two missing is made on its own; asked of together, the two are callable once both are there.
         OracleTestDatabase.drop("FUNCTION ${OracleGraph(g).eraDate}")
         OracleGraph(g).ensure(ensuring)
-        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_FAIL,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY,FRESH_UPGRADE_TEXT_FLOAT", made())
+        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_FAIL,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_LOWER,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY,FRESH_UPGRADE_TEXT_FLOAT", made())
     }
 
     @Test
