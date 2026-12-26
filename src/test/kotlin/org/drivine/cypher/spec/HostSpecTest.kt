@@ -18,6 +18,7 @@ import org.drivine.cypher.spec.CypherSpec.Companion.expanded
 import org.drivine.cypher.sql.CompiledCypher
 import org.drivine.cypher.sql.Temporal
 import org.drivine.cypher.sql.Temporals
+import org.drivine.cypher.store.LowerCopies
 import org.drivine.cypher.store.StoreValues
 import org.drivine.cypher.store.ValueLayout
 import org.drivine.mapper.JdbcResultMapper
@@ -78,6 +79,11 @@ class HostSpecTest {
         val pairs: Map<String, List<String>> = emptyMap(),
         /** Each a map, as a step's `result: null` is not the same as no `result`. */
         val steps: List<Map<String, Any?>>,
+        /**
+         * `drivine_lower`'s alone: the version of its lowering, the module's `LowerCopies.LOWERING`, which the record of the
+         * lowercased copies holds on a SQL store (liberation-data/drivine-cypher-spec#960).
+         */
+        val version: String? = null,
     )
 
     private companion object {
@@ -148,6 +154,14 @@ class HostSpecTest {
             val held = check(case)
             if (held.isNotEmpty()) println("HostSpecTest: held for layout 2, and failing as they should: ${held.joinToString("; ")}.")
         }
+    }
+
+    @Test
+    fun `drivine_lower's case pins the version of the lowering drivine4j stamps its record of the copies with, and no other case has one`() {
+        val lower = spec.cases.single { it.name == SqliteFunctions.LOWER }
+        assertEquals(LowerCopies.LOWERING, lower.version)
+        assertContains(assertFails { check(lower.copy(version = "0123456789abcdef")) }.message!!, "the version of the lowering")
+        assertContains(assertFails { check(case(mapOf("function" to "drivine_add", "args" to listOf("1", "2"), "result" to "3")).copy(version = LowerCopies.LOWERING)) }.message!!, "only drivine_lower's case")
     }
 
     @Test
@@ -311,6 +325,10 @@ class HostSpecTest {
      */
     private fun check(case: Case): List<String> {
         val held = mutableListOf<String>()
+        if (case.version != null) {
+            require(case.name == SqliteFunctions.LOWER) { "${case.name}: only ${SqliteFunctions.LOWER}'s case has a version" }
+            assertEquals(LowerCopies.LOWERING, case.version, "${case.name}: the version of the lowering, which the record of the lowercased copies holds")
+        }
         SqliteDataSource(":memory:").connection.use { connection ->
             case.steps.forEachIndexed { index, step ->
                 val where = "${case.name}, step ${index + 1}: ${step.filterKeys { it != "note" }}"

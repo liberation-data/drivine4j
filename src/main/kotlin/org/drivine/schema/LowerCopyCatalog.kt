@@ -6,6 +6,7 @@ import org.drivine.manager.PersistenceManager
 import org.drivine.manager.SaveExecutor
 import org.drivine.mapper.Neo4jObjectMapper
 import org.drivine.model.LowerCopies
+import org.drivine.cypher.store.LowerCopies as SharedLowerCopies
 import org.drivine.model.Stamps
 import org.drivine.query.QuerySpecification
 import org.drivine.query.transform
@@ -25,9 +26,19 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * On the graph engines a record names a label and a property as the JSON array
  * `["<label>","<property>"]`, written as [entry] writes it; Oracle, Postgres and SQLite keep the two in
- * columns of a catalog row, and [entries] reads them back as the same pair.
+ * columns of a catalog row, with the lowering the copies were filled in by ([stamped]), and [entries] reads them back
+ * as a [RecordedCopy].
  */
 interface LowerCopyStatements : ReservedNodeStatements {
+
+    /**
+     * Whether the copies are lowered by the module's lowering, so that each record holds the lowering it was filled in by,
+     * [SharedLowerCopies.LOWERING], and only one that holds it counts as filled in: the module's
+     * `StoreDdl.copiesLoweredByModule`, true on SQLite, Postgres and Oracle (liberation-data/drivine-cypher-spec#960,
+     * #953). A record that holds another, or none, was lowered otherwise, and is filled in again. False on the graph
+     * engines, whose record holds no lowering.
+     */
+    val stamped: Boolean get() = false
 
     /**
      * Writes the copy of [property] on at most `$batch` nodes of [label] whose copy is not the
@@ -39,17 +50,21 @@ interface LowerCopyStatements : ReservedNodeStatements {
     /**
      * Records that every node of a label has the copy of a property: binds `$label`, `$properties`, the
      * property as [json] writes a list of it, and `$entry`, the two as [entry] writes them. Run again,
-     * it records it once.
+     * it records it once. Where [stamped], it writes the lowering, [SharedLowerCopies.LOWERING], over a record there
+     * already, so a copy filled in again for a stale record is read as current.
      */
     val record: String
 
     /** Reads every record, binding nothing: each row is one, as [entries] reads it. */
     val read: String
 
-    /** The label and property of each record among [rows], as [read] gives them. */
-    fun entries(rows: List<Any?>): Set<Pair<String, String>> = rows.mapNotNull { row ->
-        (row as? String)?.let { parsed(it) }
+    /** The label, property and lowering of each record among [rows], as [read] gives them. */
+    fun entries(rows: List<Any?>): Set<RecordedCopy> = rows.mapNotNull { row ->
+        (row as? String)?.let { parsed(it) }?.let { (label, property) -> RecordedCopy(label, property) }
     }.toSet()
+
+    /** Whether [copy] counts as filled in: on a store that is [stamped], only where it holds the module's lowering. */
+    fun current(copy: RecordedCopy): Boolean = !stamped || copy.lowering == SharedLowerCopies.LOWERING
 
     companion object {
         private val mapper = ObjectMapper()
@@ -71,6 +86,12 @@ interface LowerCopyStatements : ReservedNodeStatements {
         }.getOrNull()
     }
 }
+
+/**
+ * A record of the lowercased copies of [property] on the nodes of [label]: [lowering], the version of the lowering they
+ * were filled in by, where the record holds it (see [LowerCopyStatements.stamped]); null where it holds none.
+ */
+data class RecordedCopy(val label: String, val property: String, val lowering: String? = null)
 
 /**
  * The copies' statements in Cypher, for the graph engines. The record is a list of entries on the
@@ -117,10 +138,11 @@ class CypherLowerCopies(
 internal interface LowerCopyRecord {
 
     /**
-     * What the store records, read now: each a label and a property, but for those to fill in again though recorded (see
-     * [LowerCopyCatalog]'s heal), which the schema planner then fills in.
+     * What the store records as filled in, read now: each a label, a property and the lowering it holds, but for those to
+     * fill in again though recorded (see [LowerCopyCatalog]'s heal, and a record of a stale lowering), which the schema
+     * planner then fills in.
      */
-    fun stored(): Set<Pair<String, String>>
+    fun stored(): Set<RecordedCopy>
 
     /** Fills in the copy of each of [properties] on the nodes of [label] and records it; one recorded already only where [again]. */
     fun fillIn(label: String, properties: List<String>, again: Boolean)
@@ -139,7 +161,10 @@ internal interface LowerCopyRecord {
  * copy in step, and `recreate`, or an `ensure` that makes the item anew, fills it in again where
  * Cypher or SQL of your own, which keeps no copy, or a save made while the field was not
  * `@CaseInsensitive`, left it out of step. On Oracle, Postgres and SQLite every `ensure` fills in again the copy of a
- * property named with a `$`, though recorded: see [healed].
+ * property named with a `$`, though recorded: see [healed]. There too a record counts only where it holds the module's
+ * lowering ([LowerCopyStatements.stamped]): one written by an earlier lowering, the JVM's or the database's own, is taken
+ * as not filled in, so a lookup lowers the property itself until an `ensure` fills it in again and stamps it
+ * (liberation-data/drivine-cypher-spec#960, #953).
  *
  * @param owner the auto-commit manager the copies are filled in and recorded through
  * @param query runs a statement on a schema connection of its own, binding nothing
@@ -182,7 +207,7 @@ internal class LowerCopyCatalog(
      */
     override fun fillIn(label: String, properties: List<String>, again: Boolean) {
         if (properties.isEmpty()) return
-        val stored = if (again) emptySet() else recordedInStore()
+        val stored = if (again) emptySet() else filledInStore()
         properties.filter { again || healed(it) || label to it !in stored }.forEach { property ->
             var filled = 0L
             do {
@@ -209,13 +234,16 @@ internal class LowerCopyCatalog(
     }
 
     /**
-     * What the store records, read now, but for the properties to fill in again though recorded ([healed]): what the
-     * schema planner reads, and fills in what it leaves out. A lookup reads the whole record ([recordedInStore]).
+     * What the store records as filled in, read now, but for the properties to fill in again though recorded ([healed]):
+     * what the schema planner reads, and fills in what it leaves out. A lookup reads every record that counts
+     * ([filledInStore]).
      */
-    override fun stored(): Set<Pair<String, String>> = recordedInStore().filterNot { (_, property) -> healed(property) }.toSet()
+    override fun stored(): Set<RecordedCopy> =
+        statements.entries(query(statements.read)).filter { statements.current(it) && !healed(it.property) }.toSet()
 
-    /** What the store records, read now, every record. */
-    private fun recordedInStore(): Set<Pair<String, String>> = statements.entries(query(statements.read))
+    /** What the store records as filled in, read now: every record that counts ([LowerCopyStatements.current]). */
+    private fun filledInStore(): Set<Pair<String, String>> =
+        statements.entries(query(statements.read)).filter(statements::current).map { it.label to it.property }.toSet()
 
     /**
      * Whether [property] is filled in again though recorded: on Oracle, Postgres and SQLite, one named with a `$`. A version
@@ -247,7 +275,7 @@ internal class LowerCopyCatalog(
     }
 
     private fun fetch(): Set<Pair<String, String>>? = try {
-        recordedInStore()
+        filledInStore()
     } catch (e: Exception) {
         // A store whose record cannot be read is compared without the copies: slower, and the same answers.
         logger.debug("The record of lowercased copies could not be read, so they are not compared with: {}", e.message)

@@ -252,7 +252,8 @@ internal class SchemaPlanDriver(
                     executor.query(action.statement, action.parameters)
                     PlanOutcome.Ran
                 }
-                is PlanAction.ReadLowerCopies -> PlanOutcome.Rows(copies().stored().map { (label, property) -> listOf(label, property) })
+                // [label, property, lowering]: the planner counts a record on a SQL store only where it holds the module's lowering.
+                is PlanAction.ReadLowerCopies -> PlanOutcome.Rows(copies().stored().map { (label, property, lowering) -> listOf(label, property, lowering) })
                 is PlanAction.FillLowerCopies -> {
                     // The planner has left out the copies recorded already: those given are filled in, recorded or not.
                     copies().fillIn(action.label, action.properties, again = true)
