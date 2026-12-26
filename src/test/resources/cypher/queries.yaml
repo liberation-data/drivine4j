@@ -1160,6 +1160,30 @@ cases:
       - cypher: "UNWIND ['b', 'B', 'a'] AS t RETURN DISTINCT t ORDER BY coalesce(toLower(toUpper(trim(t))), toUpper(t), 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz') + t DESC"
         rows: ["b", "B", "a"]
 
+  - name: "Upper and lower case as Neo4j writes them"
+    description: "toUpper() and toLower() give Java's toUpperCase(Locale.ROOT) and toLowerCase(Locale.ROOT), as Neo4j does (measured on Neo4j 2026.10.1): a letter Unicode uppers to several (ß to SS, a ligature to its letters, ΐ to three code points), İ lowered to i and a combining dot, a capital sigma that ends a word lowered to ς, and the letters Unicode 16.0 gave a case. A sigma ends its word as Java's word breaks read it: letters joined across one of ' . - and the like, digits, marks. The SQL stores wrote their own upper and lower case, which map a letter to one letter or none and know no final sigma (liberation-data/drivine-cypher-spec#919). The graph engines write their own, and the steps don't run on them."
+    steps:
+      - cypher: "RETURN [toUpper('ß'), toUpper('straße'), toUpper('ﬁne'), toUpper('ﬀ'), toUpper('ﬃ'), toUpper('ŉ'), toUpper('ǰ'), toUpper('ΐ'), toUpper('ᾳ'), toUpper('ẖ'), toUpper('iı'), toUpper('ǆ')]"
+        rows: [["SS", "STRASSE", "FINE", "FF", "FFI", "ʼN", "J̌", "\u0399\u0308\u0301", "ΑΙ", "H̱", "II", "Ǆ"]]
+        only: [neo4j, sql]
+      - note: "Letters Unicode 16.0 gave a case: Neo4j's JDK 25 has them."
+        cypher: "RETURN [toUpper('ꟍ'), toUpper('ᲊ'), toUpper('ɤ'), toUpper('𐵰'), toLower('Ꟍ'), toLower('Ᲊ'), toLower('𐵐'), toLower('ȺȾ')]"
+        rows: [["Ꟍ", "Ᲊ", "Ɤ", "𐵐", "ꟍ", "ᲊ", "𐵰", "ⱥⱦ"]]
+        only: [neo4j, sql]
+      - note: "A capital sigma that ends a word lowers to ς; one inside it, or alone, to σ."
+        cypher: "RETURN [toLower('ΟΔΟΣ'), toLower('ΑΣ.'), toLower('ΣΑΣ Σ'), toLower('ΑΣΑ'), toLower('ΟΔΥΣΣΕΥΣ'), toLower('ΚΟΣΜΟΣ (ΠΑΣ)'), toLower('İstanbul')]"
+        rows: [["οδος", "ας.", "σας σ", "ασα", "οδυσσευς", "κοσμος (πας)", "i̇stanbul"]]
+        only: [neo4j, sql]
+      - note: "Java's word breaks join letters across ' . and -, letters and digits in turn, but not a digit and a letter across -; a mark goes with the letter before it."
+        cypher: "RETURN [toLower('A.Σ'), toLower('ΑΣ\\'Β'), toLower('ΑΣ-Hello'), toLower('ΑΣ1'), toLower('ΟΔΟΣ-1Σ'), toLower('ΑΣ1-Σ'), toLower('ΑΣΣ-ΣΣ.'), toLower('Ελλάς-Σ-Σ,'), toLower('AΣ\u0301')]"
+        rows: [["a.ς", "ασ'β", "ασ-hello", "ας1", "οδος-1σ", "ας1-σ", "ασσ-σς.", "ελλάς-σ-ς,", "aς\u0301"]]
+        only: [neo4j, sql]
+      - note: "A text given is uppered and lowered so too."
+        cypher: "UNWIND $ts AS t RETURN [toUpper(t), toLower(t)]"
+        parameters: {ts: ["straße", "ΟΔΟΣ"]}
+        rows: [["STRASSE", "straße"], ["ΟΔΟΣ", "οδος"]]
+        only: [neo4j, sql]
+
   - name: "Properties in code point order"
     description: "A text property compares with a text, and sorts, by code points: 'The Matrix' is before 'The matrix', which a locale puts first."
     steps:
