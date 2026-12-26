@@ -151,7 +151,9 @@ class HostSpecTest {
          * The functions whose pairs drivine4j can't compile yet, by the issue that lets it: vector.yaml's
          * `db.index.vector.queryNodes`, which drivine4j compiles only once it gives the compiler the graph's vector indexes and
          * their side tables (drivine4j#1013, #1022). Their steps are run all the same; the pairing is checked to fail, so the
-         * hold comes off once it passes.
+         * hold comes off once it passes. It passes only once [paired] compiles vector.yaml's steps with its `indexes`, which
+         * CypherSpec reads past now and [CypherCompile.sqlite] takes none of: the change that lets drivine4j give them gives
+         * them here too, or the hold stays on unseen.
          */
         val PAIRED_LATER = mapOf(
             "drivine_vector_pack" to "liberation-data/drivine4j#1022",

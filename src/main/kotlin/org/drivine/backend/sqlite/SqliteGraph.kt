@@ -93,19 +93,11 @@ internal class SqliteGraph(name: String) : SqlGraph(name) {
     companion object {
         private val logger = LoggerFactory.getLogger(SqliteGraph::class.java)
 
-        /** SQLite's result codes for a locked file, a locked table and a file the connection may not write. */
-        private val CANNOT_WRITE = setOf(5, 6, 8)
-
-        /** What SQLite says of a write it may not make, in a message that has lost its code. */
-        private val CANNOT_WRITE_MESSAGES = listOf(
-            "[SQLITE_READONLY", "attempt to write a readonly database", "[SQLITE_BUSY", "[SQLITE_LOCKED", "database is locked", "database table is locked",
-        )
-
-        /** Whether [failure], or what caused it, is SQLite's refusal to write now: see [openIndexes]. */
-        internal fun cannotWrite(failure: Throwable): Boolean = generateSequence(failure) { it.cause }.take(8).any { e ->
-            val code = (e as? org.sqlite.SQLiteException)?.resultCode?.code?.and(0xff)
-            code in CANNOT_WRITE || CANNOT_WRITE_MESSAGES.any { it in e.message.orEmpty() }
-        }
+        /**
+         * Whether [failure], or what caused it, is SQLite's refusal to write now, as a full-text search's catch-up reads it
+         * ([SqliteBackend.refusesWrite]): see [openIndexes].
+         */
+        internal fun cannotWrite(failure: Throwable): Boolean = generateSequence(failure) { it.cause }.take(8).any(SqliteBackend::refusesWrite)
 
         /** Why [name] cannot name a graph here; null where it can (see [SqliteDdl.refusal]). */
         fun refusal(name: String): String? = SqliteDdl.refusal(name)

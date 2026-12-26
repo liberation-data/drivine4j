@@ -111,12 +111,7 @@ internal class SqliteBackend(private val persistenceManager: PersistenceManager,
      * index: the connection can't write (`SQLITE_READONLY`), or the file or a table is locked, or the search's snapshot is no
      * longer the latest ([contended]: `SQLITE_BUSY`, `SQLITE_BUSY_SNAPSHOT` among it, and `SQLITE_LOCKED`).
      */
-    internal fun cannotWrite(failure: Throwable): Boolean {
-        if (contended(failure)) return true
-        if (failure !is SQLException) return false
-        val code = (failure as? org.sqlite.SQLiteException)?.resultCode?.code?.and(0xff)
-        return code == SQLITE_READONLY || READ_ONLY.any { it in failure.message.orEmpty() }
-    }
+    internal fun cannotWrite(failure: Throwable): Boolean = refusesWrite(failure)
 
     // ----- Writing -----
 
@@ -137,13 +132,7 @@ internal class SqliteBackend(private val persistenceManager: PersistenceManager,
      * or by the message SQLite gives, which is all that is left of it where the write function was
      * turned away: an error in a function reaches the statement as its message.
      */
-    override fun contended(failure: Throwable): Boolean {
-        if (failure !is SQLException) return false
-        val code = (failure as? org.sqlite.SQLiteException)?.resultCode?.code?.and(0xff)
-        if (code == SQLITE_BUSY || code == SQLITE_LOCKED) return true
-        val message = failure.message.orEmpty()
-        return CONTENTION.any { it in message }
-    }
+    override fun contended(failure: Throwable): Boolean = locked(failure)
 
     // ----- Deleting -----
 
@@ -208,18 +197,38 @@ internal class SqliteBackend(private val persistenceManager: PersistenceManager,
     private fun deleted(nids: String): String =
         "SELECT ${SqliteFunctions.DELETE}(${SqliteSql.literal(graph.name)}, (SELECT json_group_array(nid) FROM (\n    ${nids.under()})))"
 
-    private companion object {
+    internal companion object {
         /** SQLite's result codes for a locked file and a locked table. */
-        const val SQLITE_BUSY = 5
-        const val SQLITE_LOCKED = 6
+        private const val SQLITE_BUSY = 5
+        private const val SQLITE_LOCKED = 6
 
         /** SQLite's result code for a write to a database the connection can't write. */
-        const val SQLITE_READONLY = 8
+        private const val SQLITE_READONLY = 8
 
         /** What SQLite says of a write it can't make, in a message that has lost its code. */
-        val READ_ONLY = listOf("[SQLITE_READONLY", "attempt to write a readonly database")
+        private val READ_ONLY = listOf("[SQLITE_READONLY", "attempt to write a readonly database")
 
         /** What SQLite says of a lock, in a message that has lost its code. */
-        val CONTENTION = listOf("[SQLITE_BUSY", "[SQLITE_LOCKED", "database is locked", "database table is locked")
+        private val CONTENTION = listOf("[SQLITE_BUSY", "[SQLITE_LOCKED", "database is locked", "database table is locked")
+
+        /** SQLite's result code of [failure], without its extended part; null where it has none. */
+        private fun code(failure: SQLException): Int? = (failure as? org.sqlite.SQLiteException)?.resultCode?.code?.and(0xff)
+
+        /** Whether [failure] itself is a lock of the file or a table: see [contended]. */
+        fun locked(failure: Throwable): Boolean {
+            if (failure !is SQLException) return false
+            val code = code(failure)
+            return code == SQLITE_BUSY || code == SQLITE_LOCKED || CONTENTION.any { it in failure.message.orEmpty() }
+        }
+
+        /**
+         * Whether [failure] itself is a write SQLite won't make now: the file or a table is locked ([locked]), or the
+         * connection can't write it (`SQLITE_READONLY`). See [cannotWrite], and SqliteGraph's indexes that open a store.
+         */
+        fun refusesWrite(failure: Throwable): Boolean {
+            if (locked(failure)) return true
+            if (failure !is SQLException) return false
+            return code(failure) == SQLITE_READONLY || READ_ONLY.any { it in failure.message.orEmpty() }
+        }
     }
 }

@@ -1,6 +1,7 @@
 package org.drivine.backend.sqlite
 
 import org.drivine.backend.postgres.PostgresGraph
+import org.drivine.DrivineException
 import org.drivine.connection.DatabaseType
 import org.drivine.connection.JdbcConnection
 import org.drivine.mapper.JdbcResultMapper
@@ -9,6 +10,8 @@ import org.drivine.query.sqlStatement
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
+import org.sqlite.SQLiteErrorCode
+import org.sqlite.SQLiteException
 import java.nio.file.Path
 import java.sql.DriverManager
 import kotlin.test.assertEquals
@@ -50,6 +53,29 @@ class SqliteGraphTest {
         assertEquals("CREATE TABLE IF NOT EXISTS g_lock2 (name TEXT PRIMARY KEY)", ddl[8])
         assertEquals("INSERT OR IGNORE INTO g_lock2 (name) VALUES ('schema')", ddl[9])
         assertEquals(10, ddl.size)
+    }
+
+    @Test
+    fun `a store opens without the indexes that open it where SQLite won't write now, and fails on any other failure to make them`() {
+        val graph = SqliteGraph("g")
+        val store = graph.store
+        // A store all there, but for the indexes that open it, each failing as [failure] gives, wrapped as a run wraps it.
+        fun ensure(failure: SQLiteException) = graph.ensure { statement ->
+            when (statement) {
+                graph.made -> listOf(graph.ddl.size)
+                store.indexesMade -> listOf(0)
+                in store.openIndexes -> throw DrivineException("failed: ${failure.message}", failure)
+                else -> error("ran $statement")
+            }
+        }
+        for (code in listOf(SQLiteErrorCode.SQLITE_READONLY, SQLiteErrorCode.SQLITE_READONLY_DIRECTORY, SQLiteErrorCode.SQLITE_BUSY, SQLiteErrorCode.SQLITE_LOCKED)) {
+            ensure(SQLiteException("[${code.name}] ${code.message}", code))
+        }
+        // A real failure is not taken for one: a full disk, a corrupt file, an I/O error.
+        for (code in listOf(SQLiteErrorCode.SQLITE_FULL, SQLiteErrorCode.SQLITE_CORRUPT, SQLiteErrorCode.SQLITE_IOERR_WRITE)) {
+            val thrown = assertThrows<DrivineException> { ensure(SQLiteException("[${code.name}] ${code.message}", code)) }
+            assertEquals(code, (thrown.cause as SQLiteException).resultCode)
+        }
     }
 
     @Test
