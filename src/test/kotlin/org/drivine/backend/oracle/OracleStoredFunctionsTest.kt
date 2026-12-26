@@ -70,6 +70,7 @@ class OracleStoredFunctionsTest {
             "eraStored" to { OracleStoredFunctions.era(it, graph) },
             "temporalArithmeticStored" to { OracleStoredFunctions.temporalArithmetic(it, graph) },
             "failStored" to { OracleStoredFunctions.fail(it, graph) },
+            "casingStored" to { OracleStoredFunctions.casing(it, graph) },
         )
         for ((flag, ask) in asks) {
             val session = Session()
@@ -92,6 +93,43 @@ class OracleStoredFunctionsTest {
         assertTrue("${graph}_both_era_date and ${graph}_both_temporal_key, functions" in assertNotNull(both), both)
         val arithmetic = OracleStoredFunctions.refusal(Session(904).connection, "${graph}_arith", "SELECT ${OracleStoredFunctions.noted(setOf(OracleStoredFunctions.TEMPORAL_ARITHMETIC))} 1 FROM DUAL")
         assertTrue("calls ${graph}_arith_temporal_arith, a function" in assertNotNull(arithmetic), arithmetic)
+        // A fragment's toLower() or toUpper() calls the graph's functions of casing (drivine-cypher-spec#919).
+        val casing = OracleStoredFunctions.refusal(Session(904).connection, "${graph}_case", "SELECT ${OracleStoredFunctions.noted(setOf(OracleStoredFunctions.CASING))} 1 FROM DUAL")
+        assertTrue("calls ${graph}_case_lower, ${graph}_case_lower_short, ${graph}_case_upper or ${graph}_case_upper_short, a function" in assertNotNull(casing), casing)
+        assertNull(OracleStoredFunctions.refusal(Session().connection, "${graph}_case_kept", "SELECT ${OracleStoredFunctions.noted(setOf(OracleStoredFunctions.CASING))} 1 FROM DUAL"))
+    }
+
+    @Test
+    fun `a statement that lowers a copy is run as it is where the session may call the functions of casing, and written out where it may not`() {
+        // drivine-cypher-spec#919: the fill of the copies and the write block lower by <graph>_lower, casingStored's form.
+        val lowers = "BEGIN ${OracleStoredFunctions.LOWERS} v := ${graph}_lower(t); END;"
+        val kept = Session()
+        assertEquals(lowers, OracleStoredFunctions.lowering(kept.connection, graph, lowers))
+        assertEquals(listOf(OracleFunctionProbes.probes(graph).getValue("casingStored")), kept.statements)
+        val missing = "${graph}_none"
+        val none = "BEGIN ${OracleStoredFunctions.LOWERS} v := ${missing}_lower(t); END;"
+        assertEquals(OracleStoredFunctions.writtenOut(missing, none), OracleStoredFunctions.lowering(Session(904).connection, missing, none))
+        assertFalse("${missing}_lower(" in OracleStoredFunctions.writtenOut(missing, none))
+        // A statement not noted is run as it is, asking nothing.
+        val plain = Session(904)
+        assertEquals("SELECT ${graph}_lower(x) FROM DUAL", OracleStoredFunctions.lowering(plain.connection, graph, "SELECT ${graph}_lower(x) FROM DUAL"))
+        assertTrue(plain.statements.isEmpty())
+    }
+
+    @Test
+    fun `a store without the functions of casing is warned of once by their names`() {
+        val logger = LoggerFactory.getLogger(OracleStoredFunctions::class.java) as ch.qos.logback.classic.Logger
+        val appender = ListAppender<ILoggingEvent>().also { it.start() }
+        logger.addAppender(appender)
+        try {
+            assertFalse(OracleStoredFunctions.casing(Session(904).connection, graph))
+            assertFalse(OracleStoredFunctions.casing(Session(904).connection, graph))
+        } finally {
+            logger.detachAppender(appender)
+        }
+        val warning = appender.list.single { it.level == Level.WARN }.formattedMessage
+        assertTrue("has no function ${graph}_lower, ${graph}_lower_short, ${graph}_upper or ${graph}_upper_short," in warning, warning)
+        assertTrue("toLower() and toUpper()" in warning, warning)
     }
 
     @Test

@@ -2,6 +2,7 @@ package org.drivine.oracle
 
 import org.drivine.DrivineException
 import org.drivine.backend.oracle.OracleGraph
+import org.drivine.backend.oracle.OracleLowerCopies
 import org.drivine.backend.oracle.OracleSelect
 import org.drivine.backend.oracle.OracleStoredFunctions
 import org.drivine.connection.DatabaseType
@@ -127,11 +128,11 @@ class OracleFreshGraphTest {
         // temporal arithmetic (drivine4j#418), the list's text function (drivine-cypher-spec#346), the text's float
         // function (drivine-cypher-spec#624), the function a refusal as a row reaches it fails by (drivine-cypher-spec#400), and the
         // function the lowercased copies are lowered by, compiled toLower()'s lowering (drivine-cypher-spec#953).
-        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_FAIL,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_LOWER,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY,FRESH_UPGRADE_TEXT_FLOAT", made())
+        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_FAIL,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_LOWER,FRESH_UPGRADE_LOWER_SHORT,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY,FRESH_UPGRADE_TEXT_FLOAT,FRESH_UPGRADE_UPPER,FRESH_UPGRADE_UPPER_SHORT", made())
         // One of the two missing is made on its own; asked of together, the two are callable once both are there.
         OracleTestDatabase.drop("FUNCTION ${OracleGraph(g).eraDate}")
         OracleGraph(g).ensure(ensuring)
-        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_FAIL,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_LOWER,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY,FRESH_UPGRADE_TEXT_FLOAT", made())
+        assertEquals("FRESH_UPGRADE_ERA,FRESH_UPGRADE_ERA_DATE,FRESH_UPGRADE_FAIL,FRESH_UPGRADE_LIST_TEXT,FRESH_UPGRADE_LOWER,FRESH_UPGRADE_LOWER_SHORT,FRESH_UPGRADE_NULLS_EQUAL,FRESH_UPGRADE_TEMPORAL_ARITH,FRESH_UPGRADE_TEMPORAL_KEY,FRESH_UPGRADE_TEXT_FLOAT,FRESH_UPGRADE_UPPER,FRESH_UPGRADE_UPPER_SHORT", made())
     }
 
     @Test
@@ -235,6 +236,14 @@ class OracleFreshGraphTest {
             // A year BC is renumbered inline, as before the store kept its era functions (drivine#572).
             assertEquals(listOf(listOf("0000-12-31", "-0044-03-16", -44L)), query("RETURN [toString(date('0001-01-01') - duration('P1D')), toString(date('-0044-03-15') + duration('P1D')), date('-0044-03-15').year]"))
             assertEquals(listOf("-0044-03-16"), query("CREATE (n:CyTemporal {day: date('-0044-03-15') + duration('P1D')}) RETURN toString(n.day)"))
+            // toLower() and toUpper() write the casing out, and the fill of the lowercased copies lowers by that SQL written out,
+            // where it would fail on <graph>_lower (drivine-cypher-spec#919).
+            assertEquals(listOf(listOf("SS", "\u03b1\u03c2")), query("RETURN [toUpper('\u00df'), toLower('\u0391\u03a3')]"))
+            query("CREATE (n:CyCased {name: '\u039f\u0394\u039f\u03a3'})")
+            val fill = QuerySpecification.withStatement(sqlStatement(OracleLowerCopies(OracleGraph(graph)).fill("CyCased", "name")))
+                .bind(mapOf("batch" to 100)).transform(Number::class.java)
+            assertEquals(1L, restricted.getOne(fill).toLong())
+            assertEquals(listOf("\u03bf\u03b4\u03bf\u03c2"), query("MATCH (n:CyCased) RETURN n.`__drivine.lower.name`"))
             // The object manager's SQL can't be compiled again without the function its fragments call: it is refused, saying
             // why, where it failed with ORA-00904 (#973).
             fun filtered(): QuerySpecification<Any> {

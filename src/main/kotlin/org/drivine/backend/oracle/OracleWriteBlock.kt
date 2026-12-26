@@ -344,7 +344,10 @@ ${eachShape { index, shape -> joiner(index, shape, outgoing = false) }}
      * `lower_props`: the lowercased copy of each property a step names under `lower`, from what the
      * node holds once the step has written it, and none where it holds nothing. The store's `<graph>_lower`
      * ([OracleGraph.lower]) lowercases it, compiled `toLower()`'s lowering, as a lookup lowercases what it compares the
-     * copy with, never Oracle's own `LOWER` (liberation-data/drivine-cypher-spec#953). It is read and written as a `CLOB`, so a
+     * copy with, never Oracle's own `LOWER` (liberation-data/drivine-cypher-spec#953): the module's
+     * [org.drivine.cypher.store.ddl.OracleDdl.loweredInto] writes the call, and the block is noted
+     * [OracleStoredFunctions.LOWERS], so a session that may not call the graph's functions of casing runs it with the
+     * lowering written out ([OracleStoredFunctions.lowering], drivine-cypher-spec#919). It is read and written as a `CLOB`, so a
      * text past what a `VARCHAR2` holds has its copy too. See [LowerCopies].
      *
      * The step names each property as the node holds it, `$$mail` for `$mail`; the copy is named for the user's name, one
@@ -354,9 +357,11 @@ ${eachShape { index, shape -> joiner(index, shape, outgoing = false) }}
     private fun lowering(): String = """
     -- Writes to a node's properties the lowercased copy of each property the step names, from the
     -- property as it now is, and removes the copy of one that has no value.
+    ${OracleStoredFunctions.LOWERS}
     PROCEDURE lower_props(p_keys JSON_ARRAY_T, p_props IN OUT NOCOPY JSON_OBJECT_T) IS
         v_key   VARCHAR2(4000);
         v_copy  VARCHAR2(4000);
+        v_text  CLOB;
         v_lower CLOB;
     BEGIN
         IF p_keys IS NULL THEN
@@ -368,7 +373,8 @@ ${eachShape { index, shape -> joiner(index, shape, outgoing = false) }}
             v_copy := '${LowerCopies.PREFIX}' || CASE WHEN SUBSTR(v_key, 1, 2) = '${'$'}${'$'}' THEN SUBSTR(v_key, 2) ELSE v_key END;
             v_lower := NULL;
             IF p_props.has(v_key) AND NOT p_props.get(v_key).is_null THEN
-                v_lower := ${graph.lower}(p_props.get_clob(v_key));
+                v_text := p_props.get_clob(v_key);
+                ${graph.store.loweredInto("v_lower", "v_text", casingStored = true)}
             END IF;
             -- Oracle keeps an empty text as null, so an empty property has no copy.
             IF v_lower IS NULL OR LENGTH(v_lower) = 0 THEN

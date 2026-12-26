@@ -65,6 +65,13 @@ internal object CypherCompile {
      */
     private fun calls(compiled: CompiledCypher, function: String): Boolean = "$function(" in compiled.sql
 
+    /**
+     * Whether [compiled], which [compiler] compiled for the graph [graph], calls one of the graph's functions of casing, read
+     * from its SQL as [calls] reads the function of failure: the compiler's flag is not set back between statements.
+     */
+    private fun callsCasing(graph: String, compiler: OracleCypherCompiler, compiled: CompiledCypher): Boolean =
+        compiler.callsStoredCasing && OracleCypherCompiler.casingNames(graph).all.any { calls(compiled, it) }
+
     /** Its text values are JSON: see JdbcResultMapper.sqliteRows. */
     fun sqlite(graph: String, cypher: String, parameters: Map<String, Any?>, typed: Boolean = false): CompiledCypher = refusing {
         SqliteCypherCompiler(graph, JacksonEncoder).compile(cypher, drained(parameters), typed).let { it.copy(sql = "${SqliteSql.JSON_ROWS}\n${it.sql}") }
@@ -73,11 +80,14 @@ internal object CypherCompile {
     /**
      * [cypher] compiled for Oracle, calling the functions the graph's store keeps where the statement needs one and the
      * session may call it, and compiled again to call none where it may not: [nullsEqualStored], [eraStored],
-     * [temporalArithmeticStored] and [failStored] are asked only of a statement that calls that function. See
+     * [temporalArithmeticStored], [failStored] and [casingStored] are asked only of a statement that calls that function. See
      * OracleStoredFunctions. [failStored] is the graph's `<graph>_fail`, which a refusal as a row reaches it calls, so Oracle
      * fails with `ORA-20419` and the compiler's message rather than `ORA-01722` (drivine-cypher-spec#400). [indexedProperties] are the leading
      * property of each labelled index the graph's store has, by label, so a key equality is read through its index: compiled
-     * without them, a keyed `MATCH` read every node of the label (#805). See OracleIndexedProperties.
+     * without them, a keyed `MATCH` read every node of the label (#805). See OracleIndexedProperties. [casingStored] is the
+     * graph's functions of casing, which `toLower()` and `toUpper()` call: compiled again without them, they write the casing
+     * out, the same text, which Oracle may take past `PGA_AGGREGATE_LIMIT` to parse where a statement groups and orders by
+     * one (drivine-cypher-spec#919).
      */
     fun oracle(
         graph: String,
@@ -89,6 +99,7 @@ internal object CypherCompile {
         typed: Boolean = false,
         indexedProperties: Set<Pair<String, String>> = emptySet(),
         failStored: () -> Boolean = { false },
+        casingStored: () -> Boolean = { true },
     ): CompiledCypher = refusing {
         val values = drained(parameters)
         val compiler = OracleCypherCompiler(graph, nullsEqualStored = true, eraStored = true, indexedProperties = indexedProperties, encoder = JacksonEncoder)
@@ -98,12 +109,13 @@ internal object CypherCompile {
         val nullsEqual = !compiler.callsStoredNullsEqual || nullsEqualStored()
         val era = !compiler.callsStoredEra || eraStored()
         val arithmetic = !compiler.callsStoredTemporalArithmetic || temporalArithmeticStored()
+        val casing = !callsCasing(graph, compiler, compiled) || casingStored()
         val failCallable = lazy(failStored)
         fun callsFail(compiler: OracleCypherCompiler, compiled: CompiledCypher) = compiler.callsStoredFail && calls(compiled, FailFunction.name(graph))
         val fail = !callsFail(compiler, compiled) || failCallable.value
-        if (nullsEqual && era && arithmetic && fail) return@refusing compiled
+        if (nullsEqual && era && arithmetic && fail && casing) return@refusing compiled
         fun again(fail: Boolean) = OracleCypherCompiler(graph, nullsEqual, era, indexedProperties, JacksonEncoder, false, false, false, arithmetic)
-            .apply { this.failStored = fail }
+            .apply { this.failStored = fail; this.casingStored = casing }
             .let { it to it.compile(cypher, values, typed) }
         val (recompiler, recompiled) = again(fail)
         // Compiled without a function it calls, a statement may refuse a row where it didn't, as a year read inline that the
@@ -126,7 +138,7 @@ internal object CypherCompile {
      * session may not call one ([org.drivine.backend.oracle.OracleStoredFunctions.refusal]).
      */
     fun oracleFragments(graph: String, indexedProperties: Set<Pair<String, String>>): FragmentCompiler = refusing {
-        FragmentCompiler(OracleCypherCompiler(graph, nullsEqualStored = true, eraStored = true, indexedProperties = indexedProperties, encoder = JacksonEncoder))
+        FragmentCompiler(OracleCypherCompiler(graph, nullsEqualStored = true, eraStored = true, indexedProperties = indexedProperties, encoder = JacksonEncoder), OracleCypherCompiler.casingNames(graph).all)
     }
 
     /**
@@ -134,7 +146,11 @@ internal object CypherCompile {
      * `org.drivine.backend.sql.Fragments`): a condition, a value or an order's terms, each compiled as [SqlCypherCompiler]
      * compiles it, and its refusal thrown as drivine4j's, as [refusing] throws a whole statement's.
      */
-    class FragmentCompiler internal constructor(private val compiler: SqlCypherCompiler) {
+    class FragmentCompiler internal constructor(
+        private val compiler: SqlCypherCompiler,
+        /** On Oracle, the graph's functions of casing, by name: see [noted]. */
+        private val casing: List<String> = emptyList(),
+    ) {
 
         /**
          * The stored functions of the graph that the fragments compiled so far call, by the names
@@ -164,6 +180,10 @@ internal object CypherCompile {
                 if (oracle.callsStoredNullsEqual) called += OracleStoredFunctions.NULLS_EQUAL
                 if (oracle.callsStoredEra) called += OracleStoredFunctions.ERA
                 if (oracle.callsStoredTemporalArithmetic) called += OracleStoredFunctions.TEMPORAL_ARITHMETIC
+                // Not set back between fragments: read from the fragment's SQL, as the module reads it.
+                if (oracle.callsStoredCasing && fragment.terms.any { term -> casing.any { "$it(" in term } }) {
+                    called += OracleStoredFunctions.CASING
+                }
             }
             return fragment
         }

@@ -260,7 +260,7 @@ class JdbcConnection(
         val given = spec.finalizedCopy(defaultLanguage)
         val compiledFromCypher = given.statement!!.language == QueryLanguage.CYPHER
         val cypher = cypherCompiled(given, typed)
-        val finalizedSpec = cypher?.let { given.withSql(it.sql, it.parameters) } ?: given
+        var finalizedSpec = cypher?.let { given.withSql(it.sql, it.parameters) } ?: given
         if (finalizedSpec.statement!!.language != QueryLanguage.SQL) {
             throw DrivineException("This database speaks SQL, and was given a ${finalizedSpec.statement!!.language} statement.", spec = spec)
         }
@@ -268,6 +268,11 @@ class JdbcConnection(
         // them where the session may not call one: it is refused, saying why, before it runs (#973).
         if (!compiledFromCypher && type == DatabaseType.ORACLE) {
             OracleStoredFunctions.refusal(connection, graphName, finalizedSpec.statement!!.text)?.let { throw DrivineException(it, spec = spec) }
+            // Its fill of the lowercased copies and its write block lower each copy by the graph's <graph>_lower: written
+            // out, as the module writes it with casingStored false, where the session may not call it (drivine-cypher-spec#919).
+            val text = finalizedSpec.statement!!.text
+            val lowered = OracleStoredFunctions.lowering(connection, graphName, text)
+            if (lowered != text) finalizedSpec = finalizedSpec.withSql(lowered, finalizedSpec.parameters)
         }
         val compiled = SpecCompiler(finalizedSpec).compile()
         val parameters = applyParameterCoercers(finalizedSpec, compiled.parameters)
@@ -390,6 +395,7 @@ class JdbcConnection(
                 eraStored = { OracleStoredFunctions.era(connection, graphName) },
                 temporalArithmeticStored = { OracleStoredFunctions.temporalArithmetic(connection, graphName) },
                 failStored = { OracleStoredFunctions.fail(connection, graphName) },
+                casingStored = { OracleStoredFunctions.casing(connection, graphName) },
                 typed = typed,
                 indexedProperties = OracleIndexedProperties.leading(connection, graphName) { sql -> query(QuerySpecification.withStatement(sqlStatement(sql))) },
             )
