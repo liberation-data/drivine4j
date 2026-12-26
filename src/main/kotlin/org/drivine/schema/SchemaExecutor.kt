@@ -85,6 +85,15 @@ class SchemaExecutor internal constructor(
     /** Tells a [SchemaStatementTrace] observer the poll [pollStarted] told of has ended, as [outcome] says. */
     internal fun pollEnded(what: String, outcome: String) = SchemaStatementTrace.pollEnded(connectionProvider, what, outcome)
 
+    /**
+     * Whether a session may call the Oracle graph [graph]'s functions of casing (`OracleStoredFunctions.casing`), asked on a
+     * schema connection, as a statement asks of its own: the schema plan's sample of a refill's keys lowers them by
+     * `<graph>_lower_short` where it may, and writes the lowering out where it may not (drivine-cypher-spec#919). True on a
+     * connection of no Oracle store.
+     */
+    internal fun casingStored(graph: String): Boolean =
+        PinnedConnections.on(connectionProvider) { (it as? JdbcConnection)?.casingStored(graph) } ?: true
+
     /** The name of the database this runs on, as the planner's requests name it. */
     internal val database: String get() = connectionProvider.name
 

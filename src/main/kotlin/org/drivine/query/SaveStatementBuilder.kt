@@ -44,7 +44,15 @@ internal class SaveStatement(
     val rootMode: RootMode = RootMode.EITHER,
     /** The language [statement] is in: SQL from a backend over a SQL store, none for a graph engine's Cypher. */
     val language: QueryLanguage = QueryLanguage.PLATFORM_DEFAULT,
+    /**
+     * [statement] as written for a session that may not call the graph's functions of casing, which it calls: Oracle's write
+     * block, which lowers each copy by `<graph>_lower` (drivine-cypher-spec#919). Null where it calls none. See [CasingStatement].
+     */
+    val casingInline: Lazy<String>? = null,
 ) {
+    /** The statement to run: a [CasingStatement] where there is a [casingInline] form, for the session to run the one it may. */
+    fun toStatement(): Statement = if (casingInline == null) Statement(statement, language) else CasingStatement(statement, casingInline)
+
     /** The node the root is saved to. */
     val rootKey: NodeKey get() = NodeKey(root.labelNames.toSet(), root.id)
 }

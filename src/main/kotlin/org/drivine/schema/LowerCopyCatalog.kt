@@ -8,6 +8,7 @@ import org.drivine.mapper.Neo4jObjectMapper
 import org.drivine.model.LowerCopies
 import org.drivine.cypher.store.LowerCopies as SharedLowerCopies
 import org.drivine.model.Stamps
+import org.drivine.query.CasingStatement
 import org.drivine.query.QuerySpecification
 import org.drivine.query.transform
 import org.drivine.store.StoreIdentityResolver
@@ -46,6 +47,13 @@ interface LowerCopyStatements : ReservedNodeStatements {
      * the number of nodes it wrote. Run until it writes fewer than `$batch`.
      */
     fun fill(label: String, property: String): String
+
+    /**
+     * [fill] as written for a session that may not call the graph's functions of casing, which [fill] calls: on Oracle, the
+     * lowering of each copy written out rather than a call of `<graph>_lower` (drivine-cypher-spec#919). The session runs
+     * the one it may, as it finds when the fill runs. Null where [fill] calls none.
+     */
+    fun fillCasingInline(label: String, property: String): String? = null
 
     /**
      * Records that every node of a label has the copy of a property: binds `$label`, `$properties`, the
@@ -210,8 +218,11 @@ internal class LowerCopyCatalog(
         val stored = if (again) emptySet() else filledInStore()
         properties.filter { again || healed(it) || label to it !in stored }.forEach { property ->
             var filled = 0L
+            // Both forms where the fill calls the graph's functions of casing: the session runs the one it may.
+            val text = statements.fill(label, property)
+            val statement = statements.fillCasingInline(label, property)?.let { CasingStatement(text, lazyOf(it)) } ?: owner.type.statementOf(text)
             do {
-                val fill = QuerySpecification.withStatement(owner.type.statementOf(statements.fill(label, property))).bind(mapOf("batch" to BATCH)).transform(Number::class.java)
+                val fill = QuerySpecification.withStatement(statement).bind(mapOf("batch" to BATCH)).transform(Number::class.java)
                 val written = SchemaStatementTrace.traced(owner, fill) { owner.getOne(fill) }.toLong()
                 filled += written
             } while (written >= BATCH)

@@ -14,6 +14,7 @@ import org.drivine.model.Stamps
 import org.drivine.query.RootMode
 import org.drivine.query.SaveRequest
 import org.drivine.query.SaveStatement
+import org.drivine.query.Statement
 import org.drivine.query.SaveTraversal
 import org.drivine.query.StampWrite
 import org.drivine.query.QueryLanguage
@@ -52,10 +53,10 @@ internal class SqlSavePlan(
      */
     fun together(
         fragments: List<IndexedValue<Any>>, nullPolicy: NullPolicy, writeFields: (Class<*>) -> Set<String>? = { null },
-    ): Pair<String, Map<String, Any?>> {
+    ): Pair<Statement, Map<String, Any?>> {
         val composition = Composition(checked = false, nullPolicy, rootWriteFields = null, replaced = { null }, RootMode.EITHER)
         fragments.forEach { (index, fragment) -> composition.fragment(fragment, index, writeFields(fragment.javaClass)) }
-        return composition.plan.text(WriteReturns.EACH_STAMP) to composition.plan.bindings()
+        return composition.plan.statement(WriteReturns.EACH_STAMP) to composition.plan.bindings()
     }
 
     /** One save's plan as it is put together: the steps, and what the statement is handed back with them. */
@@ -82,7 +83,7 @@ internal class SqlSavePlan(
             }
             return SaveStatement(
                 plan.text(WriteReturns.STAMPS), plan.bindings(), root, stamped, carried, keys, repeats, plan.offered.toList(), rootMode,
-                QueryLanguage.SQL,
+                QueryLanguage.SQL, plan.casingInline(WriteReturns.STAMPS),
             )
         }
 

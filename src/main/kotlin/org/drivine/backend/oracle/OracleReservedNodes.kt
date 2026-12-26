@@ -26,20 +26,25 @@ internal class OracleLowerCopies(private val graph: OracleGraph) : LowerCopyStat
      * its copy too; each is compared with a space after it, which makes a missing copy, a null and an
      * empty text alike. Both lower the property by the store's `<graph>_lower`, never by Oracle's own `LOWER`, which
      * lowers `İ`, a final sigma and the letters later than its tables otherwise (liberation-data/drivine-cypher-spec#953): the
-     * module's [org.drivine.cypher.store.ddl.OracleDdl.lowered] writes the call, and the statement is noted
-     * [OracleStoredFunctions.LOWERS], so a session that may not call the graph's functions of casing runs it with the lowering
-     * written out ([OracleStoredFunctions.lowering], drivine-cypher-spec#919).
+     * module's [org.drivine.cypher.store.ddl.OracleDdl.lowered] writes the call. [fillCasingInline] is the same fill with the
+     * lowering written out, which a session runs where it may not call the graph's functions of casing
+     * ([OracleStoredFunctions.casing], drivine-cypher-spec#919).
      *
      * The value is read where the node holds it, `$$mail` for `$mail` ([ValueLayout.escape]), and the copy is named for
      * the user's name, `__drivine.lower.$mail`, as every lookup and the index over the copy read it (#950).
      */
-    override fun fill(label: String, property: String): String {
+    override fun fill(label: String, property: String): String = fill(label, property, casingStored = true)
+
+    /** [fill] with the lowering written out, by [org.drivine.cypher.store.ddl.OracleDdl.lowered] with `casingStored` false. */
+    override fun fillCasingInline(label: String, property: String): String = fill(label, property, casingStored = false)
+
+    /** [fill], lowering by the graph's `<graph>_lower` with [casingStored], else written out. */
+    private fun fill(label: String, property: String, casingStored: Boolean): String {
         val value = "JSON_VALUE(n.props, ${OracleSql.path(ValueLayout.escape(property))} RETURNING CLOB)"
         val copy = "JSON_VALUE(n.props, ${OracleSql.path(LowerCopies.of(property))} RETURNING CLOB)"
-        val lowered = graph.store.lowered(value, casingStored = true)
+        val lowered = graph.store.lowered(value, casingStored)
         return """
             DECLARE
-                ${OracleStoredFunctions.LOWERS}
                 v_written NUMBER;
                 v_result  SYS_REFCURSOR;
             BEGIN

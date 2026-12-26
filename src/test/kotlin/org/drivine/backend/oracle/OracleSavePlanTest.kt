@@ -45,6 +45,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -575,7 +576,11 @@ class OracleSavePlanTest {
 
     @Test
     fun `fragments saved together are a step each, returned under the index each was given, by the block that returns each stamp`() {
-        val (text, bindings) = planner.together(listOf(Claim("a", "A"), Claim("b", "B"), Claim("c", "C")).withIndex().toList(), NullPolicy.IGNORE)
+        val (statement, bindings) = planner.together(listOf(Claim("a", "A"), Claim("b", "B"), Claim("c", "C")).withIndex().toList(), NullPolicy.IGNORE)
+        val text = statement.text
+        // Written a second time with the lowering written out, for a session that may not call the graph's functions of
+        // casing (drivine-cypher-spec#919).
+        assertTrue("JSON_TABLE(v_result" in assertIs<org.drivine.query.CasingStatement>(statement).casingInline.value)
 
         val steps = planSteps(bindings)
         assertEquals(listOf("node", "node", "node"), steps.map { it["op"] })

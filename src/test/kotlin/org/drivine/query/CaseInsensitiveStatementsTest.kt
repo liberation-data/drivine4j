@@ -15,7 +15,6 @@ import org.drivine.backend.oracle.LabelledIndexes
 import org.drivine.backend.oracle.OracleGraph
 import org.drivine.backend.oracle.OracleLowerCopies
 import org.drivine.backend.oracle.OracleSelect
-import org.drivine.backend.oracle.OracleStoredFunctions
 import org.drivine.backend.postgres.PostgresGraph
 import org.drivine.backend.postgres.PostgresLowerCopies
 import org.drivine.backend.postgres.PostgresSchemaGrammar
@@ -70,7 +69,9 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * The statements of `@CaseInsensitive`, as the other libraries of the Drivine family write them too:
@@ -153,9 +154,10 @@ class CaseInsensitiveStatementsTest {
             return sql
         }
         val labelled = OracleSelect(oracle, CiAccount::class.java, labelled = LabelledIndexes(listOf(LabelledIndex("CiAccount", listOf(copy)))))
-        // On Oracle by the graph's functions of casing, which the statement notes it calls (drivine-cypher-spec#919).
+        // On Oracle by the graph's functions of casing (drivine-cypher-spec#919), which the statement notes nothing of: it
+        // isn't refused where the session may not call them, but compiled to write the casing out.
         val throughIndex = compared(labelled, equal, "g_lower_short", indexed = true)
-        assertContains(labelled.hint(), OracleStoredFunctions.noted(setOf(OracleStoredFunctions.CASING)))
+        assertFalse("/*drivine:calls" in labelled.hint(), labelled.hint())
         // An equality the labelled index answers reads the copy as the index does: null on a node without the label.
         assertTrue(throughIndex.contains("CASE WHEN JSON_EXISTS(n_.labels, '\$[*]?(@ == \"CiAccount\")') THEN"), throughIndex)
         assertTrue(throughIndex.contains("'\$.\"$copy\""), throughIndex)
@@ -164,6 +166,33 @@ class CaseInsensitiveStatementsTest {
         assertTrue(compared(PostgresSelect(PostgresGraph("g"), CiAccount::class.java), equal, "lower").contains("(n_.props -> '$copy')"))
         compared(SqliteSelect(SqliteGraph("g"), CiAccount::class.java), equal, "drivine_lower")
         compared(SqliteSelect(SqliteGraph("g"), CiAccount::class.java), contains, "drivine_lower")
+    }
+
+    @Test
+    fun `where the session may not call the graph's functions of casing, Oracle's lookups write the casing out, asked once, and aren't refused`() {
+        // drivine-cypher-spec#919: the module's fragments compiled with casingStored false, as it holds them to their terms
+        // before the functions; the same statement but for the lowering.
+        val copy = LowerCopies.of("email")
+        val equal = PropertyCondition("n.$copy", ComparisonOperator.EQUALS_LOWERED, "Ann@X.com")
+        val contains = PropertyCondition("n.$copy", ComparisonOperator.CONTAINS_LOWERED, "NN@")
+        val oracle = OracleGraph("g")
+        val names = org.drivine.cypher.sql.OracleCypherCompiler.casingNames("g").all
+        for (condition in listOf(equal, contains)) {
+            var asked = 0
+            val select = OracleSelect(oracle, CiAccount::class.java, casingStored = { asked++; false })
+            val written = assertNotNull(select.predicate(listOf(condition, condition)))
+            assertEquals(1, asked, "asked once of the statement's fragments")
+            assertTrue(names.none { "$it(" in written }, written)
+            assertTrue("LOWER(" in written, written)
+            assertFalse("/*drivine:calls" in select.hint(), select.hint())
+            assertEquals(listOf<Any?>("\"${condition.value}\"", "\"${condition.value}\""), select.bindings().values.toList(), written)
+            // Where it may, the functions, and the same text but for them.
+            val stored = OracleSelect(oracle, CiAccount::class.java, casingStored = { true })
+            assertTrue("g_lower_short(" in assertNotNull(stored.predicate(listOf(condition, condition))))
+        }
+        // A lookup that calls none doesn't ask.
+        val plain = OracleSelect(oracle, CiAccount::class.java, casingStored = { fail("asked of a fragment that calls no function of casing") })
+        assertNotNull(plain.predicate(listOf(PropertyCondition("n.name", ComparisonOperator.EQUALS, "Ann"))))
     }
 
     @Test
@@ -401,16 +430,21 @@ class CaseInsensitiveStatementsTest {
         // Read as CLOBs, a text past 4,000 bytes has its copy too.
         assertContains(oracle.fill("CiAccount", "email"), "AND DBMS_LOB.COMPARE(JSON_VALUE(n.props, '\$.\"__drivine.lower.email\"' RETURNING CLOB) || ' ', g_lower(JSON_VALUE(n.props, '\$.email' RETURNING CLOB)) || ' ') <> 0")
         assertContains(oracle.fill("CiAccount", "email"), "AND ROWNUM <= \$batch")
-        // casingStored's form: g_lower, the module's OracleDdl.lowered, noted for the session to write it out where it may not
-        // call the graph's functions of casing, as OracleDdl.lowered writes it with the flag false (drivine-cypher-spec#919).
+        // Written twice (drivine-cypher-spec#919): casingStored's form calls g_lower, the module's OracleDdl.lowered, and the
+        // form a session runs where it may not call the graph's functions of casing writes it out, as OracleDdl.lowered
+        // writes it with the flag false; nothing else of the fill differs.
         val value = "JSON_VALUE(n.props, '\$.email' RETURNING CLOB)"
         val ddl = OracleGraph("g").store
         assertContains(oracle.fill("CiAccount", "email"), ddl.lowered(value, casingStored = true))
-        assertContains(oracle.fill("CiAccount", "email"), OracleStoredFunctions.LOWERS)
-        val writtenOut = OracleStoredFunctions.writtenOut("g", oracle.fill("CiAccount", "email"))
-        assertEquals(oracle.fill("CiAccount", "email").replace(ddl.lowered(value, casingStored = true), ddl.lowered(value, casingStored = false)), writtenOut)
-        assertFalse("g_lower" in writtenOut, writtenOut)
-        assertContains(writtenOut, "SET '\$.\"__drivine.lower.email\"' = ${ddl.lowered(value, casingStored = false)} REMOVE ON NULL)")
+        val inline = assertNotNull(oracle.fillCasingInline("CiAccount", "email"))
+        assertEquals(oracle.fill("CiAccount", "email").replace(ddl.lowered(value, casingStored = true), ddl.lowered(value, casingStored = false)), inline)
+        assertFalse("g_lower" in inline, inline)
+        assertContains(inline, "SET '\$.\"__drivine.lower.email\"' = ${ddl.lowered(value, casingStored = false)} REMOVE ON NULL)")
+        assertContains(inline, "AND DBMS_LOB.COMPARE(JSON_VALUE(n.props, '\$.\"__drivine.lower.email\"' RETURNING CLOB) || ' ', ${ddl.lowered(value, casingStored = false)} || ' ') <> 0")
+        assertFalse("/*drivine:" in oracle.fill("CiAccount", "email"))
+        // Postgres's and SQLite's fills call no function of casing, and have one form.
+        assertNull(PostgresLowerCopies(PostgresGraph("g")).fillCasingInline("CiAccount", "email"))
+        assertNull(SqliteLowerCopies(SqliteGraph("g")).fillCasingInline("CiAccount", "email"))
         assertFalse("LOWER(" in oracle.fill("CiAccount", "email"))
         assertContains(oracle.record, "MERGE INTO g_schema c")
         assertContains(oracle.record, "WHEN MATCHED THEN UPDATE SET c.details = '$stamp'")
@@ -474,24 +508,37 @@ class CaseInsensitiveStatementsTest {
         assertContains(block, "v_text := p_props.get_clob(v_key);\n                v_lower := g_lower(v_text);")
         assertEquals("v_lower := g_lower(v_text);", ddl.loweredInto("v_lower", "v_text", casingStored = true))
         assertFalse("LOWER(p_props" in block)
-        assertContains(block, OracleStoredFunctions.LOWERS)
-        // Where the session may not call the graph's functions of casing, the lowering written out, as the module writes it
-        // with casingStored false: a query of it into the variable, and nothing else of the block changed.
-        val writtenOut = OracleStoredFunctions.writtenOut("g", block)
+        assertFalse("/*drivine:" in block)
+        // Built a second time with casingStored false (drivine-cypher-spec#919), for a session that may not call the graph's
+        // functions of casing: the lowering written out, as the module writes it, a query of it into the variable, and
+        // nothing else of the block changed.
+        val inline = org.drivine.backend.oracle.OracleWriteBlock(OracleGraph("g"), emptyList(), org.drivine.backend.oracle.OracleWriteBlock.Returns.STAMPS, casingStored = false).text()
         val lowering = ddl.loweredInto("v_lower", "v_text", casingStored = false)
         assertTrue(lowering.startsWith("SELECT ") && lowering.endsWith(" INTO v_lower FROM DUAL;"), lowering)
-        assertEquals(block.replace("v_lower := g_lower(v_text);", lowering), writtenOut)
-        assertFalse("g_lower" in writtenOut, writtenOut)
+        assertEquals(block.replace("v_lower := g_lower(v_text);", lowering), inline)
+        assertFalse("g_lower" in inline, inline)
     }
 
     @Test
-    fun `the lowering is written out only for a call of the graph's own g_lower, whatever its argument holds`() {
-        val ddl = OracleGraph("g").store
-        // A parenthesis within a quoted literal, with a quote doubled in it, is the argument's; another graph's function is left.
-        val value = "JSON_VALUE(n.props, '\$.\"a)'')b\"' RETURNING CLOB)"
-        val sql = "SELECT g_lower($value) AS a, gg_lower(x) AS b, g_lower_short(y) AS c FROM DUAL"
-        assertEquals("SELECT ${ddl.lowered(value, casingStored = false)} AS a, gg_lower(x) AS b, g_lower_short(y) AS c FROM DUAL", OracleStoredFunctions.writtenOut("g", sql))
-        assertEquals("SELECT 1 FROM DUAL", OracleStoredFunctions.writtenOut("g", "SELECT 1 FROM DUAL"))
+    fun `Oracle's write plans carry both forms of the block, and Postgres's and SQLite's one`() {
+        // drivine-cypher-spec#919: the session runs the form it may, as it finds when the statement runs (JdbcConnection).
+        val shapes = listOf(org.drivine.backend.sql.NodeShape(listOf("CiAccount"), "id"))
+        val oracle = org.drivine.backend.oracle.OracleWriteBlocks(OracleGraph("g"))
+        for (returns in org.drivine.backend.sql.WriteReturns.entries) {
+            val inline = assertNotNull(oracle.casingInline(shapes, returns, null)).value
+            assertEquals(org.drivine.backend.oracle.OracleWriteBlock(OracleGraph("g"), shapes, org.drivine.backend.oracle.OracleWriteBlock.Returns.valueOf(returns.name), casingStored = false).text(), inline)
+            assertEquals(oracle.statement(shapes, returns, null).replace("v_lower := g_lower(v_text);", OracleGraph("g").store.loweredInto("v_lower", "v_text", casingStored = false)), inline)
+        }
+        val plan = org.drivine.backend.sql.WritePlan(oracle)
+        plan.shape(listOf("CiAccount"), "id")
+        val statement = assertIs<CasingStatement>(plan.statement(org.drivine.backend.sql.WriteReturns.STAMPS))
+        assertEquals(plan.text(org.drivine.backend.sql.WriteReturns.STAMPS), statement.text)
+        assertEquals(QueryLanguage.SQL, statement.language)
+        assertFalse("g_lower(" in statement.casingInline.value)
+        val postgres = org.drivine.backend.sql.WritePlan(org.drivine.backend.postgres.PostgresWriteBlocks(org.drivine.backend.postgres.PostgresGraph("g").writes))
+        assertNull(postgres.casingInline(org.drivine.backend.sql.WriteReturns.STAMPS))
+        assertIs<SqlStatement>(postgres.statement(org.drivine.backend.sql.WriteReturns.STAMPS))
+        assertNull(org.drivine.backend.sql.WritePlan(org.drivine.backend.sqlite.SqliteWriteBlocks(SqliteGraph("g"))).casingInline(org.drivine.backend.sql.WriteReturns.STAMPS))
     }
 
     @Test
