@@ -353,7 +353,8 @@ class JdbcConnection(
         if (e !is java.sql.SQLException) return null
         val noSuchFunction = when (type) {
             DatabaseType.POSTGRES -> e.sqlState == "42883"
-            DatabaseType.ORACLE -> e.errorCode == 904 || "ORA-00904" in e.message.orEmpty()
+            // ORA-06575, a function in an invalid state, as TypeScript and Python read it; either within an ORA-06550's text too.
+            DatabaseType.ORACLE -> e.errorCode == 904 || e.errorCode == 6575 || ORA_NO_FUNCTION.containsMatchIn(e.message.orEmpty())
             else -> false
         }
         if (!noSuchFunction) return null
@@ -671,6 +672,9 @@ class JdbcConnection(
     }
 
     private companion object {
+        /** Oracle's errors of a function there is none of, or none valid: ORA-00904, and ORA-06575 (as TypeScript and Python read them). */
+        val ORA_NO_FUNCTION = Regex("ORA-(00904|06575)")
+
         /** Past this a string is bound as a CLOB: the longest a PL/SQL `VARCHAR2` holds. */
         const val MAX_STRING = 32_767
 

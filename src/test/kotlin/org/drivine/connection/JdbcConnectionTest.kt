@@ -205,6 +205,21 @@ class JdbcConnectionTest {
             toldOnOracle.message,
         )
         assertSame(oracle, toldOnOracle.cause)
+
+        // A function in an invalid state, ORA-06575, is missing too, by its code or in a PL/SQL block's text.
+        for (invalid in listOf(
+            SQLException("ORA-06575: Package or function PEOPLE_LIST_TEXT is in an invalid state", "65000", 6575),
+            SQLException("ORA-06550: line 1, column 9:\nPL/SQL: ORA-06575: Package or function PEOPLE_LIST_TEXT is in an invalid state", "65000", 6550),
+        )) {
+            Mockito.doThrow(invalid).`when`(statement).execute()
+            val told = assertFailsWith<DrivineException> { onOracle.query(QuerySpecification.withStatement(cypherStatement("MATCH (n) RETURN n"))) }
+            assertEquals(
+                "The graph 'people' needs ensuring by a user with DDL rights: its function people_list_text, which toString() of a " +
+                    "list calls, is missing (it came with the store layout drivine:17) - see $page",
+                told.message,
+            )
+            assertSame(invalid, told.cause)
+        }
     }
 
     @Test
@@ -237,10 +252,10 @@ class JdbcConnectionTest {
         // drivine-cypher-spec#966 and #953: a map's key's text, and the casing toLower() and toUpper() call.
         val calledBy = linkedMapOf(
             "people_key_text" to "toString() of a map",
-            "people_lower" to "toLower()",
-            "people_lower_short" to "toLower() of a short text",
-            "people_upper" to "toUpper()",
-            "people_upper_short" to "toUpper() of a short text",
+            "people_lower_short" to "toLower() of a text, or a lowercased copy",
+            "people_upper_short" to "toUpper() of a text",
+            "people_lower" to "toLower() of a text, or a lowercased copy",
+            "people_upper" to "toUpper() of a text",
         )
         assertTrue(NeedsEnsuring.PAGE.endsWith("/store-layout/23/"), NeedsEnsuring.PAGE)
         for ((function, by) in calledBy) {
@@ -251,6 +266,9 @@ class JdbcConnectionTest {
             assertEquals(function, NeedsEnsuring.named("people", "ORA-00904: \"${function.uppercase()}\": invalid identifier"))
             assertEquals(expected, NeedsEnsuring.missing("people", function))
         }
+        // The longest name that matches: an error naming <graph>_lower_short is of it, not of <graph>_lower.
+        assertEquals("people_lower_short", NeedsEnsuring.named("people", "ORA-00904: \"PEOPLE_LOWER_SHORT\": invalid identifier"))
+        assertEquals("people_upper_short", NeedsEnsuring.named("people", "ERROR: function people_upper_short(text) does not exist"))
         // A name is matched whole: <graph>_lower is no part of <graph>_lowered, a function of the store's own.
         assertEquals(null, NeedsEnsuring.named("people", "ERROR: function people_lowered(text) does not exist"))
     }

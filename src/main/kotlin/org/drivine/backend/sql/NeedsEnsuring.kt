@@ -43,10 +43,10 @@ internal object NeedsEnsuring {
             PostgresDdl.listTextName(graph) to ("toString() of a list" to "drivine:17"),
             PostgresDdl.toFloatName(graph) to ("toFloat() of a text" to "drivine:18"),
             PostgresDdl.keyTextName(graph) to ("toString() of a map" to "drivine:23"),
-            casing.lower to ("toLower()" to "drivine:23"),
-            casing.lowerShort to ("toLower() of a short text" to "drivine:23"),
-            casing.upper to ("toUpper()" to "drivine:23"),
-            casing.upperShort to ("toUpper() of a short text" to "drivine:23"),
+            casing.lowerShort to ("toLower() of a text, or a lowercased copy" to "drivine:23"),
+            casing.upperShort to ("toUpper() of a text" to "drivine:23"),
+            casing.lower to ("toLower() of a text, or a lowercased copy" to "drivine:23"),
+            casing.upper to ("toUpper() of a text" to "drivine:23"),
         )
     }
 
@@ -65,8 +65,9 @@ internal object NeedsEnsuring {
      * a store made in an earlier layout lacks ([functions]); null where it names none.
      */
     fun named(graph: String, message: String): String? =
-        // Each as a whole name, so `<graph>_lower` is no part of `<graph>_lower_short` or `<graph>_lowered`.
-        functions(graph).keys.firstOrNull { Regex("(?<![A-Za-z0-9_$#])${Regex.escape(it)}(?![A-Za-z0-9_$#])", RegexOption.IGNORE_CASE).containsMatchIn(message) }
+        // The longest that matches, whatever the order, and each as a whole name, so `<graph>_lower` is no part of
+        // `<graph>_lower_short` or `<graph>_lowered`.
+        functions(graph).keys.sortedByDescending { it.length }.firstOrNull { Regex("(?<![A-Za-z0-9_$#])${Regex.escape(it)}(?![A-Za-z0-9_$#])", RegexOption.IGNORE_CASE).containsMatchIn(message) }
 
     /** Whether [failure], or a cause under it, is Postgres's insufficient privilege (`42501`). */
     fun refusedOnPostgres(failure: Throwable): Boolean =
