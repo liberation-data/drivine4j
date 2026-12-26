@@ -248,6 +248,32 @@ class JdbcConnectionTest {
     }
 
     @Test
+    fun `an Oracle session runs the form of the object manager's own statement that it may, the casing called or written out`() {
+        // drivine-cypher-spec#919: the write block and the fill of the copies are written twice; the session asks once.
+        val metaData = Mockito.mock(java.sql.DatabaseMetaData::class.java)
+        `when`(metaData.url).thenReturn("jdbc:oracle:thin:@mock")
+        `when`(metaData.userName).thenReturn("SCOTT")
+        `when`(jdbc.metaData).thenReturn(metaData)
+        val id = java.util.UUID.randomUUID().toString().replace("-", "").take(8)
+        for ((graph, callable) in listOf("cased_$id" to true, "uncased_$id" to false)) {
+            val probe = Mockito.mock(PreparedStatement::class.java)
+            val found = resultSet(listOf(1L))
+            if (callable) `when`(probe.executeQuery()).thenReturn(found)
+            else `when`(probe.executeQuery()).thenThrow(SQLException("ORA-00904: invalid identifier", "42000", 904))
+            val probeSql = org.drivine.cypher.store.ddl.OracleFunctionProbes.probes(graph).getValue("casingStored")
+            `when`(jdbc.prepareStatement(probeSql)).thenReturn(probe)
+            val onOracle = JdbcConnection(jdbc, JdbcResultMapper(), DatabaseType.ORACLE, graph)
+            val stored = "BEGIN NULL; END; -- $graph stored"
+            val inline = "BEGIN NULL; END; -- $graph inline"
+            repeat(2) { onOracle.query(QuerySpecification.withStatement(org.drivine.query.CasingStatement(stored, lazyOf(inline)))) }
+            verify(jdbc, Mockito.times(if (callable) 2 else 0)).prepareStatement(stored)
+            verify(jdbc, Mockito.times(if (callable) 0 else 2)).prepareStatement(inline)
+            // Asked once, and remembered for the session's database, user and graph.
+            verify(probe, Mockito.times(1)).executeQuery()
+        }
+    }
+
+    @Test
     fun `each function the store layout drivine 23 brought is named, with what calls it, where a store made earlier lacks it`() {
         // drivine-cypher-spec#966 and #953: a map's key's text, and the casing toLower() and toUpper() call.
         val calledBy = linkedMapOf(
