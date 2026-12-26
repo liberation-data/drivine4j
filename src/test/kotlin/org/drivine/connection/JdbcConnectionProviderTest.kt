@@ -474,11 +474,12 @@ class JdbcConnectionProviderTest {
 
         val graph = SqliteGraph("g")
         // A store an earlier Drivine made is refused by the look first, then the store layout's check looks in the catalog for
-        // the table of nodes, and the store is looked for again as it is made.
+        // the table of nodes, and the store is looked for again as it is made, then the indexes that open it
+        // (drivine-cypher-spec#936), which aren't in the ddl.
         val statements = statementsOn(ensuring)
         assertEquals(graph.made, statements[0])
         assertTrue(looksForTables(statements[1]), statements[1])
-        assertEquals(listOf(graph.made) + graph.ddl, statements.drop(2))
+        assertEquals(listOf(graph.made) + graph.ddl + graph.store.indexesMade + graph.store.openIndexes, statements.drop(2))
         assertContains(graph.made, "'g_node', 'g_edge', 'g_schema', 'g_edge_src', 'g_edge_dst'")
     }
 
