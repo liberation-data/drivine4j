@@ -179,6 +179,32 @@ class CypherCompileTest {
         val era = CypherCompile.oracleFragments(graph, emptySet())
         era.value("n.at + ${'$'}d", n, mapOf("d" to java.time.Duration.ofDays(1)))
         assertEquals(setOf(OracleStoredFunctions.ERA), era.calls)
+        // toLower() of a value calls the graph's functions of casing (drivine-cypher-spec#919).
+        val cased = CypherCompile.oracleFragments(graph, emptySet())
+        cased.condition("n.text = toLower(${'$'}t)", n, mapOf("t" to "X"))
+        assertEquals(setOf(OracleStoredFunctions.CASING), cased.calls)
+    }
+
+    @Test
+    fun `toLower() and toUpper() ask of the functions of casing alone, call them where they are kept, and write the casing out where not`() {
+        // drivine-cypher-spec#919: grouped and ordered by toUpper(), written out, Oracle took the statement past its PGA to parse.
+        val cypher = "MATCH (p:Person) RETURN toUpper(p.name) AS k, toLower(p.name) AS l, count(*) AS c ORDER BY k"
+        val names = org.drivine.cypher.sql.OracleCypherCompiler.casingNames(graph).all
+        val asked = mutableListOf<String>()
+        val kept = CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { true }, casingStored = { asked += "casing"; true }).sql
+        assertEquals(listOf("casing"), asked)
+        assertTrue(names.all { "$it(" in kept }, kept)
+        assertFalse("UPPER(" in kept.replace("${graph}_upper", ""), kept)
+        val missing = CypherCompile.oracle(graph, cypher, emptyMap(), { true }, { true }, { true }, casingStored = { false }).sql
+        assertTrue(names.none { "$it(" in missing }, missing)
+        assertTrue("UPPER(" in missing && "LOWER(" in missing, missing)
+        // The same SQL the module writes with casingStored false.
+        val written = org.drivine.cypher.sql.OracleCypherCompiler(graph, nullsEqualStored = true, eraStored = true, indexedProperties = emptySet(), encoder = JacksonEncoder).apply { casingStored = false }
+        assertEquals(written.compile(cypher, emptyMap()).sql, missing)
+        // A statement with neither doesn't ask.
+        asked.clear()
+        CypherCompile.oracle(graph, "MATCH (p:Person) RETURN p.name AS n", emptyMap(), { true }, { true }, { true }, casingStored = { asked += "casing"; true })
+        assertEquals(emptyList(), asked)
     }
 
     @Test
