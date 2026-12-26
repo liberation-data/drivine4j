@@ -233,6 +233,29 @@ class JdbcConnectionTest {
     }
 
     @Test
+    fun `each function the store layout drivine 23 brought is named, with what calls it, where a store made earlier lacks it`() {
+        // drivine-cypher-spec#966 and #953: a map's key's text, and the casing toLower() and toUpper() call.
+        val calledBy = linkedMapOf(
+            "people_key_text" to "toString() of a map",
+            "people_lower" to "toLower()",
+            "people_lower_short" to "toLower() of a short text",
+            "people_upper" to "toUpper()",
+            "people_upper_short" to "toUpper() of a short text",
+        )
+        assertTrue(NeedsEnsuring.PAGE.endsWith("/store-layout/23/"), NeedsEnsuring.PAGE)
+        for ((function, by) in calledBy) {
+            val expected = "The graph 'people' needs ensuring by a user with DDL rights: its function $function, which $by calls, " +
+                "is missing (it came with the store layout drivine:23) - see ${NeedsEnsuring.PAGE}"
+            // Postgres names it as it is, and Oracle in capitals.
+            assertEquals(function, NeedsEnsuring.named("people", "ERROR: function $function(text) does not exist"))
+            assertEquals(function, NeedsEnsuring.named("people", "ORA-00904: \"${function.uppercase()}\": invalid identifier"))
+            assertEquals(expected, NeedsEnsuring.missing("people", function))
+        }
+        // A name is matched whole: <graph>_lower is no part of <graph>_lowered, a function of the store's own.
+        assertEquals(null, NeedsEnsuring.named("people", "ERROR: function people_lowered(text) does not exist"))
+    }
+
+    @Test
     fun `a compiled statement's missing function or column that is not the list's text function is left as the driver gave it`() {
         listOf(
             DatabaseType.POSTGRES to SQLException("ERROR: function people_era(jsonb) does not exist", "42883"),

@@ -344,8 +344,8 @@ class JdbcConnection(
     /**
      * Why a compiled statement, or the object manager's own ([QuerySpecification.ownStatement]: a query DSL order by
      * `div()` calls the text's float), failed where it called one of the graph's functions a store made in an earlier
-     * layout lacks, by a user who may not ensure the graph ([NeedsEnsuring.missing]): `<graph>_list_text`, or on Postgres
-     * `<graph>_to_float`. Postgres says so as an undefined function (`42883`), and Oracle as `ORA-00904`, which a
+     * layout lacks, by a user who may not ensure the graph ([NeedsEnsuring.missing]): `<graph>_list_text`, on Postgres
+     * `<graph>_to_float`, or one that came with drivine:23, `<graph>_key_text` and the casing's. Postgres says so as an undefined function (`42883`), and Oracle as `ORA-00904`, which a
      * session's probe ([OracleStoredFunctions]) leaves only where the function went after the probe found it. Null for
      * any other failure.
      */

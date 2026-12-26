@@ -75,8 +75,7 @@ internal object OracleStoredFunctions {
         }
 
     /** The functions of the graph [graph] that nulls_equal's flag gates, as a warning and a refusal name them: either may be missing. */
-    private fun nullsEqualNames(graph: String): String =
-        "${OracleCypherCompiler.nullsEqualName(graph)} or ${OracleCypherCompiler.textFloatName(graph)}"
+    private fun nullsEqualNames(graph: String): String = gated(graph, "nullsEqualStored")
 
     /**
      * Whether [connection] may call both the functions the graph [graph] renumbers a year that may be BC by, and its function
@@ -102,14 +101,14 @@ internal object OracleStoredFunctions {
      * from the store by (drivine4j#418), as [era] asks of its own. It calls the era functions and the temporal key function,
      * so a store without those has it, but not valid, and a statement is compiled to call it only where it may be called:
      * else such arithmetic fails by name as the statement runs (drivine-cypher-spec#250). The graph's `<graph>_list_text`,
-     * which a store made before the layout drivine:17 lacks, is asked of with it, as the compiler calls both or neither
-     * (drivine-cypher-spec#346): where it is missing, the warning names it too.
+     * which a store made before the layout drivine:17 lacks, and `<graph>_key_text`, which it calls and one made before
+     * drivine:23 lacks, are asked of with it, as the compiler calls all or none (drivine-cypher-spec#346, #971): the warning
+     * names each the module's probe calls.
      *
      * @throws SQLException where calling it fails for any reason but there being no function it may call
      */
     fun temporalArithmetic(connection: Connection, graph: String): Boolean {
-        val name = "${TemporalArithmeticFunction.name(graph)} or ${OracleCypherCompiler.listTextName(graph)}"
-        return callable(connection, graph, name, probe(graph, "temporalArithmeticStored")) {
+        return callable(connection, graph, gated(graph, "temporalArithmeticStored"), probe(graph, "temporalArithmeticStored")) {
             "Until the graph is ensured by such a user, `+`, `-`, `*` and `/` of a temporal value read from the store fail by " +
                 "name, and toString() of a list whose items' kinds a statement doesn't know is written inline, the same text."
         }
@@ -148,8 +147,15 @@ internal object OracleStoredFunctions {
         }
 
     /** The functions of the graph [graph] that `casingStored` gates, as a warning names them: any may be missing. */
-    private fun casingNames(graph: String): String =
-        OracleCypherCompiler.casingNames(graph).all.let { it.dropLast(1).joinToString(", ") + " or " + it.last() }
+    private fun casingNames(graph: String): String = gated(graph, "casingStored")
+
+    /**
+     * The functions of the graph [graph] that the compiler flag [flag] gates, as a warning names them, any of which may be
+     * missing: each the module's probe for the flag calls ([OracleFunctionProbes.functions]), in its order, so a function the
+     * module adds to a flag is named without a change here.
+     */
+    private fun gated(graph: String, flag: String): String =
+        OracleFunctionProbes.functions(graph).getValue(flag).keys.toList().let { if (it.size == 1) it.single() else it.dropLast(1).joinToString(", ") + " or " + it.last() }
 
     /** Whether [connection] may call [name], the function or functions of [graph] that [query] calls, saying [lost] once where it may not. */
     private fun callable(connection: Connection, graph: String, name: String, query: String, lost: () -> String): Boolean {
