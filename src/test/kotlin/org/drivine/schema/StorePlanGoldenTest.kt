@@ -241,6 +241,8 @@ class StorePlanGoldenTest {
         execute["create"]?.let { return prefix(id) + storeCase(it.textValue())["stores"][id]["create"].toList() }
         execute["drop"]?.let { return storeCase(it.textValue())["stores"][id]["drop"].toList() }
         execute["dropUnnamed"]?.let { return storeCase(it.textValue())["stores"][id]["dropUnnamed"].toList() }
+        // An item of an earlier form the store brings to this version's in place: SQLite's vector index gains its side table.
+        execute["inPlace"]?.let { return storeCase(it.textValue())["stores"][id]["inPlace"].toList() }
         // A uniqueness constraint's steps of its recreate in its place, on a SQL store: each a list, but remade a statement.
         for (step in listOf("leftover", "build", "swap", "finish", "remade")) {
             execute[step]?.let {

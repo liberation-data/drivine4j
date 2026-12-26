@@ -1,6 +1,7 @@
 package org.drivine.cypher.spec
 
 import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
@@ -18,6 +19,8 @@ import kotlin.test.fail
  * Published in drivine4j's test-jar (classifier `tests`), with the spec's files a store of any kind can be held to, so
  * a store Drivine reaches by a `ConnectionProvider` of its own is run against the same cases: see [CypherSpecHarness].
  */
+// vector.yaml's `indexes`, which no runner here makes: a host function's case pairs its cases (HostSpecTest).
+@JsonIgnoreProperties("indexes")
 data class CypherSpec(
     /** The spec file, in `src/test/resources/cypher`, this was read from. */
     @JsonIgnore val file: String = "",
@@ -29,6 +32,8 @@ data class CypherSpec(
 ) {
     data class Case(val name: String, val description: String? = null, val steps: List<Step>)
 
+    // A step's `today`, in vector.yaml, says what a store gives until an issue's fix lands, and is not read.
+    @JsonIgnoreProperties("today")
     data class Step(
         val cypher: String,
         val note: String? = null,
