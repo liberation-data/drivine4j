@@ -124,7 +124,7 @@ internal object SqliteSql {
     /**
      * The score the graph engines give the embedding under [key] of [alias] against the vector bound as
      * [vector], by [similarity]: in `[0, 1]`, higher the nearer, as [PostgresSql.score] gives it. It is
-     * measured by the function [SqliteSimilarityFunction] registers.
+     * measured by `drivine_similarity` ([SqliteFunctions.SIMILARITY]), the shared module's host function.
      */
     fun score(alias: String, key: String, similarity: SimilarityFunction, vector: String): String =
         "${SqliteFunctions.SIMILARITY}(${value(alias, key)}, $vector, ${literal(similarity.name)})"
