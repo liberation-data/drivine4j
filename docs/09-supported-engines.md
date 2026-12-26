@@ -1139,10 +1139,16 @@ There is no migration, as SQLite cannot change a table's key in place.
     the connections, with their write lock, WAL mode and the functions Drivine's statements call.
 - Index the id of each node type you save, with a uniqueness constraint or a range index: each is a
   partial index over the property for the nodes of one label.
+- Drivine's own two nodes, the store's stamp and the schema marker, are each found through an index of its label, so
+  opening a store doesn't read every node (liberation-data/drivine-cypher-spec#936). A store made by an earlier release
+  gains them when a connection that may write opens it; one that may only read opens it as before, without them.
 - `matches` takes a regular expression in Java's dialect, matched against the whole value. A leading
   `(?i)` ignores case.
-- A vector index is recorded and nothing is made for it: `loadNearest` measures every node of the
-  label, and is exact. `loadMatching` scores by BM25, as Postgres does. A full-text index is an FTS5
+- A vector index is a side table of each node's embedding, packed, with a queue of the nodes written since it was last
+  caught up, which the node table's triggers keep, SQL alone (liberation-data/drivine-cypher-spec#834). A vector index an
+  earlier release made, a record alone, gains its table at the next `ensure`, in place, reported `AlreadyMatching`.
+  This release doesn't search through the table yet (liberation-data/drivine4j#1022): `loadNearest` measures every node
+  of the label, by its JSON, and is exact. `loadMatching` scores by BM25, as Postgres does. A full-text index is an FTS5
   table of each node's words, which the node table's triggers keep, SQL alone, so a store a plain
   `sqlite3` writes is kept too (SQLite 3.43 or later, built with FTS5, for every library and tool
   that writes the store). A search through it reads each word's counts from the table, and scores
