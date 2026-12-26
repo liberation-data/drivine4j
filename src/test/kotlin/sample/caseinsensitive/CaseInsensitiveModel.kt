@@ -69,6 +69,14 @@ data class CiDollar(@NodeId val id: String, @CaseInsensitive @GraphProperty("\$m
 @NodeFragment(labels = ["CiDollarMember"])
 data class CiDollarMember(@NodeId val id: String, @CaseInsensitive @GraphProperty("\$mail") val mail: String? = null)
 
+/** The spec's `store.yaml` `lowerCopies` node: a place whose name is kept ignoring case (liberation-data/drivine-cypher-spec#953). */
+@NodeFragment(labels = ["Place"])
+data class CiPlace(@NodeId val id: String, @CaseInsensitive val name: String? = null)
+
+/** Its copies written by an earlier lowering, and recorded without the lowering, then healed by an `ensure` (#960). */
+@NodeFragment(labels = ["CiHealed"])
+data class CiHealed(@NodeId val id: String, @CaseInsensitive val name: String? = null)
+
 /** An account and those it knows, each a `@CaseInsensitive` account: a lookup on the root reads the copy, one on a friend does not. */
 @GraphView
 data class CiAccountView(
@@ -104,6 +112,15 @@ class CiDollarQueryDsl(override val nodeAlias: String = "n") : NodeReference {
 
     companion object {
         val INSTANCE = CiDollarQueryDsl()
+    }
+}
+
+class CiNameQueryDsl(override val nodeAlias: String = "n") : NodeReference {
+    val id = StringPropertyReference(nodeAlias, "id")
+    val name = StringPropertyReference(nodeAlias, "name")
+
+    companion object {
+        val INSTANCE = CiNameQueryDsl()
     }
 }
 

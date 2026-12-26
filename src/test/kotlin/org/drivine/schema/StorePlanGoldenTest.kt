@@ -132,10 +132,11 @@ class StorePlanGoldenTest {
 
     private fun driver(recording: RecordingStore, id: String, script: Script, name: String = "", clock: () -> Long = { 0 }): SchemaPlanDriver {
         val copies = object : LowerCopyRecord {
-            override fun stored(): Set<Pair<String, String>> {
+            override fun stored(): Set<RecordedCopy> {
                 @Suppress("UNCHECKED_CAST")
-                val rows = answered(script.next(COPIES, "read", emptyMap(), name)) as List<List<String>>
-                return rows.map { it[0] to it[1] }.toSet()
+                val rows = answered(script.next(COPIES, "read", emptyMap(), name)) as List<List<String?>>
+                // [label, property] or [label, property, lowering], as the case gives the store's record.
+                return rows.map { RecordedCopy(it[0]!!, it[1]!!, it.getOrNull(2)) }.toSet()
             }
 
             override fun fillIn(label: String, properties: List<String>, again: Boolean) {

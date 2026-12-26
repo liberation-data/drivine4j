@@ -342,8 +342,9 @@ ${eachShape { index, shape -> joiner(index, shape, outgoing = false) }}
 
     /**
      * `lower_props`: the lowercased copy of each property a step names under `lower`, from what the
-     * node holds once the step has written it, and none where it holds nothing. Oracle lowercases it,
-     * as it lowercases what a lookup compares the copy with. It is read and written as a `CLOB`, so a
+     * node holds once the step has written it, and none where it holds nothing. The store's `<graph>_lower`
+     * ([OracleGraph.lower]) lowercases it, compiled `toLower()`'s lowering, as a lookup lowercases what it compares the
+     * copy with, never Oracle's own `LOWER` (liberation-data/drivine-cypher-spec#953). It is read and written as a `CLOB`, so a
      * text past what a `VARCHAR2` holds has its copy too. See [LowerCopies].
      *
      * The step names each property as the node holds it, `$$mail` for `$mail`; the copy is named for the user's name, one
@@ -367,7 +368,7 @@ ${eachShape { index, shape -> joiner(index, shape, outgoing = false) }}
             v_copy := '${LowerCopies.PREFIX}' || CASE WHEN SUBSTR(v_key, 1, 2) = '${'$'}${'$'}' THEN SUBSTR(v_key, 2) ELSE v_key END;
             v_lower := NULL;
             IF p_props.has(v_key) AND NOT p_props.get(v_key).is_null THEN
-                v_lower := LOWER(p_props.get_clob(v_key));
+                v_lower := ${graph.lower}(p_props.get_clob(v_key));
             END IF;
             -- Oracle keeps an empty text as null, so an empty property has no copy.
             IF v_lower IS NULL OR LENGTH(v_lower) = 0 THEN
