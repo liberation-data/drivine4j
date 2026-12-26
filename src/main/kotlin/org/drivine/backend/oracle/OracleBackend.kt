@@ -14,6 +14,9 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import org.drivine.annotation.Direction
 import org.drivine.backend.GraphStatement
 import org.drivine.manager.PersistenceManager
+import org.drivine.manager.onOneConnection
+import org.drivine.connection.JdbcConnection
+import org.drivine.cypher.store.ddl.OracleFunctionProbes
 import org.drivine.query.FullTextIndexResolver
 import org.drivine.query.QuerySpecification
 import org.drivine.query.ScoredSearchPlan
@@ -46,9 +49,22 @@ internal class OracleBackend(
     /** How a plan of steps is carried out: by a PL/SQL block written for the shapes it names. */
     override val blocks = OracleWriteBlocks(graph)
 
-    /** A filter through the query DSL is read through the labelled indexes of the graph. */
+    /**
+     * A filter through the query DSL is read through the labelled indexes of the graph, and compiled to write the casing out
+     * where a session may not call the graph's functions of casing ([casingStored]).
+     */
     override fun select(graphClass: Class<*>, collectionSorts: List<CollectionSortSpec>, depthOverrides: Map<String, Int>, indexed: Boolean): OracleSelect =
-        OracleSelect(graph, graphClass, collectionSorts, depthOverrides, if (indexed) labelled.current() else LabelledIndexes.NONE)
+        OracleSelect(graph, graphClass, collectionSorts, depthOverrides, if (indexed) labelled.current() else LabelledIndexes.NONE, ::casingStored)
+
+    /**
+     * Whether a session of the manager's may call the graph's functions of casing ([OracleStoredFunctions.casing]), asked on
+     * the connection a statement runs on, as a fragment that calls them is compiled: one compiled where it may not writes the
+     * casing out, and isn't refused (drivine-cypher-spec#919). True where the manager has no connection of its own to ask on.
+     */
+    private fun casingStored(): Boolean {
+        val probe = QuerySpecification.withStatement(sqlStatement(OracleFunctionProbes.probes(graph.name).getValue("casingStored")))
+        return persistenceManager.onOneConnection(probe) { (it as? JdbcConnection)?.casingStored(graph.name) } ?: true
+    }
 
 
     // ----- Searching -----

@@ -12,6 +12,18 @@ class CypherStatement(text: String) : Statement(text, QueryLanguage.CYPHER)
 /** A statement in the store's SQL, run as it is, whatever the connection's default. */
 class SqlStatement(text: String) : Statement(text, QueryLanguage.SQL)
 
+/**
+ * One of Drivine's own statements in the store's SQL, written twice: [text] calls the graph's functions of casing, and
+ * [casingInline] writes the casing out, for a session that may not call them. The session runs the one it may, as it finds
+ * when the statement runs (`OracleStoredFunctions.casing`): on Oracle, the write block and the fill of the lowercased copies,
+ * which lower each copy by `<graph>_lower` (drivine-cypher-spec#919).
+ */
+internal class CasingStatement(text: String, val casingInline: Lazy<String>) : Statement(text, QueryLanguage.SQL)
+
+/** A statement in the store's SQL, a [CasingStatement] where it has a [casingInline] form. */
+internal fun sqlStatement(text: String, casingInline: Lazy<String>?): Statement =
+    if (casingInline == null) SqlStatement(text) else CasingStatement(text, casingInline)
+
 fun cypherStatement(text: String): CypherStatement {
     return CypherStatement(text)
 }

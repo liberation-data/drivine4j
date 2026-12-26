@@ -8,6 +8,16 @@ import org.drivine.backend.oracle.OracleStoredFunctions
 import org.drivine.connection.DatabaseType
 import org.drivine.connection.JdbcConnectionProvider
 import org.drivine.manager.NonTransactionalPersistenceManager
+import org.drivine.manager.StatelessGraphObjectManager
+import org.drivine.mapper.Neo4jObjectMapper
+import org.drivine.query.CasingStatement
+import org.drivine.query.dsl.GraphQuerySpec
+import org.drivine.query.dsl.containsIgnoreCase
+import org.drivine.query.dsl.eqIgnoreCase
+import org.drivine.query.dsl.query as dsl
+import sample.caseinsensitive.CiAccount
+import sample.caseinsensitive.CiAccountQueryDsl
+import sample.patch.ClaimQueryDsl
 import org.drivine.mapper.SubtypeRegistry
 import org.drivine.query.CypherStatement
 import org.drivine.query.QuerySpecification
@@ -240,10 +250,33 @@ class OracleFreshGraphTest {
             // where it would fail on <graph>_lower (drivine-cypher-spec#919).
             assertEquals(listOf(listOf("SS", "\u03b1\u03c2")), query("RETURN [toUpper('\u00df'), toLower('\u0391\u03a3')]"))
             query("CREATE (n:CyCased {name: '\u039f\u0394\u039f\u03a3'})")
-            val fill = QuerySpecification.withStatement(sqlStatement(OracleLowerCopies(OracleGraph(graph)).fill("CyCased", "name")))
+            // The fill is written twice, and the session runs the form that writes the lowering out.
+            val copies = OracleLowerCopies(OracleGraph(graph))
+            val fill = QuerySpecification.withStatement(CasingStatement(copies.fill("CyCased", "name"), lazyOf(copies.fillCasingInline("CyCased", "name"))))
                 .bind(mapOf("batch" to 100)).transform(Number::class.java)
             assertEquals(1L, restricted.getOne(fill).toLong())
             assertEquals(listOf("\u03bf\u03b4\u03bf\u03c2"), query("MATCH (n:CyCased) RETURN n.`__drivine.lower.name`"))
+            // The query DSL's lookups that ignore case aren't refused where the session may not call the graph's functions of
+            // casing: compiled to write the casing out, as a Cypher statement is, they find the node, by its copy and by its
+            // property lowered alike (the DSL's `query`, here `dsl`, as `query` is the test's Cypher); and a save writes the copy by the write block that writes the lowering out (drivine-cypher-spec#919).
+            val objects = StatelessGraphObjectManager(restricted, Neo4jObjectMapper.instance, SubtypeRegistry())
+            objects.save(CiAccount("a1", email = "\u00c9mile@X.COM"))
+            objects.save(CiAccount("a2", email = "ann@y.com"))
+            assertEquals(listOf("\u00e9mile@x.com"), query("MATCH (n:CiAccount {id: 'a1'}) RETURN n.`__drivine.lower.email`"))
+            fun accounts(spec: GraphQuerySpec<CiAccountQueryDsl>.() -> Unit) = objects.loadAll(CiAccount::class.java, CiAccountQueryDsl.INSTANCE, spec).map { it.id }
+            assertEquals(listOf("a1"), accounts { where { dsl.email eqIgnoreCase "\u00c9MILE@x.com" } })
+            assertEquals(listOf("a1"), accounts { where { dsl.email containsIgnoreCase "\u00c9mile@x" } })
+            assertEquals(listOf("a2"), accounts { where { dsl.email containsIgnoreCase "ANN@" } })
+            objects.save(Claim("cased", "Ada FOUNDED \u00c9clair"))
+            fun claims(spec: GraphQuerySpec<ClaimQueryDsl>.() -> Unit) = objects.loadAll(Claim::class.java, ClaimQueryDsl.INSTANCE, spec).map { it.id }
+            assertEquals(listOf("cased"), claims { where { dsl.text eqIgnoreCase "ada founded \u00e9CLAIR" } })
+            assertEquals(listOf("cased"), claims { where { dsl.text containsIgnoreCase "founded \u00e9" } })
+            // Saved again, the copy is written anew.
+            objects.save(CiAccount("a1", email = "\u00d6ZIL@X.COM"))
+            assertEquals(listOf("\u00f6zil@x.com"), query("MATCH (n:CiAccount {id: 'a1'}) RETURN n.`__drivine.lower.email`"))
+            assertEquals(listOf("a1"), accounts { where { dsl.email eqIgnoreCase "\u00f6zil@x.com" } })
+            // toUpper() and toLower() of a stored value answer.
+            assertEquals(listOf(listOf("\u00d6ZIL@X.COM", "\u00f6zil@x.com")), query("MATCH (n:CiAccount {id: 'a1'}) RETURN [toUpper(n.email), toLower(n.email)]"))
             // The object manager's SQL can't be compiled again without the function its fragments call: it is refused, saying
             // why, where it failed with ORA-00904 (#973).
             fun filtered(): QuerySpecification<Any> {

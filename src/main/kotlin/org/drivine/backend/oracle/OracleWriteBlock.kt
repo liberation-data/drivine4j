@@ -60,12 +60,16 @@ import org.drivine.query.PatchOutcomes
  *   [OracleSelect.NID], if the node meets the predicate. A predicate is SQL, and cannot
  *   be data in a plan, so it is in the text; null for a block whose `patch` steps write wherever
  *   the node is. See [OracleSelect.meeting]
+ * @param casingStored whether the block lowers each copy by the graph's `<graph>_lower`, the compiler flag of that name,
+ *   or writes the lowering out, for a session that may not call the graph's functions of casing (drivine-cypher-spec#919):
+ *   see [lowering] and [OracleWriteBlocks]
  */
 internal class OracleWriteBlock(
     private val graph: OracleGraph,
     private val shapes: List<NodeShape>,
     private val returns: Returns,
     private val patchedIf: String? = null,
+    private val casingStored: Boolean = true,
 ) {
 
     /**
@@ -345,9 +349,9 @@ ${eachShape { index, shape -> joiner(index, shape, outgoing = false) }}
      * node holds once the step has written it, and none where it holds nothing. The store's `<graph>_lower`
      * ([OracleGraph.lower]) lowercases it, compiled `toLower()`'s lowering, as a lookup lowercases what it compares the
      * copy with, never Oracle's own `LOWER` (liberation-data/drivine-cypher-spec#953): the module's
-     * [org.drivine.cypher.store.ddl.OracleDdl.loweredInto] writes the call, and the block is noted
-     * [OracleStoredFunctions.LOWERS], so a session that may not call the graph's functions of casing runs it with the
-     * lowering written out ([OracleStoredFunctions.lowering], drivine-cypher-spec#919). It is read and written as a `CLOB`, so a
+     * [org.drivine.cypher.store.ddl.OracleDdl.loweredInto] writes it with [casingStored], a call of the function, or the
+     * lowering written out, the same SQL a lookup compiled without the functions lowers its value by, for a session that
+     * may not call them (drivine-cypher-spec#919). It is read and written as a `CLOB`, so a
      * text past what a `VARCHAR2` holds has its copy too. See [LowerCopies].
      *
      * The step names each property as the node holds it, `$$mail` for `$mail`; the copy is named for the user's name, one
@@ -357,7 +361,6 @@ ${eachShape { index, shape -> joiner(index, shape, outgoing = false) }}
     private fun lowering(): String = """
     -- Writes to a node's properties the lowercased copy of each property the step names, from the
     -- property as it now is, and removes the copy of one that has no value.
-    ${OracleStoredFunctions.LOWERS}
     PROCEDURE lower_props(p_keys JSON_ARRAY_T, p_props IN OUT NOCOPY JSON_OBJECT_T) IS
         v_key   VARCHAR2(4000);
         v_copy  VARCHAR2(4000);
@@ -374,7 +377,7 @@ ${eachShape { index, shape -> joiner(index, shape, outgoing = false) }}
             v_lower := NULL;
             IF p_props.has(v_key) AND NOT p_props.get(v_key).is_null THEN
                 v_text := p_props.get_clob(v_key);
-                ${graph.store.loweredInto("v_lower", "v_text", casingStored = true)}
+                ${graph.store.loweredInto("v_lower", "v_text", casingStored)}
             END IF;
             -- Oracle keeps an empty text as null, so an empty property has no copy.
             IF v_lower IS NULL OR LENGTH(v_lower) = 0 THEN

@@ -3,7 +3,6 @@ package org.drivine.backend.oracle
 import org.drivine.cypher.sql.FailFunction
 import org.drivine.cypher.sql.OracleCypherCompiler
 import org.drivine.cypher.sql.TemporalArithmeticFunction
-import org.drivine.cypher.store.ddl.OracleDdl
 import org.drivine.cypher.store.ddl.OracleFunctionProbes
 import org.slf4j.LoggerFactory
 import java.sql.Connection
@@ -135,7 +134,9 @@ internal object OracleStoredFunctions {
      * `<graph>_upper` and `<graph>_upper_short` ([OracleCypherCompiler.casingNames]), which compiled `toLower()` and
      * `toUpper()` call with the compiler flag `casingStored` (drivine-cypher-spec#919), as [era] asks of its own. A store made
      * before them, or by a user who may not make a function, has none: a statement is then compiled with the casing written
-     * out, which gives the same text, and the lowercased copies are lowered by the same SQL written out ([lowering]).
+     * out, which gives the same text; a fragment of the object manager's is compiled so too (`CypherCompile.FragmentCompiler`),
+     * and the object manager's statements that lower a copy, the write block and the fill of the copies, are run as written
+     * a second time with the lowering written out (`org.drivine.query.CasingStatement`).
      *
      * @throws SQLException where calling them fails for any reason but there being no function it may call
      */
@@ -146,76 +147,9 @@ internal object OracleStoredFunctions {
                 "orders by one, and the lowercased copies are lowered by that SQL written out."
         }
 
-    /** The functions of the graph [graph] that `casingStored` gates, as a warning and a refusal name them: any may be missing. */
+    /** The functions of the graph [graph] that `casingStored` gates, as a warning names them: any may be missing. */
     private fun casingNames(graph: String): String =
         OracleCypherCompiler.casingNames(graph).all.let { it.dropLast(1).joinToString(", ") + " or " + it.last() }
-
-    /**
-     * The note the object manager's statements that lower a copy carry ([LOWERS]): the fill of the copies and the write block,
-     * each written to lower by the graph's `<graph>_lower` ([org.drivine.cypher.store.ddl.OracleDdl.lowered],
-     * [org.drivine.cypher.store.ddl.OracleDdl.loweredInto] with `casingStored`), for [lowering] to write out as it runs.
-     */
-    const val LOWERS = "/*drivine:lowers*/"
-
-    /**
-     * [sql], a statement of the object manager's, as [connection] may run it on the graph [graph]. One noted [LOWERS] lowers
-     * each copy by `<graph>_lower`, `casingStored`'s form; where the session may not call the graph's functions of casing
-     * ([casing]), each call of it is written out as the module writes it with `casingStored` false, so the copies are lowered
-     * by the same SQL as a lookup compiled without the functions lowers its value (drivine-cypher-spec#919). Any other is
-     * [sql] as it is, asking nothing.
-     *
-     * @throws SQLException where asking fails for any reason but there being no function it may call
-     */
-    fun lowering(connection: Connection, graph: String, sql: String): String =
-        if (!sql.contains(LOWERS) || casing(connection, graph)) sql else writtenOut(graph, sql)
-
-    /**
-     * [sql] with each call of the graph [graph]'s `<graph>_lower` written out, as the module's lowering with `casingStored`
-     * false writes it: a PL/SQL assignment of the call to a variable by [OracleDdl.loweredInto], and any other call by
-     * [OracleDdl.lowered], its argument read to its closing parenthesis outside a quoted literal.
-     */
-    internal fun writtenOut(graph: String, sql: String): String {
-        val ddl = OracleDdl(graph)
-        val call = "${ddl.lower}("
-        val assigned = Regex("""(\w+) := ${Regex.escape(call)}([A-Za-z_][\w.]*)\);""")
-        val statements = assigned.replace(sql) { m -> ddl.loweredInto(m.groupValues[1], m.groupValues[2], casingStored = false) }
-        val out = StringBuilder()
-        var at = 0
-        while (true) {
-            val start = statements.indexOf(call, at)
-            // A call of the graph's own function, not of one whose name ends with it.
-            if (start < 0) break
-            if (start > 0 && (statements[start - 1].isLetterOrDigit() || statements[start - 1] == '_' || statements[start - 1] == '$')) {
-                out.append(statements, at, start + call.length)
-                at = start + call.length
-                continue
-            }
-            val end = closing(statements, start + call.length)
-            out.append(statements, at, start).append(ddl.lowered(statements.substring(start + call.length, end), casingStored = false))
-            at = end + 1
-        }
-        return out.append(statements, at, statements.length).toString()
-    }
-
-    /** The index of the parenthesis in [sql] that closes the one before [from], read outside quoted literals. */
-    private fun closing(sql: String, from: Int): Int {
-        var depth = 0
-        var i = from
-        var quoted = false
-        while (i < sql.length) {
-            val c = sql[i]
-            when {
-                quoted -> if (c == '\'') {
-                    if (i + 1 < sql.length && sql[i + 1] == '\'') i++ else quoted = false
-                }
-                c == '\'' -> quoted = true
-                c == '(' -> depth++
-                c == ')' -> if (depth == 0) return i else depth--
-            }
-            i++
-        }
-        throw IllegalArgumentException("A call of the graph's function of lowering is not closed: $sql")
-    }
 
     /** Whether [connection] may call [name], the function or functions of [graph] that [query] calls, saying [lost] once where it may not. */
     private fun callable(connection: Connection, graph: String, name: String, query: String, lost: () -> String): Boolean {
@@ -254,9 +188,6 @@ internal object OracleStoredFunctions {
     /** The name a statement notes it calls [temporalArithmetic]'s functions by: see [noted]. */
     const val TEMPORAL_ARITHMETIC = "temporalArithmetic"
 
-    /** The name a statement notes it calls [casing]'s functions by: see [noted]. */
-    const val CASING = "casing"
-
     /** A note of a stored function a statement calls, as [noted] writes it. */
     private val NOTE = Regex("""/\*drivine:calls (\w+)\*/""")
 
@@ -286,7 +217,6 @@ internal object OracleStoredFunctions {
                 addAll(listOf(OracleCypherCompiler.eraName(graph), OracleCypherCompiler.eraDateName(graph), OracleCypherCompiler.temporalKeyName(graph)))
             }
             if (TEMPORAL_ARITHMETIC in calls && !temporalArithmetic(connection, graph)) add(TemporalArithmeticFunction.name(graph))
-            if (CASING in calls && !casing(connection, graph)) add(casingNames(graph))
         }
         if (missing.isEmpty()) return null
         val named = if (missing.size == 1) missing.single() else missing.dropLast(1).joinToString(", ") + " and " + missing.last()

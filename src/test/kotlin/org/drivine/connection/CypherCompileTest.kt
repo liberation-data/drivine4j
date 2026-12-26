@@ -179,10 +179,52 @@ class CypherCompileTest {
         val era = CypherCompile.oracleFragments(graph, emptySet())
         era.value("n.at + ${'$'}d", n, mapOf("d" to java.time.Duration.ofDays(1)))
         assertEquals(setOf(OracleStoredFunctions.ERA), era.calls)
-        // toLower() of a value calls the graph's functions of casing (drivine-cypher-spec#919).
+        // toLower() of a value calls the graph's functions of casing (drivine-cypher-spec#919), noted as none: a fragment that
+        // calls them is compiled again to write the casing out where the session may not, not refused.
         val cased = CypherCompile.oracleFragments(graph, emptySet())
         cased.condition("n.text = toLower(${'$'}t)", n, mapOf("t" to "X"))
-        assertEquals(setOf(OracleStoredFunctions.CASING), cased.calls)
+        assertEquals(emptySet(), cased.calls)
+    }
+
+    @Test
+    fun `a fragment that calls the functions of casing asks of them once, and where the session may not call them is compiled as casingStored false writes it`() {
+        // drivine-cypher-spec#919: the module holds a fragment compiled so to its terms before the functions.
+        val n = mapOf("n" to FragmentVariable.Node("n_", listOf("Claim")))
+        val names = org.drivine.cypher.sql.OracleCypherCompiler.casingNames(graph).all
+        fun module(casingStored: Boolean) = org.drivine.cypher.sql.OracleCypherCompiler(graph, nullsEqualStored = true, eraStored = true, indexedProperties = emptySet(), encoder = JacksonEncoder)
+            .apply { this.casingStored = casingStored }
+        val fragments = listOf<Triple<String, String, Map<String, Any?>>>(
+            Triple("condition", "n.text = toLower(${'$'}t)", mapOf("t" to "X")),
+            Triple("condition", "toUpper(n.text) CONTAINS ${'$'}t", mapOf("t" to "X")),
+            Triple("value", "toLower(n.text)", emptyMap()),
+            Triple("order", "toUpper(n.text)", emptyMap()),
+        )
+        fun compile(compiler: CypherCompile.FragmentCompiler, kind: String, cypher: String, parameters: Map<String, Any?>) = when (kind) {
+            "condition" -> compiler.condition(cypher, n, parameters)
+            "value" -> compiler.value(cypher, n, parameters)
+            else -> compiler.order(cypher, false, n, parameters)
+        }
+        fun compile(compiler: org.drivine.cypher.sql.OracleCypherCompiler, kind: String, cypher: String, parameters: Map<String, Any?>) = when (kind) {
+            "condition" -> compiler.condition(cypher, n, parameters)
+            "value" -> compiler.value(cypher, n, parameters)
+            else -> compiler.order(cypher, false, n, parameters)
+        }
+        var asked = 0
+        val missing = CypherCompile.oracleFragments(graph, emptySet()) { asked++; false }
+        val kept = CypherCompile.oracleFragments(graph, emptySet()) { true }
+        for ((kind, cypher, parameters) in fragments) {
+            val inline = compile(missing, kind, cypher, parameters)
+            assertEquals(compile(module(false), kind, cypher, parameters).terms, inline.terms, cypher)
+            assertTrue(inline.terms.none { term -> names.any { "$it(" in term } }, inline.terms.toString())
+            val stored = compile(kept, kind, cypher, parameters)
+            assertEquals(compile(module(true), kind, cypher, parameters).terms, stored.terms, cypher)
+            assertTrue(stored.terms.any { term -> names.any { "$it(" in term } }, stored.terms.toString())
+        }
+        assertEquals(1, asked, "asked once, of the first fragment that calls them")
+        assertEquals(emptySet(), missing.calls)
+        // A fragment that calls none doesn't ask.
+        CypherCompile.oracleFragments(graph, emptySet()) { kotlin.test.fail("asked of a fragment that calls no function of casing") }
+            .condition("n.text = ${'$'}t", n, mapOf("t" to "x"))
     }
 
     @Test

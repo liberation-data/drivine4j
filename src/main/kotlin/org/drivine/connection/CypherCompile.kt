@@ -135,10 +135,14 @@ internal object CypherCompile {
      * property through the labelled index of each of [indexedProperties]: see [FragmentCompiler]. A fragment is written
      * into the object manager's own SQL, which calls the functions the store keeps as its statements always have: the
      * statement says which ([FragmentCompiler.calls], noted by `OracleSelect.hint`), and is refused, saying why, where the
-     * session may not call one ([org.drivine.backend.oracle.OracleStoredFunctions.refusal]).
+     * session may not call one ([org.drivine.backend.oracle.OracleStoredFunctions.refusal]). The graph's functions of casing,
+     * which `toLower()` and `toUpper()` call, are the exception: [casingStored] is asked of a fragment that calls them, and
+     * where the session may not call them, the fragment, and every one after it, is compiled again with the compiler flag
+     * `casingStored` false, so it writes the casing out, as a Cypher statement is compiled again ([oracle]), and isn't
+     * refused (drivine-cypher-spec#919).
      */
-    fun oracleFragments(graph: String, indexedProperties: Set<Pair<String, String>>): FragmentCompiler = refusing {
-        FragmentCompiler(OracleCypherCompiler(graph, nullsEqualStored = true, eraStored = true, indexedProperties = indexedProperties, encoder = JacksonEncoder), OracleCypherCompiler.casingNames(graph).all)
+    fun oracleFragments(graph: String, indexedProperties: Set<Pair<String, String>>, casingStored: () -> Boolean = { true }): FragmentCompiler = refusing {
+        FragmentCompiler(OracleCypherCompiler(graph, nullsEqualStored = true, eraStored = true, indexedProperties = indexedProperties, encoder = JacksonEncoder), casingStored)
     }
 
     /**
@@ -148,14 +152,16 @@ internal object CypherCompile {
      */
     class FragmentCompiler internal constructor(
         private val compiler: SqlCypherCompiler,
-        /** On Oracle, the graph's functions of casing, by name: see [noted]. */
-        private val casing: List<String> = emptyList(),
+        /** On Oracle, whether the session may call the graph's functions of casing, asked once, of a fragment that calls them: see [cased]. */
+        casingStored: () -> Boolean = { true },
     ) {
+        private val casingCallable by lazy(LazyThreadSafetyMode.NONE, casingStored)
 
         /**
          * The stored functions of the graph that the fragments compiled so far call, by the names
          * [org.drivine.backend.oracle.OracleStoredFunctions.refusal] reads: on Oracle, which compiles a fragment to call those
-         * the store keeps, as no fragment can be compiled again without them as a statement is (drivine4j#973). Empty
+         * the store keeps, as no fragment can be compiled again without them as a statement is (drivine4j#973), but for the
+         * functions of casing, which it compiles again without where the session may not call them ([cased]). Empty
          * elsewhere. Each fragment starts the compiler's own flags afresh, so they are read after each.
          */
         val calls: Set<String> get() = called
@@ -164,28 +170,38 @@ internal object CypherCompile {
 
         /** See [SqlCypherCompiler.condition]. */
         fun condition(cypher: String, variables: Map<String, FragmentVariable>, parameters: Map<String, Any?> = emptyMap()): SqlFragment =
-            noted(refusing { compiler.condition(cypher, variables, drained(parameters)) })
+            noted { compiler.condition(cypher, variables, drained(parameters)) }
 
         /** See [SqlCypherCompiler.value]. */
         fun value(cypher: String, variables: Map<String, FragmentVariable>, parameters: Map<String, Any?> = emptyMap()): SqlFragment =
-            noted(refusing { compiler.value(cypher, variables, drained(parameters)) })
+            noted { compiler.value(cypher, variables, drained(parameters)) }
 
         /** See [SqlCypherCompiler.order]. */
         fun order(cypher: String, descending: Boolean, variables: Map<String, FragmentVariable>, parameters: Map<String, Any?> = emptyMap()): SqlFragment =
-            noted(refusing { compiler.order(cypher, descending, variables, drained(parameters)) })
+            noted { compiler.order(cypher, descending, variables, drained(parameters)) }
 
-        /** [fragment], once the stored functions it calls are kept in [calls]. */
-        private fun noted(fragment: SqlFragment): SqlFragment {
+        /** The fragment [compile] gives ([cased]), once the stored functions it calls are kept in [calls]. */
+        private fun noted(compile: () -> SqlFragment): SqlFragment {
+            val fragment = cased(compile)
             (compiler as? OracleCypherCompiler)?.let { oracle ->
                 if (oracle.callsStoredNullsEqual) called += OracleStoredFunctions.NULLS_EQUAL
                 if (oracle.callsStoredEra) called += OracleStoredFunctions.ERA
                 if (oracle.callsStoredTemporalArithmetic) called += OracleStoredFunctions.TEMPORAL_ARITHMETIC
-                // Not set back between fragments: read from the fragment's SQL, as the module reads it.
-                if (oracle.callsStoredCasing && fragment.terms.any { term -> casing.any { "$it(" in term } }) {
-                    called += OracleStoredFunctions.CASING
-                }
             }
             return fragment
+        }
+
+        /**
+         * The fragment [compile] gives: on Oracle, where it calls the graph's functions of casing and the session may not call
+         * them, compiled again with `casingStored` false, which writes the casing out, as the module holds a fragment so
+         * compiled to its terms before the functions (drivine-cypher-spec#919). The flag stays false for the fragments after it.
+         */
+        private fun cased(compile: () -> SqlFragment): SqlFragment {
+            val fragment = refusing(compile)
+            val oracle = compiler as? OracleCypherCompiler ?: return fragment
+            if (!oracle.callsStoredCasing || casingCallable) return fragment
+            oracle.casingStored = false
+            return refusing(compile)
         }
     }
 

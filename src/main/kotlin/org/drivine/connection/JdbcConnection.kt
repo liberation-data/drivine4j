@@ -18,6 +18,7 @@ import org.drivine.mapper.JdbcResultMapper
 import org.drivine.mapper.JdbcRow
 import org.drivine.mapper.JdbcTypedValues
 import org.drivine.mapper.ResultMapper
+import org.drivine.query.CasingStatement
 import org.drivine.query.JdbcParameterCoercer
 import org.drivine.query.ParameterCoercer
 import org.drivine.query.QueryLanguage
@@ -145,6 +146,13 @@ class JdbcConnection(
 
     override fun parameterCoercers(): List<ParameterCoercer> = listOf(JdbcParameterCoercer)
 
+    /**
+     * Whether this session may call the Oracle graph [graph]'s functions of casing ([OracleStoredFunctions.casing]): asked as
+     * the object manager compiles a fragment that calls them, which is compiled to write the casing out where it may not
+     * (drivine-cypher-spec#919).
+     */
+    internal fun casingStored(graph: String): Boolean = OracleStoredFunctions.casing(connection, graph)
+
     override fun <T : Any> query(spec: QuerySpecification<T>): List<T> {
         val ran = run(spec, typed = false)
         @Suppress("UNCHECKED_CAST")
@@ -268,11 +276,12 @@ class JdbcConnection(
         // them where the session may not call one: it is refused, saying why, before it runs (#973).
         if (!compiledFromCypher && type == DatabaseType.ORACLE) {
             OracleStoredFunctions.refusal(connection, graphName, finalizedSpec.statement!!.text)?.let { throw DrivineException(it, spec = spec) }
-            // Its fill of the lowercased copies and its write block lower each copy by the graph's <graph>_lower: written
-            // out, as the module writes it with casingStored false, where the session may not call it (drivine-cypher-spec#919).
-            val text = finalizedSpec.statement!!.text
-            val lowered = OracleStoredFunctions.lowering(connection, graphName, text)
-            if (lowered != text) finalizedSpec = finalizedSpec.withSql(lowered, finalizedSpec.parameters)
+            // Its fill of the lowercased copies and its write block lower each copy by the graph's <graph>_lower, and are
+            // written a second time with the lowering written out: run so where the session may not call it
+            // (drivine-cypher-spec#919).
+            (finalizedSpec.statement as? CasingStatement)?.takeUnless { OracleStoredFunctions.casing(connection, graphName) }?.let {
+                finalizedSpec = finalizedSpec.withSql(it.casingInline.value, finalizedSpec.parameters)
+            }
         }
         val compiled = SpecCompiler(finalizedSpec).compile()
         val parameters = applyParameterCoercers(finalizedSpec, compiled.parameters)

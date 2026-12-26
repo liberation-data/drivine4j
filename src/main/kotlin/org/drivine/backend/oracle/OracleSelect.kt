@@ -74,13 +74,18 @@ internal class OracleSelect(
     collectionSorts: List<CollectionSortSpec> = emptyList(),
     depthOverrides: Map<String, Int> = emptyMap(),
     labelled: LabelledIndexes = LabelledIndexes.NONE,
+    /**
+     * Whether the session may call the graph's functions of casing, asked of a fragment that calls them, which is compiled to
+     * write the casing out where it may not: see [CypherCompile.oracleFragments] (drivine-cypher-spec#919).
+     */
+    casingStored: () -> Boolean = { true },
 ) : SqlViewSelect<OracleStatementScope>(graphClass, collectionSorts, depthOverrides, OracleStatementScope()) {
     /** The names of the root's relationship fields; empty for a fragment. */
     val relationshipFields: Set<String> = viewModel?.relationships?.map { it.fieldName }?.toSet().orEmpty()
 
     private val rows = OracleRowSources(graph, scope)
     /** The values this statement's conditions and orders compare, compiled by the module ([Fragments]): see [hinted]. */
-    private val fragments = Fragments(CypherCompile.oracleFragments(graph.name, labelled.leading), scope)
+    private val fragments = Fragments(CypherCompile.oracleFragments(graph.name, labelled.leading, casingStored), scope)
     private val predicates = OraclePredicates(scope, rootAlias, root, rootModel, viewModel, ::rootLabels, depthOverrides, fragments)
     private val shorthand = CypherShorthand(rootAlias, root) { row, key -> OracleSql.keyText(row, ValueLayout.escape(key)) }
 

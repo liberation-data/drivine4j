@@ -101,7 +101,12 @@ class StorePlanGoldenTest {
                 continue
             }
             held = candidate
-            for (run in step["runs"]) for (id in texts(run["stores"])) replay("$name, step $index on $id", id, request, run)
+            for (run in step["runs"]) for (id in texts(run["stores"])) {
+                replay("$name, step $index on $id", id, request, run)
+                // Where a session may not call the graph's functions of casing, the sample of a refill's keys writes their
+                // lowering out: store.yaml pins that sample with casingStored false (drivine-cypher-spec#919).
+                if (id == "oracle" && "\"refilled\":true" in run.toString()) replay("$name, step $index on $id, casingStored false", id, request, run, casingStored = false)
+            }
         }
     }
 
@@ -130,7 +135,7 @@ class StorePlanGoldenTest {
         }
     }
 
-    private fun driver(recording: RecordingStore, id: String, script: Script, name: String = "", clock: () -> Long = { 0 }): SchemaPlanDriver {
+    private fun driver(recording: RecordingStore, id: String, script: Script, name: String = "", clock: () -> Long = { 0 }, casingStored: Boolean = true): SchemaPlanDriver {
         val copies = object : LowerCopyRecord {
             override fun stored(): Set<RecordedCopy> {
                 @Suppress("UNCHECKED_CAST")
@@ -144,13 +149,14 @@ class StorePlanGoldenTest {
                 answered(script.next(COPIES, "fill $label $properties", emptyMap(), name))
             }
         }
-        return SchemaPlanDriver(recording.executor, grammar(id), { copies }, clock, script.slept::add)
+        return SchemaPlanDriver(recording.executor, grammar(id), { copies }, clock, script.slept::add) { casingStored }
     }
 
     private fun answered(answer: Any?): Any? = if (answer is Throwable) throw answer else answer
 
     /** Runs [request] on [id], each statement answered as [expected]'s rounds say, and checks what drivine4j does with the report. */
-    private fun replay(name: String, id: String, request: PlanRequest, expected: JsonNode) {
+    private fun replay(name: String, id: String, request: PlanRequest, expected: JsonNode, casingStored: Boolean = true) {
+        sampledCasing = casingStored
         val rounds = expected["rounds"].toList()
         val sent = rounds.withIndex().flatMap { (r, round) -> expand(id, round, r) }
         val script = Script(sent)
@@ -159,7 +165,7 @@ class StorePlanGoldenTest {
         }
         currentRecording = recording
         val nows = (rounds.map { it["now"].longValue() } + expected["done"].longValue()).iterator()
-        val driver = driver(recording, id, script, name) { if (nows.hasNext()) nows.next() else fail("$name: the clock is read more often than once a round") }
+        val driver = driver(recording, id, script, name, { if (nows.hasNext()) nows.next() else fail("$name: the clock is read more often than once a round") }, casingStored)
         val report = expected["report"]
         val engine = driver.store.engine
         val logged = capture {
@@ -200,6 +206,9 @@ class StorePlanGoldenTest {
     }
 
     private var currentRecording: RecordingStore? = null
+
+    /** The casingStored of the replay running: which of store.yaml's samples of a refill it sends. */
+    private var sampledCasing = true
 
     /** Which way a statement reached the recording store: its schema connection, or the manager's query or execute. */
     private fun pathOf(ran: RecordingStore.Ran): String {
@@ -270,7 +279,9 @@ class StorePlanGoldenTest {
         query["sample"]?.let { sample ->
             val spec = spec(sample["spec"])
             val limit = sample["limit"].longValue()
-            val pinned = store["schema"]["samples"].firstOrNull { spec(it["spec"]) == spec && it["limit"].longValue() == limit }
+            // A refill's sample as the session's casingStored writes it: store.yaml pins one for each (drivine-cypher-spec#919).
+            val samples = store["schema"]["samples"].filter { spec(it["spec"]) == spec && it["limit"].longValue() == limit }
+            val pinned = samples.firstOrNull { (it["casingStored"]?.booleanValue() ?: true) == sampledCasing } ?: samples.firstOrNull { it["casingStored"] == null }
                 ?: fail("store.yaml samples no $spec with the limit $limit")
             return Sent(SCHEMA, pinned["stores"][id].textValue(), emptyMap(), answer, delay, round)
         }

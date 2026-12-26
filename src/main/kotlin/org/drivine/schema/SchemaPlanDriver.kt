@@ -20,6 +20,7 @@ import org.drivine.cypher.store.plan.Retry
 import org.drivine.cypher.store.plan.SchemaPlanner
 import org.drivine.cypher.store.schema.StoreError
 import org.drivine.cypher.store.schema.StoreSchema
+import org.drivine.backend.oracle.OracleSchemaGrammar
 import org.drivine.manager.PersistenceManager
 import org.drivine.query.CypherStatement
 import org.drivine.query.QuerySpecification
@@ -49,6 +50,8 @@ import org.slf4j.LoggerFactory
  *   them in through
  * @param clock the library's clock, in milliseconds since the epoch, read once for each round
  * @param sleep waits the given milliseconds, before a poll
+ * @param casingStored whether a schema session may call the Oracle graph of the given name's functions of casing, asked
+ *   once for each plan on drivine4j's own Oracle grammar ([SchemaExecutor.casingStored]): see [plannerOfSession]
  */
 internal class SchemaPlanDriver(
     private val executor: SchemaExecutor,
@@ -56,6 +59,7 @@ internal class SchemaPlanDriver(
     private val lowerCopies: () -> LowerCopyRecord?,
     private val clock: () -> Long = System::currentTimeMillis,
     private val sleep: (Long) -> Unit = Thread::sleep,
+    private val casingStored: (String) -> Boolean = executor::casingStored,
 ) {
 
     /** The errors each [StoreError] of the plan running on this thread was made from, for a [GrammarStoreSchema]'s rules. */
@@ -68,6 +72,23 @@ internal class SchemaPlanDriver(
     private val markers by lazy { markerStatements(store) }
 
     private val planner: SchemaPlanner by lazy { SchemaPlanner(store, markers) }
+
+    /**
+     * The planner of an Oracle store whose session may not call the graph's functions of casing: the module's schema of it
+     * with `casingStored` false, whose sample of a refill's keys writes their lowering out, where [store]'s calls
+     * `<graph>_lower_short` (drivine-cypher-spec#919). See [plannerOfSession].
+     */
+    private val plannerWithoutCasing: SchemaPlanner by lazy {
+        val oracle = grammar as OracleSchemaGrammar
+        SchemaPlanner(StoreSchema.of(oracle.graph.store, casingStored = false), markers)
+    }
+
+    /**
+     * The planner of a plan's rounds: on drivine4j's own Oracle grammar, [plannerWithoutCasing] where a schema session may not
+     * call the graph's functions of casing, as the probe a statement asks of finds ([casingStored]); else [planner].
+     */
+    private fun plannerOfSession(): SchemaPlanner =
+        if (grammar::class == OracleSchemaGrammar::class && !casingStored((grammar as OracleSchemaGrammar).graph.name)) plannerWithoutCasing else planner
 
     /** Why [request] is refused before anything is applied, or null: see [SchemaPlanner.validate]. */
     fun validate(request: PlanRequest): String? = planner.validate(request)
@@ -98,6 +119,7 @@ internal class SchemaPlanDriver(
         thrown.set(execution.thrown)
         try {
             // The round loop: each round's actions run in order, up to the first that fails, until the plan is done.
+            val planner = plannerOfSession()
             var step = planner.start(request, clock())
             while (step is PlanStep.Run) {
                 val outcomes = execution.round(step.actions)
