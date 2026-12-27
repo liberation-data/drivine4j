@@ -109,8 +109,19 @@ class SqliteVectorIndexTest {
         listOf(pm, plainPm).forEach { it.execute(QuerySpecification.withStatement(cypher)) }
     }
 
-    private fun search(manager: StatelessGraphObjectManager, vector: List<Float>, topK: Int = 10, searchK: Int? = null, partition: String? = null) =
-        manager.loadNearest(VecDoc::class.java, vector, topK, null, searchK, partition).map { it.value.id to it.score }
+    private fun search(
+        manager: StatelessGraphObjectManager, vector: List<Float>, topK: Int = 10, searchK: Int? = null, partition: String? = null, threshold: Double? = null,
+    ) = manager.loadNearest(VecDoc::class.java, vector, topK, threshold, searchK, partition).map { it.value.id to it.score }
+
+    /** A manager of the file's graph on a connection that may only read it, so a search through the table can't catch it up. */
+    private fun readOnlyManager(): StatelessGraphObjectManager {
+        val readOnly = SQLiteDataSource(SQLiteConfig().apply { setReadOnly(true) }).apply { url = "jdbc:sqlite:$path" }
+        val registered = object : DataSource by readOnly {
+            override fun getConnection(): java.sql.Connection = readOnly.connection.also(SqliteFunctions::register)
+        }
+        val reader = JdbcConnectionProvider("reader", DatabaseType.SQLITE, registered, graphName = "vec")
+        return managerOf(NonTransactionalPersistenceManager(reader, "reader", DatabaseType.SQLITE, SubtypeRegistry()))
+    }
 
     /** [expected] and [found] alike: the same hits, each score within 1e-6, and of hits that score alike within it, either order. */
     private fun assertAlike(expected: List<Pair<String, Double>>, found: List<Pair<String, Double>>, what: String) {
@@ -222,12 +233,7 @@ class SqliteVectorIndexTest {
         assertTrue(queuedBefore > 0)
 
         // A connection that can't write searches as the statement is, reading each node queued since by its JSON.
-        val readOnly = SQLiteDataSource(SQLiteConfig().apply { setReadOnly(true) }).apply { url = "jdbc:sqlite:$path" }
-        val registered = object : DataSource by readOnly {
-            override fun getConnection(): java.sql.Connection = readOnly.connection.also(SqliteFunctions::register)
-        }
-        val reader = JdbcConnectionProvider("reader", DatabaseType.SQLITE, registered, graphName = "vec")
-        val found = search(managerOf(NonTransactionalPersistenceManager(reader, "reader", DatabaseType.SQLITE, SubtypeRegistry())), vector, topK = 15)
+        val found = search(readOnlyManager(), vector, topK = 15)
         assertAlike(search(plain, vector, topK = 15), found, "with nodes queued since, not caught up")
         assertEquals(queuedBefore, queued(), "a connection that can't write caught nothing up")
         assertAlike(search(plain, vector, topK = 15), search(manager, vector, topK = 15), "caught up again")
@@ -305,6 +311,50 @@ class SqliteVectorIndexTest {
         assertEquals(0, queued("VecTenant"))
         assertEquals(20, packed("VecTenant").size)
         assertEquals(fromScratch("VecTenant"), packed("VecTenant"))
+    }
+
+    @Test
+    fun `a threshold, a searchK and a partition together give through the table what they give through the JSON, queued nodes and all`() {
+        pm.indexes.ensure(VectorIndexSpec("VecTenant", "embedding", dimensions))
+        (1..60).forEach { save(VecDoc("d$it", embedding())) }
+        both("MATCH (n:VecDoc) WHERE toInteger(substring(n.id, 1)) % 3 <> 0 SET n:VecTenant")
+        val vector = embedding()
+        // A threshold that cuts some of the searchK nearest, so the topK that come back are fewer than asked for.
+        val all = search(plain, vector, topK = 40, partition = "VecTenant")
+        val threshold = all[12].second
+        fun asked(manager: StatelessGraphObjectManager) = search(manager, vector, topK = 20, searchK = 30, partition = "VecTenant", threshold = threshold)
+        val byJson = asked(plain)
+        assertEquals(13, byJson.size, "$byJson")
+        assertTrue(byJson.all { it.second >= threshold && it.first.substring(1).toInt() % 3 != 0 }, "$byJson")
+        // Nodes written since the last catch-up, and one taken out of the partition, are read from the queue by their JSON.
+        assertAlike(byJson, asked(manager), "caught up")
+        (61..70).forEach { save(VecDoc("d$it", embedding())) }
+        both("MATCH (n:VecDoc) WHERE n.id IN ['d61', 'd62', 'd64', 'd65'] SET n:VecTenant")
+        both("MATCH (n:VecDoc {id: '${byJson.first().first}'}) REMOVE n:VecTenant")
+        assertTrue(queued("VecTenant") > 0)
+        val queuedBefore = queued("VecTenant")
+        assertAlike(asked(plain), asked(readOnlyManager()), "with nodes queued since, not caught up")
+        assertEquals(queuedBefore, queued("VecTenant"))
+        assertAlike(asked(plain), asked(manager), "caught up again")
+        assertEquals(0, queued("VecTenant"))
+        assertEquals(fromScratch("VecTenant"), packed("VecTenant"))
+    }
+
+    @Test
+    fun `an index whose side table was dropped by hand, its record left, is searched through each node's JSON, by loadNearest and by queryNodes`() {
+        (1..30).forEach { save(VecDoc("d$it", embedding())) }
+        val vector = embedding()
+        search(manager, vector)
+        val table = side()
+        // Drops as the index's own drop does, the triggers first, but leaves the record that names the table.
+        listOf("DROP TRIGGER ${table}_i", "DROP TRIGGER ${table}_d", "DROP TRIGGER ${table}_u", "DROP TABLE $table", "DROP TABLE ${table}_q")
+            .forEach(::plainWrite)
+        save(VecDoc("d31", embedding()), VecDoc("d2", embedding()))
+        assertAlike(search(plain, vector), search(manager, vector), "loadNearest")
+        val name = VectorIndexSpec("VecDoc", "embedding", dimensions).effectiveName
+        val query = QuerySpecification.withStatement("CALL db.index.vector.queryNodes('$name', 5, \$v) YIELD node, score RETURN {id: node.id, score: score}")
+            .bind(mapOf("v" to vector)).transform(Map::class.java)
+        assertAlike(search(plain, vector, topK = 5), pm.query(query).map { it["id"] as String to (it["score"] as Number).toDouble() }, "queryNodes")
     }
 
     @Test

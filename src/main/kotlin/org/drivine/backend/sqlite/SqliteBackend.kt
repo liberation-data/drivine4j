@@ -88,9 +88,8 @@ internal class SqliteBackend(private val persistenceManager: PersistenceManager,
         QuerySpecification
             .withStatement(
                 sqlStatement(
-                    "${SqliteSql.JSON_ROWS}\nSELECT json_object('dimensions', CAST(c.details ->> '$.dimensions' AS INTEGER), 'table', CASE WHEN c.object_name IS NOT NULL " +
-                        "AND (SELECT COUNT(*) FROM sqlite_master m WHERE m.type = 'table' AND m.name IN (c.object_name, c.object_name || '_q')) = 2 " +
-                        "THEN c.object_name END) AS result FROM ${graph.catalog} c WHERE c.kind = \$kind AND c.label = \$label AND c.properties = \$properties",
+                    "${SqliteSql.JSON_ROWS}\nSELECT json_object('dimensions', CAST(c.details ->> '$.dimensions' AS INTEGER), 'table', ${SqliteVectorIndexes.table("c")}) " +
+                        "AS result FROM ${graph.catalog} c WHERE c.kind = \$kind AND c.label = \$label AND c.properties = \$properties",
                 ),
             )
             .bind(mapOf("kind" to SchemaItemKind.VECTOR_INDEX.name, "label" to label, "properties" to SqlGraph.json(listOf(property))))
