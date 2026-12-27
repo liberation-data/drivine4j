@@ -343,6 +343,14 @@ class SqliteVectorIndexTest {
         assertEquals(0, queued("VecTenant"))
         assertEquals(20, packed("VecTenant").size)
         assertEquals(fromScratch("VecTenant"), packed("VecTenant"))
+        // The search reads VecTenant's table, not VecDoc's: a node packed as the query vector in VecTenant's comes first, one
+        // packed so in VecDoc's alone is measured as its JSON is.
+        search(manager, embedding())
+        repack("d2", vector, "VecTenant")
+        repack("d4", vector)
+        val found = search(manager, vector, topK = 20, partition = "VecTenant")
+        assertEquals("d2" to 1.0, found.first().let { it.first to Math.round(it.second * 1e6) / 1e6 })
+        assertTrue(found.none { it.first == "d4" && abs(it.second - 1.0) < 1e-6 }, "$found")
     }
 
     @Test
