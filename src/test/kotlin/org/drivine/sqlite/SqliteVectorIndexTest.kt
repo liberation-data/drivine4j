@@ -534,6 +534,36 @@ class SqliteVectorIndexTest {
     }
 
     @Test
+    fun `an alias two records both carry is given once, for the record the catalog reads first, with that record's side table`() {
+        val first = VectorIndexSpec("VecDoc", "embedding", dimensions).effectiveName
+        val second = VectorIndexSpec("VecTenant", "embedding", dimensions).effectiveName
+        // The catalog is read by name, so VecDoc's record comes first.
+        assertTrue(first < second, "$first sorts before $second")
+        pm.indexes.ensure(VectorIndexSpec("VecTenant", "embedding", dimensions))
+        (1..20).forEach { save(VecDoc("d$it", embedding())) }
+        both("MATCH (n:VecDoc) WHERE toInteger(substring(n.id, 1)) % 2 = 0 SET n:VecTenant")
+        search(manager, embedding())
+        search(manager, embedding(), partition = "VecTenant")
+        assertEquals(0, queued())
+        assertEquals(0, queued("VecTenant"))
+        // Both records answer to a name neither owns.
+        plainWrite(
+            "UPDATE ${graph.catalog} SET details = json_set(details, '$.aliases', json('[\"shared_vec\"]')) " +
+                "WHERE kind = 'VECTOR_INDEX' AND name IN ('$first', '$second')",
+        )
+        val vector = embedding()
+        repack("d6", vector, "VecTenant")
+        repack("d8", vector)
+        val found = pm.query(
+            QuerySpecification.withStatement("CALL db.index.vector.queryNodes('shared_vec', 20, \$v) YIELD node, score RETURN node.id")
+                .bind(mapOf("v" to vector)).transform(String::class.java),
+        )
+        // VecDoc's index, every VecDoc node, through its own side table, where d8 is packed as the vector; not VecTenant's ten, nor d6.
+        assertEquals("d8", found.first())
+        assertEquals(20, found.size)
+    }
+
+    @Test
     fun `a record of a similarity Drivine doesn't know is left out, its index refused as not made, and the graph's others searched`() {
         val name = VectorIndexSpec("VecDoc", "embedding", dimensions).effectiveName
         (1..5).forEach { save(VecDoc("d$it", embedding())) }
