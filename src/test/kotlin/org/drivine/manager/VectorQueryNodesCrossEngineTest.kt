@@ -64,6 +64,9 @@ abstract class VectorQueryNodesContract {
     /** The SQL that records [aliases], a JSON list, as the aliases of the vector index of [label] in the catalog of [graph]. */
     abstract fun aliased(graph: String, label: String, aliases: String): String
 
+    /** The SQL that records [similarity], JSON, as the similarity of the vector index of [label] in the catalog of [graph]. */
+    abstract fun measured(graph: String, label: String, similarity: String): String
+
     protected lateinit var graph: String
     protected lateinit var holder: TransactionContextHolder
     protected lateinit var pm: PersistenceManager
@@ -231,6 +234,17 @@ abstract class VectorQueryNodesContract {
         assertEquals(listOf("gamma"), search("'Gamma_embedding_vector'").map { it.first })
     }
 
+    @Test
+    fun `refuses an index whose record's similarity is a list or a map, not a name, as one not made`() {
+        pm.indexes.ensure(VectorIndexSpec("Chunk", "embedding", 3))
+        pm.indexes.ensure(VectorIndexSpec("Place", "embedding", 3))
+        cypher(CHUNKS)
+        sql(measured(graph, "Chunk", "[\"COSINE\"]"))
+        sql(measured(graph, "Place", "{\"name\": \"COSINE\"}"))
+        assertContains(refusal { search("'Chunk_embedding_vector'") }, "The index 'Chunk_embedding_vector' does not exist")
+        assertContains(refusal { search("'Place_embedding_vector'") }, "The index 'Place_embedding_vector' does not exist")
+    }
+
     companion object {
         const val TOLERANCE = 1e-6
 
@@ -273,6 +287,9 @@ class VectorQueryNodesPostgresTest : VectorQueryNodesContract() {
 
     override fun aliased(graph: String, label: String, aliases: String) =
         "UPDATE ${catalog(graph)} SET details = jsonb_set(details, '{aliases}', '$aliases'::jsonb) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
+
+    override fun measured(graph: String, label: String, similarity: String) =
+        "UPDATE ${catalog(graph)} SET details = jsonb_set(details, '{similarity}', '$similarity'::jsonb) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 
     @Test
     fun `finds an index whose HNSW index was dropped through its record, and measures every node of the label`() {
@@ -317,6 +334,9 @@ class VectorQueryNodesOracleTest : VectorQueryNodesContract() {
 
     override fun aliased(graph: String, label: String, aliases: String) =
         "UPDATE ${catalog(graph)} SET details = JSON_MERGEPATCH(details, '{\"aliases\": $aliases}') WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
+
+    override fun measured(graph: String, label: String, similarity: String) =
+        "UPDATE ${catalog(graph)} SET details = JSON_MERGEPATCH(details, '{\"similarity\": $similarity}') WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 
     /**
      * The thin driver sets a session's sort by the JVM's locale, a language's for one of Germany, which puts "a_vec" before
@@ -369,4 +389,7 @@ class VectorQueryNodesSqliteTest : VectorQueryNodesContract() {
 
     override fun aliased(graph: String, label: String, aliases: String) =
         "UPDATE ${catalog(graph)} SET details = json_set(details, '$.aliases', json('$aliases')) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
+
+    override fun measured(graph: String, label: String, similarity: String) =
+        "UPDATE ${catalog(graph)} SET details = json_set(details, '$.similarity', json('$similarity')) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 }

@@ -85,12 +85,14 @@ internal data class VectorIndexes(val indexes: List<VectorIndexSpec>, val tables
         private fun oracle(connection: Connection, graph: String): VectorIndexes {
             val catalog = OracleDdl(graph).catalog
             if (!made(connection, "SELECT COUNT(*) FROM user_tables WHERE table_name = ?", catalog.uppercase())) return NONE
-            // JSON_VALUE of a value of another kind is null, not an error. Ordered by name, as SQLite orders it, an unnamed record
-            // first, byte by byte.
+            // JSON_VALUE of a value of another kind is null, not an error; but a similarity that is a list or a map, not a name, is
+            // read as one Drivine doesn't know, as Postgres and SQLite read its JSON text, not as none, which measures by cosine.
+            // Ordered by name, as SQLite orders it, an unnamed record first, byte by byte.
             return of(
                 records(
                     connection,
-                    "SELECT c.name, c.label, c.properties, JSON_VALUE(c.details, '$.dimensions'), JSON_VALUE(c.details, '$.similarity'), " +
+                    "SELECT c.name, c.label, c.properties, JSON_VALUE(c.details, '$.dimensions'), " +
+                        "JSON_VALUE(c.details, '$.similarity' DEFAULT '(not a name)' ON ERROR), " +
                         "JSON_QUERY(c.details, '$.aliases' RETURNING CLOB) FROM $catalog c WHERE c.kind = 'VECTOR_INDEX' " +
                         "ORDER BY NLSSORT(c.name, 'NLS_SORT=BINARY') NULLS FIRST, NLSSORT(c.label, 'NLS_SORT=BINARY'), NLSSORT(c.properties, 'NLS_SORT=BINARY')",
                 ),
