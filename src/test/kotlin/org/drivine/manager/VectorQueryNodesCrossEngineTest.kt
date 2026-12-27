@@ -64,8 +64,8 @@ abstract class VectorQueryNodesContract {
     /** The SQL that records [aliases], a JSON list, as the aliases of the vector index of [label] in the catalog of [graph]. */
     abstract fun aliased(graph: String, label: String, aliases: String): String
 
-    /** The SQL that records [similarity], JSON, as the similarity of the vector index of [label] in the catalog of [graph]. */
-    abstract fun measured(graph: String, label: String, similarity: String): String
+    /** The SQL that records [value], JSON, as the [key] of the details of the vector index of [label] in the catalog of [graph]. */
+    abstract fun detailed(graph: String, label: String, key: String, value: String): String
 
     protected lateinit var graph: String
     protected lateinit var holder: TransactionContextHolder
@@ -239,10 +239,37 @@ abstract class VectorQueryNodesContract {
         pm.indexes.ensure(VectorIndexSpec("Chunk", "embedding", 3))
         pm.indexes.ensure(VectorIndexSpec("Place", "embedding", 3))
         cypher(CHUNKS)
-        sql(measured(graph, "Chunk", "[\"COSINE\"]"))
-        sql(measured(graph, "Place", "{\"name\": \"COSINE\"}"))
+        sql(detailed(graph, "Chunk", "similarity", "[\"COSINE\"]"))
+        sql(detailed(graph, "Place", "similarity", "{\"name\": \"COSINE\"}"))
         assertContains(refusal { search("'Chunk_embedding_vector'") }, "The index 'Chunk_embedding_vector' does not exist")
         assertContains(refusal { search("'Place_embedding_vector'") }, "The index 'Place_embedding_vector' does not exist")
+    }
+
+    @Test
+    fun `refuses an index whose record's similarity is empty text, as one not made, not measured by cosine`() {
+        // Oracle reads JSON's "" as null, which is a record of no similarity, measured by cosine.
+        pm.indexes.ensure(VectorIndexSpec("Chunk", "embedding", 3))
+        pm.indexes.ensure(VectorIndexSpec("Alpha", "embedding", 3))
+        cypher(CHUNKS)
+        cypher("CREATE (:Alpha {id: 'alpha', embedding: [1.0, 0.0, 0.0]})")
+        sql(detailed(graph, "Chunk", "similarity", "\"\""))
+        assertContains(refusal { search("'Chunk_embedding_vector'") }, "The index 'Chunk_embedding_vector' does not exist")
+        assertEquals(listOf("alpha"), search("'Alpha_embedding_vector'").map { it.first })
+    }
+
+    @Test
+    fun `refuses an index whose record's size is true, or a number only a double rounds to a whole one, as one not made`() {
+        // SQLite reads JSON's true as 1, and a number as a double.
+        pm.indexes.ensure(VectorIndexSpec("Chunk", "embedding", 3))
+        pm.indexes.ensure(VectorIndexSpec("Place", "embedding", 3))
+        pm.indexes.ensure(VectorIndexSpec("Alpha", "embedding", 3))
+        cypher(CHUNKS)
+        sql(detailed(graph, "Chunk", "dimensions", "true"))
+        sql(detailed(graph, "Place", "dimensions", "3.0000000000000000001"))
+        sql(detailed(graph, "Alpha", "dimensions", "3.0"))
+        assertContains(refusal { search("'Chunk_embedding_vector'", vector = "[1.0]") }, "The index 'Chunk_embedding_vector' does not exist")
+        assertContains(refusal { search("'Place_embedding_vector'") }, "The index 'Place_embedding_vector' does not exist")
+        assertEquals(emptyList(), search("'Alpha_embedding_vector'"))
     }
 
     companion object {
@@ -288,8 +315,8 @@ class VectorQueryNodesPostgresTest : VectorQueryNodesContract() {
     override fun aliased(graph: String, label: String, aliases: String) =
         "UPDATE ${catalog(graph)} SET details = jsonb_set(details, '{aliases}', '$aliases'::jsonb) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 
-    override fun measured(graph: String, label: String, similarity: String) =
-        "UPDATE ${catalog(graph)} SET details = jsonb_set(details, '{similarity}', '$similarity'::jsonb) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
+    override fun detailed(graph: String, label: String, key: String, value: String) =
+        "UPDATE ${catalog(graph)} SET details = jsonb_set(details, '{$key}', '$value'::jsonb) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 
     @Test
     fun `finds an index whose HNSW index was dropped through its record, and measures every node of the label`() {
@@ -335,8 +362,8 @@ class VectorQueryNodesOracleTest : VectorQueryNodesContract() {
     override fun aliased(graph: String, label: String, aliases: String) =
         "UPDATE ${catalog(graph)} SET details = JSON_MERGEPATCH(details, '{\"aliases\": $aliases}') WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 
-    override fun measured(graph: String, label: String, similarity: String) =
-        "UPDATE ${catalog(graph)} SET details = JSON_MERGEPATCH(details, '{\"similarity\": $similarity}') WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
+    override fun detailed(graph: String, label: String, key: String, value: String) =
+        "UPDATE ${catalog(graph)} SET details = JSON_MERGEPATCH(details, '{\"$key\": $value}') WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 
     /**
      * The thin driver sets a session's sort by the JVM's locale, a language's for one of Germany, which puts "a_vec" before
@@ -390,6 +417,18 @@ class VectorQueryNodesSqliteTest : VectorQueryNodesContract() {
     override fun aliased(graph: String, label: String, aliases: String) =
         "UPDATE ${catalog(graph)} SET details = json_set(details, '$.aliases', json('$aliases')) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 
-    override fun measured(graph: String, label: String, similarity: String) =
-        "UPDATE ${catalog(graph)} SET details = json_set(details, '$.similarity', json('$similarity')) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
+    override fun detailed(graph: String, label: String, key: String, value: String) =
+        "UPDATE ${catalog(graph)} SET details = json_set(details, '$.$key', json('$value')) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
+
+    /** Only SQLite keeps details that aren't JSON: the record is left out, and every other search of the graph goes on. */
+    @Test
+    fun `refuses an index whose record's details aren't JSON as one not made, and searches the others`() {
+        pm.indexes.ensure(VectorIndexSpec("Chunk", "embedding", 3))
+        pm.indexes.ensure(VectorIndexSpec("Alpha", "embedding", 3))
+        cypher(CHUNKS)
+        cypher("CREATE (:Alpha {id: 'alpha', embedding: [1.0, 0.0, 0.0]})")
+        sql("UPDATE ${catalog(graph)} SET details = 'not json' WHERE kind = 'VECTOR_INDEX' AND label = 'Chunk'")
+        assertContains(refusal { search("'Chunk_embedding_vector'") }, "The index 'Chunk_embedding_vector' does not exist")
+        assertEquals(listOf("alpha"), search("'Alpha_embedding_vector'").map { it.first })
+    }
 }

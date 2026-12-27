@@ -140,6 +140,12 @@ class VectorIndexesTest {
     }
 
     @Test
+    fun `aliases that are a map, not a list, are read as none, as Drivine for TypeScript and drivine-python read them`() {
+        val found = VectorIndexes.of(listOf(VectorIndexes.Record("a_vec", "A", "[\"embedding\"]", "3", "COSINE", "{\"x\": \"a_alias\"}")), "g")
+        assertEquals(listOf("a_vec"), names(found))
+    }
+
+    @Test
     fun `a similarity Drivine doesn't know is warned of once for each graph, index and similarity`() {
         val logger = LoggerFactory.getLogger(VectorIndexes::class.java) as Logger
         val appender = ListAppender<ILoggingEvent>().apply { start() }

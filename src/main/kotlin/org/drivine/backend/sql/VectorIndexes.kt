@@ -87,12 +87,14 @@ internal data class VectorIndexes(val indexes: List<VectorIndexSpec>, val tables
             if (!made(connection, "SELECT COUNT(*) FROM user_tables WHERE table_name = ?", catalog.uppercase())) return NONE
             // JSON_VALUE of a value of another kind is null, not an error; but a similarity that is a list or a map, not a name, is
             // read as one Drivine doesn't know, as Postgres and SQLite read its JSON text, not as none, which measures by cosine.
-            // Ordered by name, as SQLite orders it, an unnamed record first, byte by byte.
+            // So is one of empty text, which Oracle's text holds as null. Ordered by name, as SQLite orders it, an unnamed record
+            // first, byte by byte.
             return of(
                 records(
                     connection,
                     "SELECT c.name, c.label, c.properties, JSON_VALUE(c.details, '$.dimensions'), " +
-                        "JSON_VALUE(c.details, '$.similarity' DEFAULT '(not a name)' ON ERROR), " +
+                        "CASE WHEN JSON_EXISTS(c.details, '$.similarity?(@ == \"\")') THEN '(not a name)' " +
+                        "ELSE JSON_VALUE(c.details, '$.similarity' DEFAULT '(not a name)' ON ERROR) END, " +
                         "JSON_QUERY(c.details, '$.aliases' RETURNING CLOB) FROM $catalog c WHERE c.kind = 'VECTOR_INDEX' " +
                         "ORDER BY NLSSORT(c.name, 'NLS_SORT=BINARY') NULLS FIRST, NLSSORT(c.label, 'NLS_SORT=BINARY'), NLSSORT(c.properties, 'NLS_SORT=BINARY')",
                 ),
@@ -103,12 +105,17 @@ internal data class VectorIndexes(val indexes: List<VectorIndexSpec>, val tables
         private fun sqlite(connection: Connection, graph: String): VectorIndexes {
             val catalog = SqliteDdl(graph).catalog
             if (!made(connection, "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", catalog)) return NONE
+            // A size is read as its JSON text, not as ->> gives it, as Postgres and Oracle read it: ->> gives true as 1, and a
+            // number as a double, which rounds one past a double's digits to a whole one. Details that aren't JSON, which only
+            // SQLite holds, are read as none, so the record is left out, not the read failed.
             return of(
                 records(
                     connection,
-                    "SELECT c.name, c.label, c.properties, c.details ->> '$.dimensions', c.details ->> '$.similarity', " +
+                    "SELECT c.name, c.label, c.properties, IIF(json_type(c.details, '$.dimensions') = 'text', " +
+                        "c.details ->> '$.dimensions', c.details -> '$.dimensions'), c.details ->> '$.similarity', " +
                         "c.details -> '$.aliases', ${SqliteVectorIndexes.table("c")} " +
-                        "FROM $catalog c WHERE c.kind = 'VECTOR_INDEX' ORDER BY c.name, c.label, c.properties",
+                        "FROM (SELECT kind, name, label, properties, object_name, IIF(json_valid(details), details, NULL) AS details " +
+                        "FROM $catalog) c WHERE c.kind = 'VECTOR_INDEX' ORDER BY c.name, c.label, c.properties",
                 ),
                 graph,
             )
@@ -221,9 +228,9 @@ internal data class VectorIndexes(val indexes: List<VectorIndexSpec>, val tables
 
         private val logger = LoggerFactory.getLogger(VectorIndexes::class.java)
 
-        /** The aliases a record's `details` lists, but for one of no text or only whitespace. */
+        /** The aliases a record's `details` lists, but for one of no text or only whitespace; none where they aren't a list. */
         private fun aliases(json: String?): List<String> {
-            val listed = json?.let { runCatching { JSON.readTree(it) }.getOrNull() } ?: return emptyList()
+            val listed = json?.let { runCatching { JSON.readTree(it) }.getOrNull() }?.takeIf { it.isArray } ?: return emptyList()
             return listed.mapNotNull { it.textValue()?.takeUnless(String::isBlank) }
         }
 
