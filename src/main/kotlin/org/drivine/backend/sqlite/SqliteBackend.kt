@@ -1,7 +1,6 @@
 package org.drivine.backend.sqlite
 
 import org.drivine.manager.AmongNeighbours
-import org.drivine.backend.sql.storedProperty
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.drivine.annotation.Direction
 import org.drivine.backend.GraphStatement

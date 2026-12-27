@@ -283,6 +283,33 @@ class SqliteVectorIndexTest {
     }
 
     @Test
+    fun `two searches on two connections that both read the table behind find what the JSON's does, one catching it up`() {
+        (1..40).forEach { save(VecDoc("d$it", embedding())) }
+        search(manager, embedding())
+        (41..50).forEach { save(VecDoc("d$it", embedding())) }
+        save(VecDoc("d3", embedding()))
+        assertTrue(queued() > 0)
+        val vector = embedding()
+        val expected = search(plain, vector, topK = 12)
+        // Each reads behind in its own snapshot, then both go on to catch up at once: one takes the write lock, the other can't.
+        val bothBehind = java.util.concurrent.CyclicBarrier(2)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+        try {
+            val searches = (1..2).map {
+                pool.submit<List<Pair<String, Double>>> {
+                    SqliteIndexedSearch.afterBehind.set { bothBehind.await(10, java.util.concurrent.TimeUnit.SECONDS) }
+                    try { search(manager, vector, topK = 12) } finally { SqliteIndexedSearch.afterBehind.remove() }
+                }
+            }
+            searches.forEach { assertAlike(expected, it.get(30, java.util.concurrent.TimeUnit.SECONDS), "two searches at once") }
+        } finally {
+            pool.shutdownNow()
+        }
+        assertEquals(0, queued(), "one of them caught the table up")
+        assertEquals(fromScratch(), packed())
+    }
+
+    @Test
     fun `inside a caller's transaction the search catches up in a savepoint, sees the transaction's writes, and leaves it to go on`() {
         save(VecDoc("a", embedding()))
         search(manager, embedding())
