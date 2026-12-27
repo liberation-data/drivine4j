@@ -166,11 +166,11 @@ class SqliteVectorIndexTest {
     }
 
     /** The side table's row of the node [id] set to [vector] packed, which no node's JSON then holds: what reads the table finds it. */
-    private fun repack(id: String, vector: List<Float>) = DriverManager.getConnection("jdbc:sqlite:$path").use { c ->
+    private fun repack(id: String, vector: List<Float>, label: String = "VecDoc") = DriverManager.getConnection("jdbc:sqlite:$path").use { c ->
         SqliteFunctions.register(c)
         c.createStatement().use {
             it.executeUpdate(
-                "UPDATE ${side()} SET embedding = drivine_vector_pack(json('[${vector.joinToString()}]'), $dimensions) " +
+                "UPDATE ${side(label)} SET embedding = drivine_vector_pack(json('[${vector.joinToString()}]'), $dimensions) " +
                     "WHERE nid = (SELECT nid FROM ${graph.nodes} WHERE props ->> '$.id' = '$id')",
             )
         }
@@ -497,6 +497,84 @@ class SqliteVectorIndexTest {
         assertContains(
             assertFailsWith<Exception> { query(pm, "missing_vec") }.message.orEmpty(), "missing_vec",
         )
+    }
+
+    @Test
+    fun `gives a name once, a record's own before another's alias, with that record's side table`() {
+        val own = VectorIndexSpec("VecDoc", "embedding", dimensions).effectiveName
+        val other = VectorIndexSpec("VecTenant", "embedding", dimensions).effectiveName
+        pm.indexes.ensure(VectorIndexSpec("VecTenant", "embedding", dimensions))
+        (1..20).forEach { save(VecDoc("d$it", embedding())) }
+        both("MATCH (n:VecDoc) WHERE toInteger(substring(n.id, 1)) % 2 = 0 SET n:VecTenant")
+        // Both tables caught up, then VecTenant's record also answers to VecDoc's own name, and sorts after it.
+        search(manager, embedding())
+        search(manager, embedding(), partition = "VecTenant")
+        assertEquals(0, queued())
+        assertEquals(0, queued("VecTenant"))
+        plainWrite(
+            "UPDATE ${graph.catalog} SET details = json_set(details, '$.aliases', json('[\"$own\"]')) WHERE kind = 'VECTOR_INDEX' AND name = '$other'",
+        )
+        val vector = embedding()
+        repack("d6", vector, "VecTenant")
+        repack("d8", vector)
+        fun query(index: String) = pm.query(
+            QuerySpecification.withStatement("CALL db.index.vector.queryNodes('$index', 20, \$v) YIELD node, score RETURN node.id")
+                .bind(mapOf("v" to vector)).transform(String::class.java),
+        )
+        // The name is VecDoc's own: its index, every VecDoc node, through its own side table, where d8 is packed as the vector.
+        val byOwn = query(own)
+        assertEquals("d8", byOwn.first())
+        assertEquals(20, byOwn.size)
+        // VecTenant's own name still reads VecTenant's table, where d6 is.
+        val byOther = query(other)
+        assertEquals("d6", byOther.first())
+        assertEquals(10, byOther.size)
+    }
+
+    @Test
+    fun `a record of a similarity Drivine doesn't know is left out, its index refused as not made, and the graph's others searched`() {
+        val name = VectorIndexSpec("VecDoc", "embedding", dimensions).effectiveName
+        (1..5).forEach { save(VecDoc("d$it", embedding())) }
+        plainWrite(
+            "INSERT INTO ${graph.catalog} (kind, label, properties, name, object_name, details) VALUES ('VECTOR_INDEX', 'VecBogus', " +
+                "'[\"embedding\"]', 'bogus_vec', NULL, '{\"form\": 2, \"dimensions\": $dimensions, \"similarity\": \"bogus\", \"aliases\": [\"bogus_alias\"]}')",
+        )
+        val vector = embedding()
+        fun query(index: String) = pm.query(
+            QuerySpecification.withStatement("CALL db.index.vector.queryNodes('$index', 3, \$v) YIELD node, score RETURN node.id")
+                .bind(mapOf("v" to vector)).transform(String::class.java),
+        )
+        assertEquals(3, query(name).size)
+        listOf("bogus_vec", "bogus_alias").forEach { index ->
+            assertContains(
+                assertFailsWith<Exception> { query(index) }.message.orEmpty(),
+                "The index '$index' does not exist, as Neo4j says of a vector index the graph has not made.",
+            )
+        }
+    }
+
+    @Test
+    fun `a record with no name, or a blank one, is found by its default name, label, property and vector`() {
+        listOf("VecUnnamed" to "NULL", "VecBlank" to "''").forEach { (label, name) ->
+            plainWrite(
+                "INSERT INTO ${graph.catalog} (kind, label, properties, name, object_name, details) VALUES ('VECTOR_INDEX', '$label', " +
+                    "'[\"embedding\"]', $name, NULL, '{\"form\": 2, \"dimensions\": $dimensions, \"similarity\": \"COSINE\"}')",
+            )
+        }
+        val vector = embedding()
+        listOf("VecUnnamed", "VecBlank").forEach { label ->
+            pm.execute(
+                QuerySpecification.withStatement("UNWIND range(1, 4) AS i CREATE (:$label {id: '$label' + i, embedding: \$e})")
+                    .bind(mapOf("e" to vector)),
+            )
+            val found = pm.query(
+                QuerySpecification.withStatement(
+                    "CALL db.index.vector.queryNodes('${label}_embedding_vector', 10, \$v) YIELD node, score RETURN {id: node.id, score: score}",
+                ).bind(mapOf("v" to vector)).transform(Map::class.java),
+            )
+            assertEquals((1..4).map { "$label$it" }.toSet(), found.map { it["id"] }.toSet(), label)
+            assertTrue(found.all { abs((it["score"] as Number).toDouble() - 1.0) < 1e-6 }, label)
+        }
     }
 
     @Test

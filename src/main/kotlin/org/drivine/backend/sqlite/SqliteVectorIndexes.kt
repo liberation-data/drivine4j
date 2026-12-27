@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import org.drivine.cypher.store.ddl.SqliteDdl
 import org.drivine.schema.SimilarityFunction
 import org.drivine.schema.VectorIndexSpec
+import org.slf4j.LoggerFactory
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A graph's vector indexes on SQLite, as its catalog records them, for the compiler to search by name in
@@ -38,24 +40,41 @@ internal data class SqliteVectorIndexes(val indexes: List<VectorIndexSpec>, val 
             val sql = "SELECT c.name, c.label, c.properties ->> '$[0]', CAST(c.details ->> '$.dimensions' AS INTEGER), " +
                 "c.details ->> '$.similarity', COALESCE(c.details -> '$.aliases', '[]'), ${table("c")} " +
                 "FROM $catalog c WHERE c.kind = 'VECTOR_INDEX' ORDER BY c.name"
-            val indexes = mutableListOf<VectorIndexSpec>()
-            val tables = mutableMapOf<String, String>()
+            // Each record's own spec and its aliases', with its side table.
+            val records = mutableListOf<Triple<VectorIndexSpec, List<VectorIndexSpec>, String?>>()
             connection.createStatement().use { statement ->
                 statement.executeQuery(sql).use { rows ->
                     while (rows.next()) {
-                        val names = listOf(rows.getString(1)) + aliases(rows.getString(6))
+                        val label = rows.getString(2)
+                        val property = rows.getString(3)
                         val dimensions = rows.getInt(4)
-                        val similarity = rows.getString(5)?.let(SimilarityFunction::valueOf) ?: SimilarityFunction.COSINE
-                        val table = rows.getString(7)
                         // A record that says no size, or of no label or property, is none the compiler can search.
-                        if (dimensions <= 0 || rows.getString(2) == null || rows.getString(3) == null) continue
-                        names.forEach { name ->
-                            indexes += VectorIndexSpec(rows.getString(2), rows.getString(3), dimensions, similarity, name)
-                            if (table != null) tables[name] = table
-                        }
+                        if (dimensions <= 0 || label == null || property == null) continue
+                        // An unnamed record is given as one, which the compiler finds by its default name, <label>_<property>_vector.
+                        val own = rows.getString(1)?.takeUnless { it.isBlank() }
+                        val similarity = similarity(rows.getString(5), graph, own ?: VectorIndexSpec(label, property, dimensions).effectiveName)
+                            ?: continue
+                        records += Triple(
+                            VectorIndexSpec(label, property, dimensions, similarity, own),
+                            aliases(rows.getString(6)).map { VectorIndexSpec(label, property, dimensions, similarity, it) },
+                            rows.getString(7),
+                        )
                     }
                 }
             }
+            // Each name is given once, with the side table of the record it is given for: the compiler searches the first index of a
+            // name, so a name given twice would read one index's table for another's. A record's own name comes before another's
+            // alias of it; otherwise the first record wins.
+            val indexes = mutableListOf<VectorIndexSpec>()
+            val tables = mutableMapOf<String, String>()
+            val given = mutableSetOf<String>()
+            fun give(spec: VectorIndexSpec, table: String?) {
+                if (!given.add(spec.effectiveName)) return
+                indexes += spec
+                if (table != null) tables[spec.effectiveName] = table
+            }
+            records.forEach { (own, _, table) -> give(own, table) }
+            records.forEach { (_, aliases, table) -> aliases.forEach { give(it, table) } }
             return SqliteVectorIndexes(indexes, tables)
         }
 
@@ -66,6 +85,24 @@ internal data class SqliteVectorIndexes(val indexes: List<VectorIndexSpec>, val 
         fun table(alias: String): String =
             "CASE WHEN $alias.object_name IS NOT NULL AND (SELECT COUNT(*) FROM sqlite_master m WHERE m.type = 'table' " +
                 "AND m.name IN ($alias.object_name, $alias.object_name || '_q')) = 2 THEN $alias.object_name END"
+
+        /**
+         * The measure a record's `similarity` names, COSINE where it names none; null for one Drivine doesn't know, whose record is
+         * then left out, so that a search of that index is refused as of one not made and every other search on the graph goes on.
+         */
+        private fun similarity(named: String?, graph: String, index: String): SimilarityFunction? {
+            if (named == null) return SimilarityFunction.COSINE
+            SimilarityFunction.entries.firstOrNull { it.name == named }?.let { return it }
+            if (warned.add("$graph/$index/$named")) {
+                logger.warn("The vector index {} of graph '{}' measures by '{}', which isn't a similarity Drivine knows, so it isn't searched.", index, graph, named)
+            }
+            return null
+        }
+
+        /** Each graph, index and similarity said once to be a measure Drivine doesn't know. */
+        private val warned: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        private val logger = LoggerFactory.getLogger(SqliteVectorIndexes::class.java)
 
         /** The names in a record's `aliases`, a JSON array of texts. */
         private fun aliases(json: String): List<String> = JSON.readTree(json).mapNotNull { it.textValue() }
