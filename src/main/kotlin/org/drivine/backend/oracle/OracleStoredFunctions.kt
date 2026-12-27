@@ -75,8 +75,7 @@ internal object OracleStoredFunctions {
         }
 
     /** The functions of the graph [graph] that nulls_equal's flag gates, as a warning and a refusal name them: either may be missing. */
-    private fun nullsEqualNames(graph: String): String =
-        "${OracleCypherCompiler.nullsEqualName(graph)} or ${OracleCypherCompiler.textFloatName(graph)}"
+    private fun nullsEqualNames(graph: String): String = gated(graph, "nullsEqualStored")
 
     /**
      * Whether [connection] may call both the functions the graph [graph] renumbers a year that may be BC by, and its function
@@ -102,14 +101,14 @@ internal object OracleStoredFunctions {
      * from the store by (drivine4j#418), as [era] asks of its own. It calls the era functions and the temporal key function,
      * so a store without those has it, but not valid, and a statement is compiled to call it only where it may be called:
      * else such arithmetic fails by name as the statement runs (drivine-cypher-spec#250). The graph's `<graph>_list_text`,
-     * which a store made before the layout drivine:17 lacks, is asked of with it, as the compiler calls both or neither
-     * (drivine-cypher-spec#346): where it is missing, the warning names it too.
+     * which a store made before the layout drivine:17 lacks, and `<graph>_key_text`, which it calls and one made before
+     * drivine:23 lacks, are asked of with it, as the compiler calls all or none (drivine-cypher-spec#346, #971): the warning
+     * names each the module's probe calls.
      *
      * @throws SQLException where calling it fails for any reason but there being no function it may call
      */
     fun temporalArithmetic(connection: Connection, graph: String): Boolean {
-        val name = "${TemporalArithmeticFunction.name(graph)} or ${OracleCypherCompiler.listTextName(graph)}"
-        return callable(connection, graph, name, probe(graph, "temporalArithmeticStored")) {
+        return callable(connection, graph, gated(graph, "temporalArithmeticStored"), probe(graph, "temporalArithmeticStored")) {
             "Until the graph is ensured by such a user, `+`, `-`, `*` and `/` of a temporal value read from the store fail by " +
                 "name, and toString() of a list whose items' kinds a statement doesn't know is written inline, the same text."
         }
@@ -128,6 +127,35 @@ internal object OracleStoredFunctions {
             "Until the graph is ensured by such a user, a Cypher statement refused as a row reaches the refusal fails with " +
                 "ORA-01722, which names only the first character of the refusal's message, and not with ORA-20419 and the message."
         }
+
+    /**
+     * Whether [connection] may call the graph [graph]'s functions of casing, `<graph>_lower`, `<graph>_lower_short`,
+     * `<graph>_upper` and `<graph>_upper_short` ([OracleCypherCompiler.casingNames]), which compiled `toLower()` and
+     * `toUpper()` call with the compiler flag `casingStored` (drivine-cypher-spec#919), as [era] asks of its own. A store made
+     * before them, or by a user who may not make a function, has none: a statement is then compiled with the casing written
+     * out, which gives the same text; a fragment of the object manager's is compiled so too (`CypherCompile.FragmentCompiler`),
+     * and the object manager's statements that lower a copy, the write block and the fill of the copies, are run as written
+     * a second time with the lowering written out (`org.drivine.query.CasingStatement`).
+     *
+     * @throws SQLException where calling them fails for any reason but there being no function it may call
+     */
+    fun casing(connection: Connection, graph: String): Boolean =
+        callable(connection, graph, casingNames(graph), probe(graph, "casingStored")) {
+            "Until the graph is ensured by such a user, toLower() and toUpper() write the casing out where they are read, the " +
+                "same text, which Oracle may take past PGA_AGGREGATE_LIMIT to parse (ORA-04036) where a statement groups and " +
+                "orders by one, and the lowercased copies are lowered by that SQL written out."
+        }
+
+    /** The functions of the graph [graph] that `casingStored` gates, as a warning names them: any may be missing. */
+    private fun casingNames(graph: String): String = gated(graph, "casingStored")
+
+    /**
+     * The functions of the graph [graph] that the compiler flag [flag] gates, as a warning names them, any of which may be
+     * missing: each the module's probe for the flag calls ([OracleFunctionProbes.functions]), in its order, so a function the
+     * module adds to a flag is named without a change here.
+     */
+    private fun gated(graph: String, flag: String): String =
+        OracleFunctionProbes.functions(graph).getValue(flag).keys.toList().let { if (it.size == 1) it.single() else it.dropLast(1).joinToString(", ") + " or " + it.last() }
 
     /** Whether [connection] may call [name], the function or functions of [graph] that [query] calls, saying [lost] once where it may not. */
     private fun callable(connection: Connection, graph: String, name: String, query: String, lost: () -> String): Boolean {

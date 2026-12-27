@@ -223,12 +223,14 @@ they do elsewhere. To SQL written by hand the graph has one vertex label, `node`
 the `stamp` column, and a load returns it as `__drivine.stamp`. Deleting a node's row deletes its
 relationships with it. A third table, `<graph>_schema`, records the indexes and constraints Drivine
 made: see [Schema Management](10-schema-management.md#schema-management-indexes--constraints). Beside the tables the graph is made with
-eight functions: `<graph>_nulls_equal`, which a compiled Cypher statement compares two lists or maps that may hold a null
+these functions: `<graph>_nulls_equal`, which a compiled Cypher statement compares two lists or maps that may hold a null
 by (see the notes below), `<graph>_era` and `<graph>_era_date`, which renumber a year before 1 between Cypher's
 numbering and Oracle's as a date or a moment is read and written, `<graph>_temporal_key`, which works out the key a
 temporal value sorts by, `<graph>_temporal_arith`, which works out `+`, `-`, `*` and `/` of a temporal value read
 from the store, and `<graph>_list_text`, which writes `toString()` of a list whose items' kinds the statement doesn't
-know, as a property's, as Neo4j writes it, `[1, a]`, `<graph>_text_float`, which reads a text for `toFloat()` as Neo4j
+know, as a property's, as Neo4j writes it, `[1, a]`, `<graph>_key_text`, which writes each key of a map's text,
+`<graph>_lower`, `<graph>_lower_short`, `<graph>_upper` and `<graph>_upper_short`, which `toLower()` and `toUpper()` call
+and which lower each lowercased copy of a `@CaseInsensitive` field, `<graph>_text_float`, which reads a text for `toFloat()` as Neo4j
 does (`'1_000'`, `'0x10'`, `'1.5F'`), and `<graph>_fail`, which fails a statement refused only as a row reaches the
 refusal (`keys()` of a list, arithmetic of a truth value, a read of a node the statement deleted) with `ORA-20419` and the
 refusal's own message. Making them takes `CREATE PROCEDURE`, which the `RESOURCE` role grants, as well as the
@@ -245,7 +247,10 @@ and gives the same rows, renumbering a year and working out a key inline, but Or
 arithmetic: seconds, and over a minute for a moment two `CALL`s deep. Without `<graph>_temporal_arith`, which calls the
 other three and so is not valid without them, `+`, `-`, `*` or `/` of a temporal value read from the store fails by name
 as the statement runs. `<graph>_list_text` is asked of with it, as the compiler calls both or neither: without either, a
-statement writes a list's text inline, the same text. Without `<graph>_fail`, such a refusal fails the same statements at
+statement writes a list's text inline, the same text. Without the functions of casing, `toLower()` and `toUpper()`
+write the casing out, the same text, which Oracle may take past `PGA_AGGREGATE_LIMIT` to parse (`ORA-04036`) where a
+statement groups and orders by one, and the object manager writes each lowercased copy by that SQL written out
+([drivine-cypher-spec#919](https://github.com/liberation-data/drivine-cypher-spec/issues/919)). Without `<graph>_fail`, such a refusal fails the same statements at
 the same rows by reading its message as a number: `ORA-01722`, which names only the message's first character, the
 message itself only in the `ORA-03302` detail that recent Oracle releases add
 ([drivine-cypher-spec#400](https://github.com/liberation-data/drivine-cypher-spec/issues/400)): ensure the graph once to
@@ -780,7 +785,9 @@ datasource's first connection:
 A GIN index over `labels` answers whether a node carries a label. Beside them are three functions,
 `<graph>_write`, `<graph>_find` and `<graph>_owns`, which a save is carried out by, and those a compiled Cypher
 statement calls, as `<graph>_list_text`, which writes `toString()` of a list whose items' kinds the statement doesn't
-know as Neo4j writes it, `[1, a]`, and `<graph>_to_float`, which reads a text for `toFloat()` as Neo4j does. A statement
+know as Neo4j writes it, `[1, a]`, `<graph>_key_text`, which writes each key of a map's text, `<graph>_lower`, which
+`toLower()` calls and which lowers each lowercased copy of a `@CaseInsensitive` field as a save writes it, and
+`<graph>_to_float`, which reads a text for `toFloat()` as Neo4j does. A statement
 refused only as a row reaches the refusal (`keys()` of a list, arithmetic of a truth value, a read of a node the statement
 deleted) fails with the refusal's own message once the store has `<graph>_fail`, which ensuring the graph makes where
 the user may make a function; a store without it, made before it and not ensured since, or a user without `EXECUTE` on
@@ -790,9 +797,9 @@ it, fails the same statements at the same rows with `invalid input syntax for ty
 such a node loads as before). A store that an
 earlier version of Drivine made in this store layout is brought up to date on first use, and keeps its rows. Where the
 datasource's user may not alter it, ensuring the graph fails saying it needs ensuring by a user with DDL rights, and so
-does a statement that calls `<graph>_to_float` on it, the object manager's own (an order of the
-query DSL by `div()` calls `<graph>_to_float`) as well as Cypher, each naming the
-[layout's page](https://drivine.org/store-layout/19/); ensure it once as its owner. `toString()` of a list is written out
+does a statement that calls `<graph>_to_float`, `<graph>_key_text` or `<graph>_lower` on it, the object manager's own (an
+order of the query DSL by `div()` calls `<graph>_to_float`) as well as Cypher, each naming the
+[layout's page](https://drivine.org/store-layout/23/); ensure it once as its owner. `toString()` of a list is written out
 where it is read, and needs no function of the store. One
 in an earlier layout is judged as on [Oracle](#oracle). A node's stamp
 is the `stamp` column, returned by a load as `__drivine.stamp`. Deleting a node's row deletes its
@@ -1139,10 +1146,16 @@ There is no migration, as SQLite cannot change a table's key in place.
     the connections, with their write lock, WAL mode and the functions Drivine's statements call.
 - Index the id of each node type you save, with a uniqueness constraint or a range index: each is a
   partial index over the property for the nodes of one label.
+- Drivine's own two nodes, the store's stamp and the schema marker, are each found through an index of its label, so
+  opening a store doesn't read every node (liberation-data/drivine-cypher-spec#936). A store made by an earlier release
+  gains them when a connection that may write opens it; one that may only read opens it as before, without them.
 - `matches` takes a regular expression in Java's dialect, matched against the whole value. A leading
   `(?i)` ignores case.
-- A vector index is recorded and nothing is made for it: `loadNearest` measures every node of the
-  label, and is exact. `loadMatching` scores by BM25, as Postgres does. A full-text index is an FTS5
+- A vector index is a side table of each node's embedding, packed, with a queue of the nodes written since it was last
+  caught up, which the node table's triggers keep, SQL alone (liberation-data/drivine-cypher-spec#834). A vector index an
+  earlier release made, a record alone, gains its table at the next `ensure`, in place, reported `AlreadyMatching`.
+  This release doesn't search through the table yet (liberation-data/drivine4j#1022): `loadNearest` measures every node
+  of the label, by its JSON, and is exact. `loadMatching` scores by BM25, as Postgres does. A full-text index is an FTS5
   table of each node's words, which the node table's triggers keep, SQL alone, so a store a plain
   `sqlite3` writes is kept too (SQLite 3.43 or later, built with FTS5, for every library and tool
   that writes the store). A search through it reads each word's counts from the table, and scores
@@ -1309,11 +1322,11 @@ data class Account(
 accounts.loadAll(Account::class.java, AccountQueryDsl.INSTANCE) { where { query.email eqIgnoreCase "Ann@Example.com" } }
 ```
 
-- **The copy.** Every save of the node also writes a lowercased copy of the property, under `__drivine.lower.<property>` (the property's stored name, so a `@GraphProperty` name is the one copied), beside the stamp. On Oracle, Postgres and SQLite, which hold a property named `$mail` as `$$mail`, the copy is still `__drivine.lower.$mail`. The database lowercases it, from the property as the save left it: `SET n.`__drivine.lower.email` = toLower(n.email)` on the graph engines, `LOWER` on Oracle, `lower` on Postgres, and on SQLite the Cypher compiler's `drivine_lower`, which lowercases as Java's `toLowerCase(Locale.ROOT)` does on the JDK the compiler is built with, whichever JVM runs Drivine, where SQLite's own `lower` lowers only ASCII. A store on SQLite written by a version of Drivine before the one on the compiler 0.70.0 lowered the copy by the JVM it ran on, so it may hold an old copy of a value with one of a few Unicode 16 letters (U+A7CB, say), which a lookup that reads the copy misses. The adoption of the compiler 0.71.0 writes such copies again itself (drivine4j#1020); until then, `recreate` of the index that ignores case fills them in again. A property with no value has no copy, and on Oracle neither has an empty text. `save`, `saveAll` (with `only` or `except` too), `create`, `patch`, `patchAll`, the save of a view and the deprecated `GraphObjectManager` all keep it in step. Cypher you send yourself does not: see [below](#cypher-of-your-own). The copy is no part of whether a save changed the node: a save that leaves the property as it was gives no new stamp, and the Neo4j check of `update` and `save(edited, from)` does not compare it.
+- **The copy.** Every save of the node also writes a lowercased copy of the property, under `__drivine.lower.<property>` (the property's stored name, so a `@GraphProperty` name is the one copied), beside the stamp. On Oracle, Postgres and SQLite, which hold a property named `$mail` as `$$mail`, the copy is still `__drivine.lower.$mail`. The database lowercases it, from the property as the save left it: `SET n.`__drivine.lower.email` = toLower(n.email)` on the graph engines, and on Oracle, Postgres and SQLite the lowering of compiled `toLower()`, the Cypher compiler's, which lowercases as Java's `toLowerCase(Locale.ROOT)` does on the JDK the compiler is built with, whichever JVM runs Drivine: the store's `<graph>_lower` on Oracle and Postgres, never the database's own `LOWER` or `lower`, which lower `İ`, a final sigma and the later letters otherwise, and `drivine_lower` on SQLite, whose own `lower` lowers only ASCII (liberation-data/drivine-cypher-spec#953, #960). On Oracle, a session whose user may not call the graph's functions of casing, which a user without `CREATE PROCEDURE` made no functions for, writes the same lowering out in the statement. A copy an earlier version wrote, by the database's own lowering on Oracle and Postgres or by the JVM it ran on with SQLite, is filled in again by the next `ensure`: see [filling the copy in](#filling-the-copy-in). A property with no value has no copy, and on Oracle neither has an empty text. `save`, `saveAll` (with `only` or `except` too), `create`, `patch`, `patchAll`, the save of a view and the deprecated `GraphObjectManager` all keep it in step. Cypher you send yourself does not: see [below](#cypher-of-your-own). The copy is no part of whether a save changed the node: a save that leaves the property as it was gives no new stamp, and the Neo4j check of `update` and `save(edited, from)` does not compare it.
 - **Hidden.** A load does not read the copy, and a flat `@PropertyBag` never holds it: names beginning `__drivine.` are Drivine's.
 - **The index.** `@RangeIndex(ignoreCase = true)`, `@Unique(ignoreCase = true)` and Neo4j's `@TextIndex(ignoreCase = true)`, or `RangeIndexSpec(…, ignoreCase = true)`, `UniquenessConstraintSpec(…, ignoreCase = true)` and `TextIndexSpec(…, ignoreCase = true)`, are made over the copy and named `<Label>_<property>_ci_range` and so on, apart from an item over the property itself. A uniqueness constraint that ignores case refuses `A@x.com` beside `a@x.com`. The annotations are refused on a field that is not `@CaseInsensitive`, since no save would keep its copy. A spec of your own that ignores case should be over a `@CaseInsensitive` field for the same reason.
-- **Filling the copy in.** A node saved before the field was `@CaseInsensitive` has no copy. `ensure` of an item that ignores case first fills the copy in on every node of the label, ten thousand at a time, then records that it has: on the store's `DrivineStore` node on the graph engines (the list `lowered`, each entry `["<Label>","<property>"]`), and as a row of kind `LOWER_COPY` in `<graph>_schema` on Oracle, Postgres and SQLite. A recorded copy is not filled in again by an `ensure` that finds the item there; `recreate`, or an `ensure` that makes the item anew, fills it in again. On Oracle, Postgres and SQLite every `ensure` fills in again the copy of a property named with a `$`, though recorded: an earlier version wrote none, or wrote it under the held name, `__drivine.lower.$$mail`, which no lookup reads, so a node it saved is missed by a lookup until an `ensure` has run.
-- **The lookup.** Once the copy of a property is recorded for a label of the fragment, `eqIgnoreCase` and `containsIgnoreCase` on it compare with the copy, the value lowercased by the database too: `n.`__drivine.lower.email` = toLower($p)` (`= LOWER(…)` on Oracle, `= lower(…)` on Postgres, `= drivine_lower(…)` on SQLite). Until then they lowercase the property itself, and the value, as for any other field, and find the nodes saved before there were copies. A process learns of a copy another process recorded within a minute. This is a load's, a count's, a `deleteAll`'s, a grouped read's and a patch's condition on the root; a condition on a related node and the filter of a vector or full-text search lowercase the property itself, as does an empty value.
+- <a id="filling-the-copy-in"></a>**Filling the copy in.** A node saved before the field was `@CaseInsensitive` has no copy. `ensure` of an item that ignores case first fills the copy in on every node of the label, ten thousand at a time, then records that it has: on the store's `DrivineStore` node on the graph engines (the list `lowered`, each entry `["<Label>","<property>"]`), and as a row of kind `LOWER_COPY` in `<graph>_schema` on Oracle, Postgres and SQLite. A recorded copy is not filled in again by an `ensure` that finds the item there; `recreate`, or an `ensure` that makes the item anew, fills it in again. On Oracle, Postgres and SQLite the record holds the version of the lowering it was filled in by, and only a record of the current one counts: one an earlier version wrote, with none, is filled in again by the next `ensure`, which writes only the nodes whose copy differs, and until then a lookup lowercases the property itself. There too every `ensure` fills in again the copy of a property named with a `$`, though recorded: an earlier version wrote none, or wrote it under the held name, `__drivine.lower.$$mail`, which no lookup reads, so a node it saved is missed by a lookup until an `ensure` has run.
+- **The lookup.** Once the copy of a property is recorded for a label of the fragment, `eqIgnoreCase` and `containsIgnoreCase` on it compare with the copy, the value lowercased by the database too: `n.`__drivine.lower.email` = toLower($p)` (compiled `toLower()`'s lowering on Oracle, Postgres and SQLite, as the copy is lowered). Until then they lowercase the property itself, and the value, as for any other field, and find the nodes saved before there were copies. A process learns of a copy another process recorded within a minute. This is a load's, a count's, a `deleteAll`'s, a grouped read's and a patch's condition on the root; a condition on a related node and the filter of a vector or full-text search lowercase the property itself, as does an empty value.
 - **Which index serves what.** On Neo4j a RANGE index over the copy serves equality and a prefix, and a TEXT index `CONTAINS`. On Memgraph and FalkorDB the index serves equality. On Oracle and Postgres the copy is in the range index over the label's nodes, as any property is, and on SQLite in a partial index of its own, as any property's range index is; an equality is read from it.
 - **A long text.** On Oracle the copy is written whole, as a `CLOB`, however long the text, but an index over it holds no copy past 4,000 bytes. So a lookup by a value that may lowercase past that, one of more than 1,333 characters, compares the copy as a `CLOB` on every node of the label instead of reading the index. Neo4j refuses to save a text too large for its range index over the copy.
 - **FalkorDB makes no uniqueness constraint over the copy.** `GRAPH.CONSTRAINT` takes a property only by a plain name, and refuses one with a dot in it ([FalkorDB/FalkorDB#551](https://github.com/FalkorDB/FalkorDB/issues/551)). `ensure` of a constraint that ignores case throws a `DrivineException` there, before anything is filled in or made. A range index over the copy is made, and serves the lookup.

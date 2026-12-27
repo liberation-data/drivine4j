@@ -40,11 +40,19 @@ class SqliteSchemaGrammarTest {
     }
 
     @Test
-    fun `a vector index is recorded, and nothing is made for it`() {
+    fun `a vector index is a side table of packed embeddings, queued by the node table's triggers, and recorded under it`() {
         val vector = texts(grammar.createIndex(VectorIndexSpec("Doc", "embedding", 4, SimilarityFunction.COSINE)))
-        assertEquals(graph.ddl.size + 1, vector.size, vector.joinToString("\n"))
-        assertTrue(vector.last().contains("NULL, '{"), vector.last())
-        assertTrue("\"dimensions\": 4" in vector.last())
+        val made = vector.drop(graph.ddl.size)
+        val table = graph.objectName("v", listOf("Doc", "embedding"))
+        assertTrue(made.first().startsWith("CREATE TABLE IF NOT EXISTS $table (nid INTEGER PRIMARY KEY"), made.first())
+        assertTrue(made.any { it.startsWith("CREATE TABLE IF NOT EXISTS ${table}_q") }, made.joinToString("\n"))
+        listOf("i" to "AFTER INSERT ON g_node", "d" to "AFTER DELETE ON g_node", "u" to "AFTER UPDATE OF labels, props ON g_node").forEach { (suffix, fires) ->
+            assertTrue(made.any { it.startsWith("CREATE TRIGGER IF NOT EXISTS ${table}_$suffix $fires") }, "no trigger ${table}_$suffix")
+        }
+        // The nodes there already are queued as the index is made, for a catch-up to pack (liberation-data/drivine-cypher-spec#834).
+        assertTrue(made.any { it.startsWith("INSERT OR IGNORE INTO ${table}_q (nid) SELECT c.nid FROM g_node c") }, made.joinToString("\n"))
+        assertTrue(made.last().startsWith("INSERT INTO g_schema") && "'$table'" in made.last(), made.last())
+        assertTrue("\"form\": 3, \"dimensions\": 4" in made.last(), made.last())
     }
 
     @Test
@@ -64,12 +72,16 @@ class SqliteSchemaGrammarTest {
     }
 
     @Test
-    fun `an index is dropped by the name its kind gives it, and one that was never made is only forgotten`() {
+    fun `an index is dropped by the name its kind gives it, a vector index with its side table, queue and triggers`() {
         val range = texts(grammar.dropIndex(SchemaItemInfo(SchemaItemKind.RANGE_INDEX, "Person", listOf("email"), null)))
         assertEquals("DROP INDEX IF EXISTS ${graph.objectName("ix", listOf("Person", "email"))}", range.first())
         val vector = texts(grammar.dropIndex(SchemaItemInfo(SchemaItemKind.VECTOR_INDEX, "Doc", listOf("embedding"), null)))
-        assertEquals(1, vector.size)
-        assertTrue(vector.single().startsWith("DELETE FROM g_schema"), vector.single())
+        val table = graph.objectName("v", listOf("Doc", "embedding"))
+        assertEquals(
+            listOf("i", "d", "u").map { "DROP TRIGGER IF EXISTS ${table}_$it" } + listOf("DROP TABLE IF EXISTS $table", "DROP TABLE IF EXISTS ${table}_q"),
+            vector.dropLast(1),
+        )
+        assertTrue(vector.last().startsWith("DELETE FROM g_schema"), vector.last())
     }
 
     @Test

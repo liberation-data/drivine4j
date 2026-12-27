@@ -18,6 +18,7 @@ import org.drivine.cypher.spec.CypherSpec.Companion.expanded
 import org.drivine.cypher.sql.CompiledCypher
 import org.drivine.cypher.sql.Temporal
 import org.drivine.cypher.sql.Temporals
+import org.drivine.cypher.store.LowerCopies
 import org.drivine.cypher.store.StoreValues
 import org.drivine.cypher.store.ValueLayout
 import org.drivine.mapper.JdbcResultMapper
@@ -39,6 +40,7 @@ import java.time.Period
 import java.time.ZonedDateTime
 import java.time.format.DateTimeParseException
 import java.util.Base64
+import java.util.HexFormat
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -78,6 +80,11 @@ class HostSpecTest {
         val pairs: Map<String, List<String>> = emptyMap(),
         /** Each a map, as a step's `result: null` is not the same as no `result`. */
         val steps: List<Map<String, Any?>>,
+        /**
+         * `drivine_lower`'s alone: the version of its lowering, the module's `LowerCopies.LOWERING`, which the record of the
+         * lowercased copies holds on a SQL store (liberation-data/drivine-cypher-spec#960).
+         */
+        val version: String? = null,
     )
 
     private companion object {
@@ -130,12 +137,28 @@ class HostSpecTest {
         const val TEMPORAL = "\$temporal"
         const val MAP = "\$map"
 
+        /** The key of a BLOB in a function's step, `{$blob: "<hexadecimal>"}`, such as a packed embedding (liberation-data/drivine-cypher-spec#834). */
+        const val BLOB = "\$blob"
+
         /**
          * The functions a library calls itself, and no compiled statement does: `drivine_host_version`, once on each connection,
          * and `drivine_fts_words`, in a full-text index's catch-up before a search (liberation-data/drivine-cypher-spec#834).
          * Their steps pair nothing.
          */
         val UNPAIRED = setOf("drivine_host_version", "drivine_fts_words")
+
+        /**
+         * The functions whose pairs drivine4j can't compile yet, by the issue that lets it: vector.yaml's
+         * `db.index.vector.queryNodes`, which drivine4j compiles only once it gives the compiler the graph's vector indexes and
+         * their side tables (drivine4j#1013, #1022). Their steps are run all the same; the pairing is checked to fail, so the
+         * hold comes off once it passes. It passes only once [paired] compiles vector.yaml's steps with its `indexes`, which
+         * CypherSpec reads past now and [CypherCompile.sqlite] takes none of: the change that lets drivine4j give them gives
+         * them here too, or the hold stays on unseen.
+         */
+        val PAIRED_LATER = mapOf(
+            "drivine_vector_pack" to "liberation-data/drivine4j#1022",
+            "drivine_similarity" to "liberation-data/drivine4j#1022",
+        )
     }
 
     private val spec: Spec = ObjectMapper(YAMLFactory()).registerKotlinModule()
@@ -148,6 +171,14 @@ class HostSpecTest {
             val held = check(case)
             if (held.isNotEmpty()) println("HostSpecTest: held for layout 2, and failing as they should: ${held.joinToString("; ")}.")
         }
+    }
+
+    @Test
+    fun `drivine_lower's case pins the version of the lowering drivine4j stamps its record of the copies with, and no other case has one`() {
+        val lower = spec.cases.single { it.name == SqliteFunctions.LOWER }
+        assertEquals(LowerCopies.LOWERING, lower.version)
+        assertContains(assertFails { check(lower.copy(version = "0123456789abcdef")) }.message!!, "the version of the lowering")
+        assertContains(assertFails { check(case(mapOf("function" to "drivine_add", "args" to listOf("1", "2"), "result" to "3")).copy(version = LowerCopies.LOWERING)) }.message!!, "only drivine_lower's case")
     }
 
     @Test
@@ -311,6 +342,10 @@ class HostSpecTest {
      */
     private fun check(case: Case): List<String> {
         val held = mutableListOf<String>()
+        if (case.version != null) {
+            require(case.name == SqliteFunctions.LOWER) { "${case.name}: only ${SqliteFunctions.LOWER}'s case has a version" }
+            assertEquals(LowerCopies.LOWERING, case.version, "${case.name}: the version of the lowering, which the record of the lowercased copies holds")
+        }
         SqliteDataSource(":memory:").connection.use { connection ->
             case.steps.forEachIndexed { index, step ->
                 val where = "${case.name}, step ${index + 1}: ${step.filterKeys { it != "note" }}"
@@ -352,14 +387,14 @@ class HostSpecTest {
         val name = step["function"] as String
         require(name.matches(FUNCTION)) { "$where: no function of Drivine's" }
         if ("ascending" in step) {
-            val values = (step["ascending"] as List<*>).map(::expanded)
+            val values = (step["ascending"] as List<*>).map { blob(expanded(it)) }
             require(values.size >= 2) { "$where: ascending has two values or more, each before the next" }
             values.zipWithNext().forEach { (a, b) ->
                 assertEquals(1L, canonical(call(connection, "SELECT $name(?) < $name(?)", listOf(a, b))), "$where: $a before $b")
             }
             return
         }
-        val args = (step["args"] as List<*>).map(::expanded)
+        val args = (step["args"] as List<*>).map { blob(expanded(it)) }
         val sql = "SELECT $name(${args.joinToString(", ") { "?" }})"
         if ("error" !in step) return assertEquals(canonical(expanded(step["result"])), canonical(call(connection, sql, args)), where)
         val error = step["error"] as? String ?: throw IllegalArgumentException("$where: error is a text, not ${step["error"]}")
@@ -377,6 +412,7 @@ class HostSpecTest {
                 is Long -> statement.setLong(index + 1, arg)
                 is Int -> statement.setLong(index + 1, arg.toLong())
                 is Double -> statement.setDouble(index + 1, arg)
+                is ByteArray -> statement.setBytes(index + 1, arg)
                 else -> error("No SQL value of $arg")
             }
         }
@@ -539,6 +575,11 @@ class HostSpecTest {
         val sqlite by lazy { compiled("sqlite") { cypher, parameters -> CypherCompile.sqlite("g", cypher, parameters) } }
         case.steps.mapNotNull { it["function"] as String? }.distinct().filter { it !in UNPAIRED }.forEach { function ->
             val calls: (String) -> Boolean = if (function == "regexp") ::holdsRegexp else { sql -> "$function(" in sql }
+            val later = PAIRED_LATER[function]
+            if (later != null) {
+                assertFalse(sqlite.any { calls(it.sql) }, "${case.name}: a step of ${case.pairs} compiles on SQLite to SQL that calls $function: take $later's hold off")
+                return@forEach
+            }
             assertTrue(sqlite.any { calls(it.sql) }, "${case.name}: no step of ${case.pairs} compiles on SQLite to SQL that calls $function")
         }
         case.steps.mapNotNull { it["read"] as Map<*, *>? }.map { it["store"] as String to it["nonFinite"] as Boolean }.distinct().forEach { (store, nonFinite) ->
@@ -563,8 +604,13 @@ class HostSpecTest {
     /** The SQL holds SQLite's operator `REGEXP`, or `NOT REGEXP`, outside its quoted texts and names. */
     private fun holdsRegexp(sql: String) = REGEXP_OPERATOR.containsMatchIn(sql.replace(QUOTED, " "))
 
-    /** A whole number as a Long, whatever gave it. */
+    /** An argument `{$blob: "<hexadecimal>"}` as the bytes it names, which the call binds as a BLOB; any other as it is. */
+    private fun blob(value: Any?): Any? =
+        if (value is Map<*, *> && value.keys == setOf(BLOB)) HexFormat.of().parseHex(value[BLOB] as String) else value
+
+    /** A whole number as a Long, whatever gave it, and a BLOB as the step writes it, `{$blob: "<hexadecimal>"}`. */
     private fun canonical(value: Any?): Any? = when (value) {
+        is ByteArray -> mapOf(BLOB to HexFormat.of().formatHex(value))
         is Int -> value.toLong()
         is Short -> value.toLong()
         is Float -> value.toDouble()

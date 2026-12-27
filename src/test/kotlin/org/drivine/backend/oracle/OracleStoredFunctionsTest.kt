@@ -70,6 +70,7 @@ class OracleStoredFunctionsTest {
             "eraStored" to { OracleStoredFunctions.era(it, graph) },
             "temporalArithmeticStored" to { OracleStoredFunctions.temporalArithmetic(it, graph) },
             "failStored" to { OracleStoredFunctions.fail(it, graph) },
+            "casingStored" to { OracleStoredFunctions.casing(it, graph) },
         )
         for ((flag, ask) in asks) {
             val session = Session()
@@ -95,6 +96,22 @@ class OracleStoredFunctionsTest {
     }
 
     @Test
+    fun `a store without the functions of casing is warned of once by their names`() {
+        val logger = LoggerFactory.getLogger(OracleStoredFunctions::class.java) as ch.qos.logback.classic.Logger
+        val appender = ListAppender<ILoggingEvent>().also { it.start() }
+        logger.addAppender(appender)
+        try {
+            assertFalse(OracleStoredFunctions.casing(Session(904).connection, graph))
+            assertFalse(OracleStoredFunctions.casing(Session(904).connection, graph))
+        } finally {
+            logger.detachAppender(appender)
+        }
+        val warning = appender.list.single { it.level == Level.WARN }.formattedMessage
+        assertTrue("has no function ${graph}_lower, ${graph}_lower_short, ${graph}_upper or ${graph}_upper_short," in warning, warning)
+        assertTrue("toLower() and toUpper()" in warning, warning)
+    }
+
+    @Test
     fun `each of the module's errors for a missing function is taken as missing, any other is the statement's`() {
         for (code in OracleFunctionProbes.NO_FUNCTION) {
             assertFalse(OracleStoredFunctions.temporalArithmetic(Session(code).connection, "${graph}_$code"), "ORA-$code")
@@ -106,7 +123,7 @@ class OracleStoredFunctionsTest {
     }
 
     @Test
-    fun `a store without the list's text function is warned of by its name, as the temporal arithmetic function's probe calls it too`() {
+    fun `a store without the list's or a map key's text function is warned of by their names, as the temporal arithmetic function's probe calls them too`() {
         val logger = LoggerFactory.getLogger(OracleStoredFunctions::class.java) as ch.qos.logback.classic.Logger
         val appender = ListAppender<ILoggingEvent>().also { it.start() }
         logger.addAppender(appender)
@@ -116,7 +133,8 @@ class OracleStoredFunctionsTest {
             logger.detachAppender(appender)
         }
         val warning = appender.list.single { it.level == Level.WARN }.formattedMessage
-        assertTrue("${graph}_temporal_arith or ${graph}_list_text" in warning, warning)
+        // drivine-cypher-spec#971: the list's text calls the key's, which a store made before drivine:23 lacks.
+        assertTrue("has no function ${graph}_temporal_arith, ${graph}_key_text or ${graph}_list_text," in warning, warning)
         assertTrue("toString() of a list" in warning, warning)
     }
 

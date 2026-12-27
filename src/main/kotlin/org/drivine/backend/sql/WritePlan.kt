@@ -6,6 +6,8 @@ import org.drivine.cypher.api.Store
 import org.drivine.cypher.store.ValueLayout
 import org.drivine.model.Stamps
 import org.drivine.query.RootMode
+import org.drivine.query.Statement
+import org.drivine.query.sqlStatement
 
 /** What a statement that carries out a plan gives back: see [WriteBlocks]. */
 internal enum class WriteReturns {
@@ -38,6 +40,13 @@ internal interface WriteBlocks {
      * predicate: the query counts the node whose `nid` it is given, if the node meets it.
      */
     fun statement(shapes: List<NodeShape>, returns: WriteReturns, patchedIf: String?): String
+
+    /**
+     * [statement] as written for a session that may not call the graph's functions of casing, which it calls: on Oracle the
+     * block that writes the lowering of each copy out (drivine-cypher-spec#919), built only where it is run. Null where the
+     * statement calls none. See [org.drivine.query.CasingStatement].
+     */
+    fun casingInline(shapes: List<NodeShape>, returns: WriteReturns, patchedIf: String?): Lazy<String>? = null
 
     /** The values of the statement's parameters beyond the plan and the mark. */
     fun bindings(shapes: List<NodeShape>, patchedIf: String?): Map<String, Any?> = emptyMap()
@@ -234,6 +243,14 @@ internal class WritePlan(private val blocks: WriteBlocks) {
      */
     fun text(returns: WriteReturns, patchedIf: String? = null): String =
         blocks.statement(shapes.keys.toList(), returns, patchedIf)
+
+    /** [text] as written for a session that may not call the graph's functions of casing: see [WriteBlocks.casingInline]. */
+    fun casingInline(returns: WriteReturns, patchedIf: String? = null): Lazy<String>? =
+        blocks.casingInline(shapes.keys.toList(), returns, patchedIf)
+
+    /** The statement of [text], with its [casingInline] form, for the session to run the one it may. */
+    fun statement(returns: WriteReturns, patchedIf: String? = null): Statement =
+        sqlStatement(text(returns, patchedIf), casingInline(returns, patchedIf))
 
     /** The steps in the order they were added, as the block is given them: see [bindings]. */
     internal val added: List<Map<String, Any?>> get() = steps

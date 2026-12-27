@@ -29,7 +29,6 @@ import org.drivine.query.dsl.KeysetPlanner
 import org.drivine.query.dsl.SplitOrders
 import org.drivine.query.dsl.WhereCondition
 import org.drivine.query.grammar.CypherGrammar
-import org.drivine.query.sqlStatement
 
 /**
  * The backend of a SQL store, Oracle or Postgres, which keep a graph in the same two tables (see
@@ -220,8 +219,8 @@ internal abstract class SqlBackend<S : SqlSelect>(objectMapper: ObjectMapper) : 
      */
     override fun saveTogether(fragments: List<IndexedValue<Any>>, nullPolicy: NullPolicy, writeFields: (Class<*>) -> Set<String>?): FragmentBatch = FragmentBatch(
         stamped = fragments.chunked(BATCH).map { chunk ->
-            val (text, bindings) = saves.together(chunk, nullPolicy, writeFields)
-            QuerySpecification.withStatement(sqlStatement(text)).bind(bindings).transform(String::class.java)
+            val (statement, bindings) = saves.together(chunk, nullPolicy, writeFields)
+            QuerySpecification.withStatement(statement).bind(bindings).transform(String::class.java)
         },
     )
 
@@ -245,7 +244,7 @@ internal abstract class SqlBackend<S : SqlSelect>(objectMapper: ObjectMapper) : 
                     lower = model.lowerCopied,
                 )
             }
-            QuerySpecification.withStatement(sqlStatement(plan.text(WriteReturns.EACH_STAMP))).bind(plan.bindings()).transform(String::class.java)
+            QuerySpecification.withStatement(plan.statement(WriteReturns.EACH_STAMP)).bind(plan.bindings()).transform(String::class.java)
         }
     }
 
@@ -265,7 +264,10 @@ internal abstract class SqlBackend<S : SqlSelect>(objectMapper: ObjectMapper) : 
             set = values.filterValues { it != null }, unset = values.filterValues { it == null }.keys.toList(), lower = model.lowerCopied,
         )
         val patchedIf = select.meeting(conditions)
-        return GraphStatement.sql(plan.text(WriteReturns.EACH_STAMP, patchedIf), plan.bindings(patchedIf) + patchedIfBindings(select))
+        return GraphStatement.sql(
+            plan.text(WriteReturns.EACH_STAMP, patchedIf), plan.bindings(patchedIf) + patchedIfBindings(select),
+            casingInline = plan.casingInline(WriteReturns.EACH_STAMP, patchedIf),
+        )
     }
 
     /** The values of the parameters of the query a `patch` step asks, which [select] wrote: none where the query is written whole. */
@@ -299,7 +301,7 @@ internal abstract class SqlBackend<S : SqlSelect>(objectMapper: ObjectMapper) : 
     private fun counting(type: String, steps: WritePlan.() -> Unit): GraphStatement {
         requireType(type)
         val plan = WritePlan(blocks).apply(steps)
-        return GraphStatement.sql(plan.text(WriteReturns.COUNT), plan.bindings())
+        return GraphStatement.sql(plan.text(WriteReturns.COUNT), plan.bindings(), casingInline = plan.casingInline(WriteReturns.COUNT))
     }
 
     override fun relate(from: NodeRef, to: NodeRef, type: String, properties: Map<String, Any?>, mode: RelateMode): GraphStatement = counting(type) {

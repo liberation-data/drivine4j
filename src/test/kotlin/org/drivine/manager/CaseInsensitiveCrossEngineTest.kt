@@ -40,6 +40,16 @@ import org.drivine.query.dsl.eqIgnoreCase
 import org.drivine.query.dsl.query
 import org.drivine.query.grammar.CypherDialect
 import org.drivine.schema.EnsureResult
+import org.drivine.schema.LowerCopyCatalog
+import org.drivine.schema.StoreYaml
+import org.drivine.backend.oracle.OracleLowerCopies
+import org.drivine.backend.postgres.PostgresGraph
+import org.drivine.backend.postgres.PostgresLowerCopies
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import org.slf4j.LoggerFactory
 import org.drivine.schema.RangeIndexSpec
 import org.drivine.schema.TextIndexSpec
 import org.drivine.schema.UniquenessConstraintSpec
@@ -68,6 +78,9 @@ import sample.caseinsensitive.CiDollar
 import sample.caseinsensitive.CiDollarMember
 import sample.caseinsensitive.CiDollarQueryDsl
 import sample.caseinsensitive.CiEmailQueryDsl
+import sample.caseinsensitive.CiHealed
+import sample.caseinsensitive.CiNameQueryDsl
+import sample.caseinsensitive.CiPlace
 import sample.caseinsensitive.CiLate
 import sample.caseinsensitive.CiUnicode
 import sample.caseinsensitive.CiLong
@@ -118,7 +131,7 @@ abstract class CaseInsensitiveContract {
     private fun readsCopy(statement: GraphStatement): Boolean = LowerCopies.of("email") in statement.statement
 
     /** What the store records of the copies filled in. */
-    private fun recorded(): Set<Pair<String, String>> = assertNotNull(pm.indexes.lowerCopies).stored()
+    private fun recorded(): Set<Pair<String, String>> = assertNotNull(pm.indexes.lowerCopies).stored().map { it.label to it.property }.toSet()
 
     /** Forgets what the store records of copies filled in, as on a store where none has been. */
     open fun forgetCopies() = Unit
@@ -662,6 +675,204 @@ abstract class CaseInsensitiveContract {
         assertEquals(setOf("m1", "m3"), stateless.loadAll(CiDollarMember::class.java).map { it.id }.toSet())
     }
 
+    // ----- The lowering of the copies on the SQL stores (liberation-data/drivine-cypher-spec#953, #960) -----
+
+    /**
+     * What the walk of `store.yaml`'s `lowerCopies` and the heal of a stale record need of a SQL store; null on the graph
+     * engines, whose copies their own `toLower` writes and whose record holds no lowering.
+     */
+    internal interface SqlCopies {
+        /** The store's name in `store.yaml`'s `stores`. */
+        val store: String
+
+        /** The graph's catalog, which holds the record of the copies. */
+        val catalog: String
+
+        /** Runs [sql], committed as it runs. */
+        fun run(sql: String)
+
+        /** The store's `<graph>_lower` of [text] (Postgres, Oracle); null where it keeps none (SQLite, whose lowering is `drivine_lower`). */
+        fun lower(text: String): String?
+
+        /** The fill of the copies of [property] on [label]'s nodes, binding `$batch`. */
+        fun fill(label: String, property: String): String
+
+        /** Whether the store's own `lower()` wrote the copies before #953: Postgres and Oracle, not SQLite. */
+        val loweredNatively: Boolean
+
+        /** Writes the copy of [property] on each node of [label] as the store's own `lower()` gives it, as before #953. */
+        fun lowerNatively(label: String, property: String)
+
+        /** A manager of its own on the same graph, which has recorded nothing in this process. */
+        fun manager(): PersistenceManager
+    }
+
+    internal open val sqlCopies: SqlCopies? = null
+
+    private fun placeCopy(label: String, id: String): String? =
+        pm.query(QuerySpecification.withStatement("MATCH (n:$label {id: \$id}) RETURN n.`${LowerCopies.of("name")}`").bind(mapOf("id" to id)).transform(String::class.java)).singleOrNull()
+
+    private fun <T : Any> namedIgnoringCase(graphClass: Class<T>, name: String, id: (T) -> String): Set<String> =
+        stateless.loadAll(graphClass, CiNameQueryDsl.INSTANCE) { where { query.name eqIgnoreCase name } }.map(id).toSet()
+
+    private fun readsNameCopy(graphClass: Class<*>, name: String): Boolean =
+        LowerCopies.of("name") in backend().loadAll(graphClass, GraphQuerySpec(CiNameQueryDsl.INSTANCE).apply { where { query.name eqIgnoreCase name } }).statement.statement
+
+    /** Compiled `toLower($p)` of [text], as a lookup lowers what it is given. */
+    private fun compiledLower(text: String): String =
+        pm.getOne(QuerySpecification.withStatement("RETURN toLower(\$p) AS lowered").bind(mapOf("p" to text)).transform(String::class.java))
+
+    /** The nodes the fill of the copies of [label]'s name writes in one statement. */
+    private fun filled(copies: SqlCopies, label: String): Long =
+        pm.getOne(QuerySpecification.withStatement(sqlStatement(copies.fill(label, "name"))).bind(mapOf("batch" to LowerCopyCatalog.BATCH)).transform(Number::class.java)).toLong()
+
+    /** What [LowerCopyCatalog] says it filled in while [block] runs: the number of nodes each fill wrote, by label. */
+    private fun fillsDuring(block: () -> Unit): List<Pair<String, Long>> {
+        val logger = LoggerFactory.getLogger(LowerCopyCatalog::class.java) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        val level = logger.level
+        logger.level = Level.DEBUG
+        logger.addAppender(appender)
+        try {
+            block()
+        } finally {
+            logger.detachAppender(appender)
+            logger.level = level
+        }
+        return appender.list.filter { it.message.startsWith("Filled in the lowercased copy") }
+            .map { it.argumentArray[0] as String to (it.argumentArray[2] as Number).toLong() }
+    }
+
+    private class LoweredValue(val value: String, val lowered: String, val finds: List<String>, val misses: List<String>)
+
+    private val loweredValues: List<LoweredValue> by lazy {
+        StoreYaml.root["lowerCopies"]["values"].map { v ->
+            LoweredValue(v["value"].textValue(), v["lowered"].textValue(), v["finds"].map { it.textValue() }, v["misses"].map { it.textValue() })
+        }
+    }
+
+    private fun codePoints(text: String) = text.codePoints().toArray().joinToString(" ") { "U+%04X".format(it) }
+
+    /**
+     * `store.yaml`'s `lowerCopies`, on each SQL store it names: for each value, a save writes `lowered` as the copy; a node
+     * written with none is filled in to `lowered` by an `ensure`, and a second fill writes none; the store's `<graph>_lower`
+     * and compiled `toLower($p)` give `lowered`; and `eqIgnoreCase` finds the node by each of `finds` and misses it by each
+     * of `misses`, before the copies are filled in (the DSL lowers the property) and after (the copy).
+     */
+    @Test
+    fun `each value of store yaml's lowerCopies is lowered alike by a save, the fill, the store's lower and compiled toLower, and found and missed as it says`() {
+        val copies = sqlCopies
+        assumeTrue(copies != null, "store.yaml's lowerCopies is for the SQL stores")
+        copies!!
+        val section = StoreYaml.root["lowerCopies"]
+        assertContains(section["stores"].map { it.textValue() }, copies.store)
+        assertEquals("Place", section["label"].textValue())
+        assertEquals("name", section["property"].textValue())
+        assertTrue(loweredValues.size >= 5)
+        val spec = RangeIndexSpec("Place", "name", ignoreCase = true)
+        pm.indexes.drop(spec)
+        try {
+            loweredValues.forEachIndexed { i, v ->
+                stateless.save(CiPlace("s$i", v.value))
+                pm.execute(QuerySpecification.withStatement("CREATE (:Place {id: \$id, name: \$name})").bind(mapOf("id" to "f$i", "name" to v.value)))
+                assertNull(placeCopy("Place", "f$i"))
+            }
+            fun lookups(stage: String) = loweredValues.forEachIndexed { i, v ->
+                val node = setOf("s$i", "f$i")
+                v.finds.forEach { f ->
+                    assertTrue(node.all { it in namedIgnoringCase(CiPlace::class.java, f) { p -> p.id } }, "${copies.store} $stage: ${v.value} is found by $f (${codePoints(f)})")
+                }
+                v.misses.forEach { m ->
+                    assertTrue(node.none { it in namedIgnoringCase(CiPlace::class.java, m) { p -> p.id } }, "${copies.store} $stage: ${v.value} is missed by $m (${codePoints(m)})")
+                }
+            }
+            assertFalse(readsNameCopy(CiPlace::class.java, "x"))
+            lookups("before the fill")
+
+            val fills = fillsDuring { pm.indexes.ensure(spec) }
+            assertEquals(listOf("Place" to loweredValues.size.toLong()), fills, "the ensure fills in the nodes written with no copy, and only those")
+            assertEquals(0L, filled(copies, "Place"))
+            assertTrue(fillsDuring { assertTrue(pm.indexes.ensure(spec) is EnsureResult.AlreadyMatching) }.isEmpty(), "a second ensure fills in nothing")
+            assertTrue(readsNameCopy(CiPlace::class.java, "x"))
+            lookups("after the fill")
+
+            loweredValues.forEachIndexed { i, v ->
+                val saved = placeCopy("Place", "s$i")
+                val fill = placeCopy("Place", "f$i")
+                val store = copies.lower(v.value)
+                val compiled = compiledLower(v.value)
+                println(
+                    "lowerCopies ${copies.store} ${v.value} (${codePoints(v.value)}) -> ${v.lowered}: save=${saved == v.lowered} fill=${fill == v.lowered} " +
+                        "graph_lower=${store?.let { it == v.lowered } ?: "none"} toLower=${compiled == v.lowered} finds=${v.finds.size} misses=${v.misses.size}",
+                )
+                assertEquals(v.lowered, saved, "${copies.store}: the copy a save writes of ${v.value}")
+                assertEquals(v.lowered, fill, "${copies.store}: the copy the fill writes of ${v.value}")
+                if (store != null) assertEquals(v.lowered, store, "${copies.store}: <graph>_lower of ${v.value}")
+                assertEquals(v.lowered, compiled, "${copies.store}: compiled toLower of ${v.value}")
+            }
+            // The record holds the lowering the copies were filled in by.
+            assertContains(assertNotNull(pm.indexes.lowerCopies).stored(), org.drivine.schema.RecordedCopy("Place", "name", OracleLowerCopies.LOWERING))
+        } finally {
+            pm.indexes.drop(spec)
+        }
+    }
+
+    /**
+     * A store whose copies an earlier lowering wrote, the store's own `lower()` before #953 or the JVM's on SQLite before
+     * #916 (JDK 21 leaves U+A7CB as it is), with its record written before the stamp, `{}`: a lookup reads the record as
+     * not filled in and lowers the property itself, so it finds every node; the next `ensure` fills in exactly the nodes
+     * whose copy is stale, and stamps the record; a lookup then reads the copy and finds every node; and a second `ensure`
+     * fills in none (liberation-data/drivine-cypher-spec#960).
+     */
+    @Test
+    fun `copies an earlier lowering wrote, recorded without the lowering, are found before the next ensure and after it, which fills in exactly the stale ones`() {
+        val copies = sqlCopies
+        assumeTrue(copies != null, "the graph engines' record holds no lowering")
+        copies!!
+        val spec = RangeIndexSpec("CiHealed", "name", ignoreCase = true)
+        pm.indexes.drop(spec)
+        try {
+            // Made, filled in and recorded by another process: this one has recorded nothing.
+            assertTrue(copies.manager().indexes.ensure(spec) is EnsureResult.Created)
+            val values = loweredValues + LoweredValue("Ann", "ann", listOf("ANN", "ann"), listOf("anne"))
+            values.forEachIndexed { i, v ->
+                pm.execute(QuerySpecification.withStatement("CREATE (:CiHealed {id: \$id, name: \$name})").bind(mapOf("id" to "h$i", "name" to v.value)))
+                // On SQLite the copy is written as JDK 21's String.lowercase() wrote it before #916: U+A7CB it left as it is.
+                if (!copies.loweredNatively) {
+                    val old = if (v.value.startsWith("\uA7CB")) v.value else v.lowered
+                    pm.execute(QuerySpecification.withStatement("MATCH (n:CiHealed {id: \$id}) SET n.`${LowerCopies.of("name")}` = \$old").bind(mapOf("id" to "h$i", "old" to old)))
+                }
+            }
+            if (copies.loweredNatively) copies.lowerNatively("CiHealed", "name")
+            copies.run("UPDATE ${copies.catalog} SET details = '{}' WHERE kind = 'LOWER_COPY' AND label = 'CiHealed'")
+            val stale = values.indices.filter { placeCopy("CiHealed", "h$it") != values[it].lowered }
+            println("lowerCopies heal ${copies.store}: stale before the ensure ${stale.map { "${values[it].value} as ${placeCopy("CiHealed", "h$it")}" }}")
+            assertTrue(stale.isNotEmpty(), "${copies.store}: an earlier lowering left some copy unlike the module's")
+            assertTrue(stale.size < values.size, "${copies.store}: and some as the module's")
+            assertTrue(assertNotNull(pm.indexes.lowerCopies).stored().none { it.label == "CiHealed" })
+
+            fun lookups(stage: String) = values.forEachIndexed { i, v ->
+                v.finds.forEach { f -> assertContains(namedIgnoringCase(CiHealed::class.java, f) { it.id }, "h$i", "${copies.store} $stage: ${v.value} found by $f") }
+                v.misses.forEach { m -> assertFalse("h$i" in namedIgnoringCase(CiHealed::class.java, m) { it.id }, "${copies.store} $stage: ${v.value} missed by $m") }
+            }
+            assertFalse(readsNameCopy(CiHealed::class.java, "x"), "a record without the lowering is not filled in")
+            lookups("before the ensure")
+
+            val fills = fillsDuring { assertTrue(pm.indexes.ensure(spec) is EnsureResult.AlreadyMatching) }
+            assertEquals(listOf("CiHealed" to stale.size.toLong()), fills, "${copies.store}: the ensure fills in exactly the stale copies")
+            values.forEachIndexed { i, v -> assertEquals(v.lowered, placeCopy("CiHealed", "h$i")) }
+            assertContains(assertNotNull(pm.indexes.lowerCopies).stored(), org.drivine.schema.RecordedCopy("CiHealed", "name", OracleLowerCopies.LOWERING))
+            assertTrue(readsNameCopy(CiHealed::class.java, "x"))
+            lookups("after the ensure")
+
+            assertTrue(fillsDuring { assertTrue(pm.indexes.ensure(spec) is EnsureResult.AlreadyMatching) }.isEmpty(), "a second ensure fills in nothing")
+            assertEquals(0L, filled(copies, "CiHealed"))
+            println("lowerCopies heal ${copies.store}: ensure wrote ${fills.single().second} of ${values.size} nodes, the second ensure none")
+        } finally {
+            pm.indexes.drop(spec)
+        }
+    }
+
     companion object {
         const val PLANNED = 2000
 
@@ -836,6 +1047,26 @@ class CaseInsensitiveOracleTest : CaseInsensitiveContract() {
         pm.constraints.drop(UniquenessConstraintSpec("CiDollarMember", "\$mail", ignoreCase = true))
     }
 
+    override val sqlCopies = object : SqlCopies {
+        override val store = "oracle"
+        override val catalog = graph.catalog
+        override fun run(sql: String) = OracleTestDatabase.run(sql)
+        override fun lower(text: String): String? =
+            pm.getOne(QuerySpecification.withStatement(sqlStatement("SELECT TO_CHAR(${graph.lower}(TO_CLOB(${OracleSql.literal(text)}))) FROM dual")).transform(String::class.java))
+        override fun fill(label: String, property: String) = OracleLowerCopies(graph).fill(label, property)
+        override val loweredNatively = true
+        override fun lowerNatively(label: String, property: String) {
+            OracleTestDatabase.run(
+                """
+                UPDATE ${graph.nodes} n
+                SET n.props = JSON_TRANSFORM(n.props, SET ${OracleSql.path(LowerCopies.of(property))} = LOWER(JSON_VALUE(n.props, ${OracleSql.path(property)} RETURNING CLOB)) REMOVE ON NULL)
+                WHERE ${OracleSql.hasLabel("n", label)}
+                """,
+            )
+        }
+        override fun manager(): PersistenceManager = OracleTestDatabase.fixtures(OracleTestDatabase.graphManager("contracts"))
+    }
+
     override fun seededAsBefore950(id: String, mail: String): Boolean {
         OracleTestDatabase.run(
             """
@@ -884,6 +1115,24 @@ class CaseInsensitiveOracleTest : CaseInsensitiveContract() {
 @PostgresTests
 class CaseInsensitivePostgresTest : CaseInsensitiveContract() {
     override val pm: PersistenceManager = PostgresTestDatabase.fixtures(PostgresTestDatabase.graphManager("contracts"))
+    private val graph = PostgresGraph("contracts")
+
+    override val sqlCopies = object : SqlCopies {
+        override val store = "postgres"
+        override val catalog = graph.catalog
+        override fun run(sql: String) = PostgresTestDatabase.run(sql)
+        override fun lower(text: String): String? =
+            pm.getOne(QuerySpecification.withStatement(sqlStatement("SELECT ${graph.writes.lower}(${PostgresSql.literal(text)})")).transform(String::class.java))
+        override fun fill(label: String, property: String) = PostgresLowerCopies(graph).fill(label, property)
+        override val loweredNatively = true
+        override fun lowerNatively(label: String, property: String) {
+            PostgresTestDatabase.run(
+                "UPDATE ${graph.nodes} n SET props = n.props || jsonb_build_object(${PostgresSql.literal(LowerCopies.of(property))}, lower(n.props ->> ${PostgresSql.literal(property)})) " +
+                    "WHERE ${PostgresSql.hasLabel("n", label)}",
+            )
+        }
+        override fun manager(): PersistenceManager = PostgresTestDatabase.fixtures(PostgresTestDatabase.graphManager("contracts"))
+    }
 
     override fun seededAsBefore950(id: String, mail: String): Boolean {
         val props = mapOf("id" to id, "${'$'}${'$'}mail" to mail, LowerCopies.of("${'$'}${'$'}mail") to mail.lowercase())
@@ -917,6 +1166,17 @@ class CaseInsensitivePostgresTest : CaseInsensitiveContract() {
 class CaseInsensitiveSqliteTest : CaseInsensitiveContract() {
     private val graph = SqliteGraph("contracts")
     override val pm: PersistenceManager = SqliteTestDatabase.fixtures(SqliteTestDatabase.graphManager("contracts"))
+
+    override val sqlCopies = object : SqlCopies {
+        override val store = "sqlite"
+        override val catalog = graph.catalog
+        override fun run(sql: String) = SqliteTestDatabase.run(sql)
+        override fun lower(text: String): String? = null
+        override fun fill(label: String, property: String) = SqliteLowerCopies(graph).fill(label, property)
+        override val loweredNatively = false
+        override fun lowerNatively(label: String, property: String) = Unit
+        override fun manager(): PersistenceManager = SqliteTestDatabase.fixtures(SqliteTestDatabase.graphManager("contracts"))
+    }
 
     override fun seededAsBefore950(id: String, mail: String): Boolean {
         val props = mapOf("id" to id, "${'$'}${'$'}mail" to mail, LowerCopies.of("${'$'}${'$'}mail") to mail.lowercase())

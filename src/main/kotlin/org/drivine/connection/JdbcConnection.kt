@@ -18,6 +18,7 @@ import org.drivine.mapper.JdbcResultMapper
 import org.drivine.mapper.JdbcRow
 import org.drivine.mapper.JdbcTypedValues
 import org.drivine.mapper.ResultMapper
+import org.drivine.query.CasingStatement
 import org.drivine.query.JdbcParameterCoercer
 import org.drivine.query.ParameterCoercer
 import org.drivine.query.QueryLanguage
@@ -145,6 +146,13 @@ class JdbcConnection(
 
     override fun parameterCoercers(): List<ParameterCoercer> = listOf(JdbcParameterCoercer)
 
+    /**
+     * Whether this session may call the Oracle graph [graph]'s functions of casing ([OracleStoredFunctions.casing]): asked as
+     * the object manager compiles a fragment that calls them, which is compiled to write the casing out where it may not
+     * (drivine-cypher-spec#919).
+     */
+    internal fun casingStored(graph: String): Boolean = OracleStoredFunctions.casing(connection, graph)
+
     override fun <T : Any> query(spec: QuerySpecification<T>): List<T> {
         val ran = run(spec, typed = false)
         @Suppress("UNCHECKED_CAST")
@@ -260,7 +268,7 @@ class JdbcConnection(
         val given = spec.finalizedCopy(defaultLanguage)
         val compiledFromCypher = given.statement!!.language == QueryLanguage.CYPHER
         val cypher = cypherCompiled(given, typed)
-        val finalizedSpec = cypher?.let { given.withSql(it.sql, it.parameters) } ?: given
+        var finalizedSpec = cypher?.let { given.withSql(it.sql, it.parameters) } ?: given
         if (finalizedSpec.statement!!.language != QueryLanguage.SQL) {
             throw DrivineException("This database speaks SQL, and was given a ${finalizedSpec.statement!!.language} statement.", spec = spec)
         }
@@ -268,6 +276,12 @@ class JdbcConnection(
         // them where the session may not call one: it is refused, saying why, before it runs (#973).
         if (!compiledFromCypher && type == DatabaseType.ORACLE) {
             OracleStoredFunctions.refusal(connection, graphName, finalizedSpec.statement!!.text)?.let { throw DrivineException(it, spec = spec) }
+            // Its fill of the lowercased copies and its write block lower each copy by the graph's <graph>_lower, and are
+            // written a second time with the lowering written out: run so where the session may not call it
+            // (drivine-cypher-spec#919).
+            (finalizedSpec.statement as? CasingStatement)?.takeUnless { OracleStoredFunctions.casing(connection, graphName) }?.let {
+                finalizedSpec = finalizedSpec.withSql(it.casingInline.value, finalizedSpec.parameters)
+            }
         }
         val compiled = SpecCompiler(finalizedSpec).compile()
         val parameters = applyParameterCoercers(finalizedSpec, compiled.parameters)
@@ -330,8 +344,8 @@ class JdbcConnection(
     /**
      * Why a compiled statement, or the object manager's own ([QuerySpecification.ownStatement]: a query DSL order by
      * `div()` calls the text's float), failed where it called one of the graph's functions a store made in an earlier
-     * layout lacks, by a user who may not ensure the graph ([NeedsEnsuring.missing]): `<graph>_list_text`, or on Postgres
-     * `<graph>_to_float`. Postgres says so as an undefined function (`42883`), and Oracle as `ORA-00904`, which a
+     * layout lacks, by a user who may not ensure the graph ([NeedsEnsuring.missing]): `<graph>_list_text`, on Postgres
+     * `<graph>_to_float`, or one that came with drivine:23, `<graph>_key_text` and the casing's. Postgres says so as an undefined function (`42883`), and Oracle as `ORA-00904`, which a
      * session's probe ([OracleStoredFunctions]) leaves only where the function went after the probe found it. Null for
      * any other failure.
      */
@@ -339,7 +353,8 @@ class JdbcConnection(
         if (e !is java.sql.SQLException) return null
         val noSuchFunction = when (type) {
             DatabaseType.POSTGRES -> e.sqlState == "42883"
-            DatabaseType.ORACLE -> e.errorCode == 904 || "ORA-00904" in e.message.orEmpty()
+            // ORA-06575, a function in an invalid state, as TypeScript and Python read it; either within an ORA-06550's text too.
+            DatabaseType.ORACLE -> e.errorCode == 904 || e.errorCode == 6575 || ORA_NO_FUNCTION.containsMatchIn(e.message.orEmpty())
             else -> false
         }
         if (!noSuchFunction) return null
@@ -390,6 +405,7 @@ class JdbcConnection(
                 eraStored = { OracleStoredFunctions.era(connection, graphName) },
                 temporalArithmeticStored = { OracleStoredFunctions.temporalArithmetic(connection, graphName) },
                 failStored = { OracleStoredFunctions.fail(connection, graphName) },
+                casingStored = { OracleStoredFunctions.casing(connection, graphName) },
                 typed = typed,
                 indexedProperties = OracleIndexedProperties.leading(connection, graphName) { sql -> query(QuerySpecification.withStatement(sqlStatement(sql))) },
             )
@@ -656,6 +672,9 @@ class JdbcConnection(
     }
 
     private companion object {
+        /** Oracle's errors of a function there is none of, or none valid: ORA-00904, and ORA-06575 (as TypeScript and Python read them). */
+        val ORA_NO_FUNCTION = Regex("ORA-(00904|06575)")
+
         /** Past this a string is bound as a CLOB: the longest a PL/SQL `VARCHAR2` holds. */
         const val MAX_STRING = 32_767
 

@@ -4,6 +4,7 @@ import org.drivine.backend.sql.SqlGraph
 import org.drivine.connection.ReusedIdsException
 import org.drivine.cypher.store.ddl.SqliteDdl
 import org.drivine.manager.PersistenceManager
+import org.slf4j.LoggerFactory
 
 /**
  * A graph as SQLite keeps it: the tables of a [SqlGraph], with `labels`, `props` and a relationship's
@@ -49,14 +50,32 @@ internal class SqliteGraph(name: String) : SqlGraph(name) {
     val made: String = store.made
 
     /**
-     * Runs the [ddl], each statement on its own, unless [made] finds all it makes there. A store whose tables
-     * give a deleted row's id again is refused with [ReusedIdsException], naming its file ([FILE]), before anything
-     * is made.
+     * Runs the [ddl], each statement on its own, unless [made] finds all it makes there, then the [SqliteDdl.openIndexes]
+     * where [SqliteDdl.indexesMade] finds fewer. A store whose tables give a deleted row's id again is refused with
+     * [ReusedIdsException], naming its file ([FILE]), before anything is made.
      */
     override fun ensure(run: (String) -> List<Any?>) {
         val found = refused(run)
-        if (found == ddl.size) return
-        ddl.forEach { run(it) }
+        if (found != ddl.size) ddl.forEach { run(it) }
+        openIndexes(run)
+    }
+
+    /**
+     * The index of each of Drivine's own two labels, the store stamp's and the schema marker's, which their statements read,
+     * so opening a store doesn't read every node (liberation-data/drivine-cypher-spec#936): made where [SqliteDdl.indexesMade]
+     * finds fewer than all. They are not in the [ddl], so a store made before them is still [made]. A connection that may
+     * not write the file now (`SQLITE_READONLY`, `SQLITE_BUSY`, `SQLITE_LOCKED`) opens the store without them, as before,
+     * and a connection that may makes them.
+     */
+    private fun openIndexes(run: (String) -> List<Any?>) {
+        val there = (run(store.indexesMade).singleOrNull() as? Number)?.toInt() ?: 0
+        if (there >= store.openIndexes.size) return
+        try {
+            store.openIndexes.forEach { run(it) }
+        } catch (e: Exception) {
+            if (!cannotWrite(e)) throw e
+            logger.debug("The indexes of graph '{}' that open its store were not made: this connection may not write the file now.", name, e)
+        }
     }
 
     /** A store whose tables give a deleted row's id again, refused with [ReusedIdsException] as [ensure] refuses it. */
@@ -72,6 +91,14 @@ internal class SqliteGraph(name: String) : SqlGraph(name) {
     }
 
     companion object {
+        private val logger = LoggerFactory.getLogger(SqliteGraph::class.java)
+
+        /**
+         * Whether [failure], or what caused it, is SQLite's refusal to write now, as a full-text search's catch-up reads it
+         * ([SqliteBackend.refusesWrite]): see [openIndexes].
+         */
+        internal fun cannotWrite(failure: Throwable): Boolean = generateSequence(failure) { it.cause }.take(8).any(SqliteBackend::refusesWrite)
+
         /** Why [name] cannot name a graph here; null where it can (see [SqliteDdl.refusal]). */
         fun refusal(name: String): String? = SqliteDdl.refusal(name)
 

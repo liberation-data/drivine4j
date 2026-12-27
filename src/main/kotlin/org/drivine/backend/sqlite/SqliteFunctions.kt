@@ -16,7 +16,6 @@ import org.drivine.cypher.store.SqliteFunctions as Shared
  * - [DELETE] deletes the nodes a statement selected, and counts them: see [SqliteDeleteFunction].
  * - [LOWER_COPIES] fills in the lowercased copies of a property, and counts the nodes it wrote: see
  *   [SqliteLowerCopiesFunction].
- * - [SIMILARITY] scores an embedding against a vector: see [SqliteSimilarityFunction].
  * - [REGEXP_COUNT] counts the matches of a regular expression: see [SqliteRegexpCountFunction].
  * - [EPOCH] reads a moment as nanoseconds since the epoch: see [SqliteEpochFunction].
  *
@@ -31,7 +30,8 @@ import org.drivine.cypher.store.SqliteFunctions as Shared
  *   `<graph>_text_float`, [SORT_KEY]
  *   orders a list as Cypher does, and [LIST_ORDER] compares two lists as Cypher does; [LOWER] and [UPPER] are Cypher's
  *   `toLower` and `toUpper`, as Java's `toLowerCase(Locale.ROOT)` and `toUpperCase(Locale.ROOT)` do, [LOWER] also what a
- *   full-text search and a lookup that ignores case lower by; [TRUNC], [TO_CHAR] and [TEMPORAL]
+ *   full-text search and a lookup that ignores case lower by; [SIMILARITY] scores an embedding against a vector, each a
+ *   packed embedding or a JSON array of numbers, and `drivine_vector_pack` packs one (liberation-data/drivine-cypher-spec#834); [TRUNC], [TO_CHAR] and [TEMPORAL]
  *   work out temporal values; and `drivine_host_version`, their version, which [register] checks is the compiler's
  *   ([HostCheck]). Each is registered through [SqliteHostFunction], as the module declares it.
  * - [SPLIT], [REVERSE] and [UUID] are Cypher's `split`, `reverse` and `randomUUID`: see [SqliteSplitFunction],
@@ -85,7 +85,6 @@ internal object SqliteFunctions {
         Function.create(connection, DELETE, SqliteDeleteFunction(connection), 2, 0)
         Function.create(connection, LOWER_COPIES, SqliteLowerCopiesFunction(connection), 4, 0)
         Function.create(connection, CYPHER, SqliteCypherFunction(connection), 2, 0)
-        Function.create(connection, SIMILARITY, SqliteSimilarityFunction(), 3, Function.FLAG_DETERMINISTIC)
         Function.create(connection, REGEXP_COUNT, SqliteRegexpCountFunction(), 2, Function.FLAG_DETERMINISTIC)
         Function.create(connection, EPOCH, SqliteEpochFunction(), 1, Function.FLAG_DETERMINISTIC)
         Function.create(connection, SPLIT, SqliteSplitFunction(), 2, Function.FLAG_DETERMINISTIC)

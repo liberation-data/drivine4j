@@ -1,6 +1,7 @@
 package org.drivine.backend.sqlite
 
 import org.drivine.backend.postgres.PostgresGraph
+import org.drivine.DrivineException
 import org.drivine.connection.DatabaseType
 import org.drivine.connection.JdbcConnection
 import org.drivine.mapper.JdbcResultMapper
@@ -9,6 +10,8 @@ import org.drivine.query.sqlStatement
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
+import org.sqlite.SQLiteErrorCode
+import org.sqlite.SQLiteException
 import java.nio.file.Path
 import java.sql.DriverManager
 import kotlin.test.assertEquals
@@ -53,26 +56,60 @@ class SqliteGraphTest {
     }
 
     @Test
-    fun `the store is made where it is not all there, and nothing is run but the look where it is`(@TempDir directory: Path) {
+    fun `a store opens without the indexes that open it where SQLite won't write now, and fails on any other failure to make them`() {
         val graph = SqliteGraph("g")
+        val store = graph.store
+        // A store all there, but for the indexes that open it, each failing as [failure] gives, wrapped as a run wraps it.
+        fun ensure(failure: SQLiteException) = graph.ensure { statement ->
+            when (statement) {
+                graph.made -> listOf(graph.ddl.size)
+                store.indexesMade -> listOf(0)
+                in store.openIndexes -> throw DrivineException("failed: ${failure.message}", failure)
+                else -> error("ran $statement")
+            }
+        }
+        for (code in listOf(SQLiteErrorCode.SQLITE_READONLY, SQLiteErrorCode.SQLITE_READONLY_DIRECTORY, SQLiteErrorCode.SQLITE_BUSY, SQLiteErrorCode.SQLITE_LOCKED)) {
+            ensure(SQLiteException("[${code.name}] ${code.message}", code))
+        }
+        // A real failure is not taken for one: a full disk, a corrupt file, an I/O error.
+        for (code in listOf(SQLiteErrorCode.SQLITE_FULL, SQLiteErrorCode.SQLITE_CORRUPT, SQLiteErrorCode.SQLITE_IOERR_WRITE)) {
+            val thrown = assertThrows<DrivineException> { ensure(SQLiteException("[${code.name}] ${code.message}", code)) }
+            assertEquals(code, (thrown.cause as SQLiteException).resultCode)
+        }
+    }
+
+    @Test
+    fun `the store is made where it is not all there, and nothing is run but the looks where it is`(@TempDir directory: Path) {
+        val graph = SqliteGraph("g")
+        val store = graph.store
         val connection = JdbcConnection(DriverManager.getConnection("jdbc:sqlite:${directory.resolve("g.db")}"), JdbcResultMapper(), DatabaseType.SQLITE, "g")
         val sent = mutableListOf<String>()
         val run = { statement: String -> sent += statement; connection.query(QuerySpecification.withStatement(sqlStatement(statement))) }
+        fun counted(statement: String) = connection.query(QuerySpecification.withStatement(sqlStatement(statement))).map { (it as Number).toInt() }
         try {
             graph.ensure(run)
-            assertEquals(listOf(graph.made) + graph.ddl, sent)
+            // The store, then the indexes that open it, which aren't in the ddl (liberation-data/drivine-cypher-spec#936).
+            assertEquals(listOf(graph.made) + graph.ddl + store.indexesMade + store.openIndexes, sent)
+            assertEquals(listOf(store.openIndexes.size), counted(store.indexesMade))
 
             // A store all there: only looked for.
             sent.clear()
             graph.ensure(run)
-            assertEquals(listOf(graph.made), sent)
+            assertEquals(listOf(graph.made, store.indexesMade), sent)
 
             // A store with an index missing, as one an earlier version made: made again, and the index is back.
             connection.query(QuerySpecification.withStatement(sqlStatement("DROP INDEX g_edge_dst")))
             sent.clear()
             graph.ensure(run)
-            assertEquals(listOf(graph.made) + graph.ddl, sent)
-            assertEquals(listOf<Any?>(graph.ddl.size), connection.query(QuerySpecification.withStatement(sqlStatement(graph.made))).map { (it as Number).toInt() })
+            assertEquals(listOf(graph.made) + graph.ddl + store.indexesMade, sent)
+            assertEquals(listOf(graph.ddl.size), counted(graph.made))
+
+            // A store made before the indexes that open it: still all there, and they are made.
+            connection.query(QuerySpecification.withStatement(sqlStatement("DROP INDEX g_node_marker")))
+            sent.clear()
+            graph.ensure(run)
+            assertEquals(listOf(graph.made, store.indexesMade) + store.openIndexes, sent)
+            assertEquals(listOf(store.openIndexes.size), counted(store.indexesMade))
         } finally {
             connection.release()
         }

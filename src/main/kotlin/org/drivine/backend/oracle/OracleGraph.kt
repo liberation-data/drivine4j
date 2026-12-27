@@ -44,6 +44,14 @@ internal class OracleGraph(name: String) : SqlGraph(name) {
     /** The function a compiled Cypher statement works out `+`, `-`, `*` and `/` of a temporal value read from the store by: see [OracleDdl.temporalArithmetic]. */
     val temporalArithmetic: String = store.temporalArithmetic
 
+    /**
+     * The function a text is lowered by as compiled `toLower()` lowers it, `<graph>_lower`: the write block writes each
+     * lowercased copy by it, and the fill of the copies writes and compares by it, each through the module's
+     * [OracleDdl.loweredInto] and [OracleDdl.lowered]; each is written a second time with the lowering written out, which a
+     * session that may not call it runs ([OracleStoredFunctions.casing], drivine-cypher-spec#919). See [OracleDdl.lower].
+     */
+    val lower: String = store.lower
+
     /** What makes each function the store keeps: safe to run again. */
     val functions: List<String> = store.functions
 

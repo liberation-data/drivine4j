@@ -205,6 +205,21 @@ class JdbcConnectionTest {
             toldOnOracle.message,
         )
         assertSame(oracle, toldOnOracle.cause)
+
+        // A function in an invalid state, ORA-06575, is missing too, by its code or in a PL/SQL block's text.
+        for (invalid in listOf(
+            SQLException("ORA-06575: Package or function PEOPLE_LIST_TEXT is in an invalid state", "65000", 6575),
+            SQLException("ORA-06550: line 1, column 9:\nPL/SQL: ORA-06575: Package or function PEOPLE_LIST_TEXT is in an invalid state", "65000", 6550),
+        )) {
+            Mockito.doThrow(invalid).`when`(statement).execute()
+            val told = assertFailsWith<DrivineException> { onOracle.query(QuerySpecification.withStatement(cypherStatement("MATCH (n) RETURN n"))) }
+            assertEquals(
+                "The graph 'people' needs ensuring by a user with DDL rights: its function people_list_text, which toString() of a " +
+                    "list calls, is missing (it came with the store layout drivine:17) - see $page",
+                told.message,
+            )
+            assertSame(invalid, told.cause)
+        }
     }
 
     @Test
@@ -230,6 +245,58 @@ class JdbcConnectionTest {
         assertEquals(expected, assertFailsWith<DrivineException> { onPostgres.query(own) }.message)
         // A caller's own SQL is left as the driver gave it.
         assertSame(postgres, assertFailsWith<SQLException> { onPostgres.query(QuerySpecification.withStatement(sqlStatement("SELECT people_to_float('1')"))) })
+    }
+
+    @Test
+    fun `an Oracle session runs the form of the object manager's own statement that it may, the casing called or written out`() {
+        // drivine-cypher-spec#919: the write block and the fill of the copies are written twice; the session asks once.
+        val metaData = Mockito.mock(java.sql.DatabaseMetaData::class.java)
+        `when`(metaData.url).thenReturn("jdbc:oracle:thin:@mock")
+        `when`(metaData.userName).thenReturn("SCOTT")
+        `when`(jdbc.metaData).thenReturn(metaData)
+        val id = java.util.UUID.randomUUID().toString().replace("-", "").take(8)
+        for ((graph, callable) in listOf("cased_$id" to true, "uncased_$id" to false)) {
+            val probe = Mockito.mock(PreparedStatement::class.java)
+            val found = resultSet(listOf(1L))
+            if (callable) `when`(probe.executeQuery()).thenReturn(found)
+            else `when`(probe.executeQuery()).thenThrow(SQLException("ORA-00904: invalid identifier", "42000", 904))
+            val probeSql = org.drivine.cypher.store.ddl.OracleFunctionProbes.probes(graph).getValue("casingStored")
+            `when`(jdbc.prepareStatement(probeSql)).thenReturn(probe)
+            val onOracle = JdbcConnection(jdbc, JdbcResultMapper(), DatabaseType.ORACLE, graph)
+            val stored = "BEGIN NULL; END; -- $graph stored"
+            val inline = "BEGIN NULL; END; -- $graph inline"
+            repeat(2) { onOracle.query(QuerySpecification.withStatement(org.drivine.query.CasingStatement(stored, lazyOf(inline)))) }
+            verify(jdbc, Mockito.times(if (callable) 2 else 0)).prepareStatement(stored)
+            verify(jdbc, Mockito.times(if (callable) 0 else 2)).prepareStatement(inline)
+            // Asked once, and remembered for the session's database, user and graph.
+            verify(probe, Mockito.times(1)).executeQuery()
+        }
+    }
+
+    @Test
+    fun `each function the store layout drivine 23 brought is named, with what calls it, where a store made earlier lacks it`() {
+        // drivine-cypher-spec#966 and #953: a map's key's text, and the casing toLower() and toUpper() call.
+        val calledBy = linkedMapOf(
+            "people_key_text" to "toString() of a map",
+            "people_lower_short" to "toLower() of a text, or a lowercased copy",
+            "people_upper_short" to "toUpper() of a text",
+            "people_lower" to "toLower() of a text, or a lowercased copy",
+            "people_upper" to "toUpper() of a text",
+        )
+        assertTrue(NeedsEnsuring.PAGE.endsWith("/store-layout/23/"), NeedsEnsuring.PAGE)
+        for ((function, by) in calledBy) {
+            val expected = "The graph 'people' needs ensuring by a user with DDL rights: its function $function, which $by calls, " +
+                "is missing (it came with the store layout drivine:23) - see ${NeedsEnsuring.PAGE}"
+            // Postgres names it as it is, and Oracle in capitals.
+            assertEquals(function, NeedsEnsuring.named("people", "ERROR: function $function(text) does not exist"))
+            assertEquals(function, NeedsEnsuring.named("people", "ORA-00904: \"${function.uppercase()}\": invalid identifier"))
+            assertEquals(expected, NeedsEnsuring.missing("people", function))
+        }
+        // The longest name that matches: an error naming <graph>_lower_short is of it, not of <graph>_lower.
+        assertEquals("people_lower_short", NeedsEnsuring.named("people", "ORA-00904: \"PEOPLE_LOWER_SHORT\": invalid identifier"))
+        assertEquals("people_upper_short", NeedsEnsuring.named("people", "ERROR: function people_upper_short(text) does not exist"))
+        // A name is matched whole: <graph>_lower is no part of <graph>_lowered, a function of the store's own.
+        assertEquals(null, NeedsEnsuring.named("people", "ERROR: function people_lowered(text) does not exist"))
     }
 
     @Test

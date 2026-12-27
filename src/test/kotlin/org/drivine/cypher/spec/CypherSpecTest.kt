@@ -50,6 +50,24 @@ class CypherSpecTest {
         assertThrows<NumberFormatException> { run(spec(unreadable), "postgres", heldOnSql) { listOf(1L) } }
     }
 
+    private val mayPass = mapOf("a case" to listOf(Hold("#1", listOf("sql"), listOf(1), mayPass = "the order depends on the store's ids")))
+
+    @Test
+    fun `a step that may pass where it is held is run, and neither its passing nor its failing fails the case`() {
+        val ran = mutableListOf<String>()
+        run(spec(step, Step(cypher = "RETURN 2", rows = listOf(2L))), "postgres", mayPass) { ran += it.cypher; listOf(ran.size.toLong()) }
+        assertEquals(listOf("RETURN 1", "RETURN 2"), ran)
+        run(spec(step), "postgres", mayPass) { listOf(2L) }
+        run(spec(step), "oracle", mayPass) { throw IllegalStateException("ORA-00900") }
+    }
+
+    @Test
+    fun `a step that may pass still fails its case where the runner crashes, or on a store it isn't held on`() {
+        val unreadable = Step(cypher = "RETURN \$p", parameters = mapOf("p" to mapOf("\$float" to "nan?")), rows = listOf(1L))
+        assertThrows<NumberFormatException> { run(spec(unreadable), "postgres", mayPass) { listOf(1L) } }
+        assertThrows<AssertionError> { run(spec(step), "neo4j", mayPass) { listOf(2L) } }
+    }
+
     @Test
     fun `a skipped step is not run, nor any step after it on that store`() {
         val skipped = mapOf("a case" to listOf(Hold("#1", listOf("sql"), listOf(2), skip = true)))

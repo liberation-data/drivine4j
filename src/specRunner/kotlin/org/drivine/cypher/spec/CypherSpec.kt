@@ -1,6 +1,7 @@
 package org.drivine.cypher.spec
 
 import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
@@ -18,6 +19,8 @@ import kotlin.test.fail
  * Published in drivine4j's test-jar (classifier `tests`), with the spec's files a store of any kind can be held to, so
  * a store Drivine reaches by a `ConnectionProvider` of its own is run against the same cases: see [CypherSpecHarness].
  */
+// vector.yaml's `indexes`, which no runner here makes: a host function's case pairs its cases (HostSpecTest).
+@JsonIgnoreProperties("indexes")
 data class CypherSpec(
     /** The spec file, in `src/test/resources/cypher`, this was read from. */
     @JsonIgnore val file: String = "",
@@ -29,6 +32,8 @@ data class CypherSpec(
 ) {
     data class Case(val name: String, val description: String? = null, val steps: List<Step>)
 
+    // A step's `today`, in vector.yaml, says what a store gives until an issue's fix lands, and is not read.
+    @JsonIgnoreProperties("today")
     data class Step(
         val cypher: String,
         val note: String? = null,
@@ -75,14 +80,28 @@ data class CypherSpec(
          * step of the case where none are named, the stores or groups they are held on, and the issue that makes them
          * pass, named by repository (`owner/repo#n`), as it may be the spec's or a library's. Each is run, and fails as
          * the issue says it does; one that passes fails the case, so that its hold is taken out when the fix lands. One
-         * that would [skip][Hold.skip] is not run, whatever other hold names it.
+         * that would [skip][Hold.skip] is not run, whatever other hold names it, and one that [may pass][Hold.mayPass] is run
+         * but fails the case neither by failing nor by passing.
          */
         private val HELD: Map<String, Map<String, List<Hold>>> = mapOf(
             "queries.yaml" to mapOf(
                 // The Oracle server sometimes ends the session in this case on CI (ORA-03113): skipped there, not checked to fail.
                 "collect skips nulls" to listOf(Hold("liberation-data/drivine4j#838", on = listOf("oracle"), skip = true)),
             ),
+            "writes.yaml" to mapOf(
+                // Answers that hold on Neo4j only where it gives a CREATE's nodes or relationships rising ids in the order it
+                // makes them, which it doesn't once it reuses the ids of those deleted before, as a database that has run
+                // other cases does. The steps that compare the ids themselves run as they are.
+                "Nodes ordered by their identity" to listOf(
+                    Hold("liberation-data/drivine-cypher-spec#983", listOf("neo4j"), listOf(2, 3, 7, 8, 9, 10, 11, 12, 13, 14), mayPass = NEO4J_ID_ORDER),
+                ),
+                "Relationships ordered by their identity" to listOf(
+                    Hold("liberation-data/drivine-cypher-spec#983", listOf("neo4j"), listOf(2, 3, 4), mayPass = NEO4J_ID_ORDER),
+                ),
+            ),
         )
+
+        private const val NEO4J_ID_ORDER = "Neo4j's ids come in CREATE order on a database whose freed ids it hasn't reused"
 
         /** The name a step gives [type] by. */
         fun storeOf(type: DatabaseType): String = type.name.lowercase()
@@ -110,9 +129,17 @@ data class CypherSpec(
      * (from 1), or every step of the case where null. Where [skip], the step is not run, and the case ends there on that
      * store, as the steps after it read what it would have written: running it harms the store for what runs after it,
      * or it fails only at times, so it can't be checked to fail. A store held to the spec by a runner of its own may name
-     * in [issue] a capability it lacks instead of an issue, so each step it passes over says why.
+     * in [issue] a capability it lacks instead of an issue, so each step it passes over says why. Where [mayPass], why the
+     * step may pass where it is held, as whether it fails depends on where it runs, not on the code: it is run, and
+     * neither its failure nor its passing fails the case, though the runner's own crash still does.
      */
-    data class Hold(val issue: String, val on: List<String>, val steps: List<Int>? = null, val skip: Boolean = false)
+    data class Hold(
+        val issue: String,
+        val on: List<String>,
+        val steps: List<Int>? = null,
+        val skip: Boolean = false,
+        val mayPass: String? = null,
+    )
 
     /** The steps of this file held on a store everywhere ([HELD]), to which a runner of a store of its own adds its own. */
     fun held(): Map<String, List<Hold>> = HELD[file].orEmpty()
@@ -157,7 +184,7 @@ data class CypherSpec(
                 }.let { matching -> matching.firstOrNull { it.skip } ?: matching.firstOrNull() }
                 if (hold == null) check(case, index, step, store, run)
                 else if (hold.skip) break
-                else if (!stillFails(case, index, step, store, run)) passing += "step ${index + 1} (${hold.issue})"
+                else if (!stillFails(case, index, step, store, run) && hold.mayPass == null) passing += "step ${index + 1} (${hold.issue})"
             }
             if (passing.isNotEmpty()) {
                 fail("$file, ${case.name}: ${passing.joinToString()} held on $store, and passing: take them out of HELD, or of the runner's own holds.")

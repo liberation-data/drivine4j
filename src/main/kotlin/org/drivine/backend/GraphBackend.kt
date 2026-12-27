@@ -9,6 +9,7 @@ import org.drivine.manager.NullPolicy
 import org.drivine.manager.RelateMode
 import org.drivine.manager.RemovedTargets
 import org.drivine.model.RelationshipModel
+import org.drivine.query.CasingStatement
 import org.drivine.query.PatchRow
 import org.drivine.query.QueryLanguage
 import org.drivine.query.QuerySpecification
@@ -49,18 +50,24 @@ internal class GraphStatement(
      * gives back is compared: an engine can give one back as another value than was bound (drivine-cypher-spec#422).
      */
     val places: Map<String, Int>? = null,
+    /**
+     * [statement] as written for a session that may not call the graph's functions of casing, which it calls: Oracle's write
+     * block, which lowers each copy by `<graph>_lower` (drivine-cypher-spec#919). Null where it calls none. See [CasingStatement].
+     */
+    val casingInline: Lazy<String>? = null,
 ) {
     /** The specification that runs the statement, with [more] bound beside its own values: an id, where the statement names one. */
     fun spec(more: Map<String, Any?> = emptyMap()): QuerySpecification<Any> {
         val given = if (id != null && GraphBackend.ID_PARAM in more) more + (GraphBackend.ID_PARAM to id.invoke(more[GraphBackend.ID_PARAM])) else more
-        return QuerySpecification.withStatement(Statement(statement, language)).bind(bindings + given).also {
+        val statement = if (casingInline == null) Statement(statement, language) else CasingStatement(statement, casingInline)
+        return QuerySpecification.withStatement(statement).bind(bindings + given).also {
             it.timeoutMillis = timeoutMillis
             it.ownStatement = language == QueryLanguage.SQL
         }
     }
 
     /** This statement, binding the id it is given as [id] says: see the class. */
-    fun bindingId(id: (Any?) -> Any?): GraphStatement = GraphStatement(statement, bindings, id, timeoutMillis, language, places)
+    fun bindingId(id: (Any?) -> Any?): GraphStatement = GraphStatement(statement, bindings, id, timeoutMillis, language, places, casingInline)
 
     companion object {
         /** A statement in SQL, as a backend over a SQL store writes one. */
@@ -69,7 +76,8 @@ internal class GraphStatement(
             bindings: Map<String, Any?> = emptyMap(),
             id: ((Any?) -> Any?)? = null,
             timeoutMillis: Long? = null,
-        ): GraphStatement = GraphStatement(statement, bindings, id, timeoutMillis, QueryLanguage.SQL)
+            casingInline: Lazy<String>? = null,
+        ): GraphStatement = GraphStatement(statement, bindings, id, timeoutMillis, QueryLanguage.SQL, casingInline = casingInline)
     }
 }
 
