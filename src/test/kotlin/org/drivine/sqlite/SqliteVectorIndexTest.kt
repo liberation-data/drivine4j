@@ -506,14 +506,16 @@ class SqliteVectorIndexTest {
         pm.indexes.ensure(VectorIndexSpec("VecTenant", "embedding", dimensions))
         (1..20).forEach { save(VecDoc("d$it", embedding())) }
         both("MATCH (n:VecDoc) WHERE toInteger(substring(n.id, 1)) % 2 = 0 SET n:VecTenant")
-        // Both tables caught up, then VecTenant's record also answers to VecDoc's own name, and sorts after it.
+        // Both tables caught up, then each record also answers to the other's own name: VecDoc's sorts first, VecTenant's after.
         search(manager, embedding())
         search(manager, embedding(), partition = "VecTenant")
         assertEquals(0, queued())
         assertEquals(0, queued("VecTenant"))
-        plainWrite(
-            "UPDATE ${graph.catalog} SET details = json_set(details, '$.aliases', json('[\"$own\"]')) WHERE kind = 'VECTOR_INDEX' AND name = '$other'",
-        )
+        listOf(other to own, own to other).forEach { (record, alias) ->
+            plainWrite(
+                "UPDATE ${graph.catalog} SET details = json_set(details, '$.aliases', json('[\"$alias\"]')) WHERE kind = 'VECTOR_INDEX' AND name = '$record'",
+            )
+        }
         val vector = embedding()
         repack("d6", vector, "VecTenant")
         repack("d8", vector)
@@ -525,7 +527,7 @@ class SqliteVectorIndexTest {
         val byOwn = query(own)
         assertEquals("d8", byOwn.first())
         assertEquals(20, byOwn.size)
-        // VecTenant's own name still reads VecTenant's table, where d6 is.
+        // VecTenant's own name, though the record sorting first also answers to it, still reads VecTenant's table, where d6 is.
         val byOther = query(other)
         assertEquals("d6", byOther.first())
         assertEquals(10, byOther.size)
