@@ -61,6 +61,9 @@ abstract class VectorQueryNodesContract {
     /** The catalog table of [graph]. */
     abstract fun catalog(graph: String): String
 
+    /** The SQL that records [aliases], a JSON list, as the aliases of the vector index of [label] in the catalog of [graph]. */
+    abstract fun aliased(graph: String, label: String, aliases: String): String
+
     protected lateinit var graph: String
     private lateinit var holder: TransactionContextHolder
     protected lateinit var pm: PersistenceManager
@@ -207,6 +210,27 @@ abstract class VectorQueryNodesContract {
         assertContains(refusal { search("'Chunk_embedding_vector'") }, "does not exist")
     }
 
+    @Test
+    fun `an alias two records carry is found on the record read first, an unnamed one first, then by name byte by byte`() {
+        // Byte by byte "B_vec" comes before "a_vec", which a collation of a language puts first.
+        pm.indexes.ensure(VectorIndexSpec("Alpha", "embedding", 3, name = "a_vec"))
+        pm.indexes.ensure(VectorIndexSpec("Beta", "embedding", 3, name = "B_vec"))
+        pm.indexes.ensure(VectorIndexSpec("Gamma", "embedding", 3))
+        sql(aliased(graph, "Alpha", "[\"shared\"]"))
+        sql(aliased(graph, "Beta", "[\"shared\", \"shared2\"]"))
+        sql(aliased(graph, "Gamma", "[\"shared2\"]"))
+        // A record of no name, which an earlier version wrote, answers to its default name.
+        sql("UPDATE ${catalog(graph)} SET name = NULL WHERE kind = 'VECTOR_INDEX' AND label = 'Gamma'")
+        cypher(
+            "CREATE (:Alpha {id: 'alpha', embedding: [1.0, 0.0, 0.0]}), (:Beta {id: 'beta', embedding: [1.0, 0.0, 0.0]}), " +
+                "(:Gamma {id: 'gamma', embedding: [1.0, 0.0, 0.0]})",
+        )
+        assertEquals(listOf("beta"), search("'shared'").map { it.first })
+        assertEquals(listOf("gamma"), search("'shared2'").map { it.first })
+        assertEquals(listOf("alpha"), search("'a_vec'").map { it.first })
+        assertEquals(listOf("gamma"), search("'Gamma_embedding_vector'").map { it.first })
+    }
+
     companion object {
         const val TOLERANCE = 1e-6
 
@@ -247,6 +271,9 @@ class VectorQueryNodesPostgresTest : VectorQueryNodesContract() {
 
     override fun catalog(graph: String) = PostgresGraph(graph).catalog
 
+    override fun aliased(graph: String, label: String, aliases: String) =
+        "UPDATE ${catalog(graph)} SET details = jsonb_set(details, '{aliases}', '$aliases'::jsonb) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
+
     @Test
     fun `finds an index whose HNSW index was dropped through its record, and measures every node of the label`() {
         pm.indexes.ensure(VectorIndexSpec("Chunk", "embedding", 3))
@@ -271,7 +298,7 @@ class VectorQueryNodesOracleTest : VectorQueryNodesContract() {
     override fun drop(graph: String) {
         val oracle = OracleGraph(graph)
         OracleTestDatabase.drop(
-            "PROPERTY GRAPH $graph", "TABLE ${oracle.vectors("Chunk", "embedding")}", "TABLE ${oracle.vectors("Place", "embedding")}",
+            "PROPERTY GRAPH $graph", *listOf("Chunk", "Place", "Alpha", "Beta", "Gamma").map { "TABLE ${oracle.vectors(it, "embedding")}" }.toTypedArray(),
             "TABLE ${graph}_edge", "TABLE ${graph}_node", "TABLE ${graph}_schema",
         )
         // The graph's functions.
@@ -287,6 +314,9 @@ class VectorQueryNodesOracleTest : VectorQueryNodesContract() {
     override fun dropCatalog(graph: String) = "DROP TABLE ${catalog(graph)} PURGE"
 
     override fun catalog(graph: String) = OracleGraph(graph).catalog
+
+    override fun aliased(graph: String, label: String, aliases: String) =
+        "UPDATE ${catalog(graph)} SET details = JSON_MERGEPATCH(details, '{\"aliases\": $aliases}') WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 }
 
 class VectorQueryNodesSqliteTest : VectorQueryNodesContract() {
@@ -310,4 +340,7 @@ class VectorQueryNodesSqliteTest : VectorQueryNodesContract() {
     override fun dropCatalog(graph: String) = "DROP TABLE ${catalog(graph)}"
 
     override fun catalog(graph: String) = SqliteGraph(graph).catalog
+
+    override fun aliased(graph: String, label: String, aliases: String) =
+        "UPDATE ${catalog(graph)} SET details = json_set(details, '$.aliases', json('$aliases')) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 }

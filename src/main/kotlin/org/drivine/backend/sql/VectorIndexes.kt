@@ -54,8 +54,8 @@ internal data class VectorIndexes(val indexes: List<VectorIndexSpec>, val tables
          *
          * The read can't end a transaction open on [connection]: whether the catalog is there is asked first, of the store's own
          * catalog, which no such question fails, and on Postgres, where a statement that fails ends the transaction it is in, the
-         * read runs in a savepoint, rolled back to where it fails, so the failure is the statement's alone. Oracle and SQLite roll
-         * back only the statement that failed.
+         * read runs in a savepoint, rolled back to and released where it fails, so the failure is the statement's alone. Oracle
+         * and SQLite roll back only the statement that failed.
          */
         fun read(connection: Connection, type: DatabaseType, graph: String): VectorIndexes = when (type) {
             DatabaseType.POSTGRES -> savepointed(connection) { postgres(connection, graph) }
@@ -136,8 +136,9 @@ internal data class VectorIndexes(val indexes: List<VectorIndexSpec>, val tables
         }
 
         /**
-         * [read], in a savepoint where [connection] is in a transaction, rolled back to where the read fails, so the transaction
-         * goes on; the failure is still thrown, as the statement's.
+         * [read], in a savepoint where [connection] is in a transaction, rolled back to and released where the read fails, so the
+         * transaction goes on, holding no savepoint of it; the failure is still thrown, as the statement's. As
+         * `JdbcConnection.withinSavepoint` runs schema DDL.
          */
         private fun <T> savepointed(connection: Connection, read: () -> T): T {
             if (connection.autoCommit) return read()
@@ -145,7 +146,7 @@ internal data class VectorIndexes(val indexes: List<VectorIndexSpec>, val tables
             val found = try {
                 read()
             } catch (e: Exception) {
-                runCatching { connection.rollback(savepoint) }.exceptionOrNull()?.let(e::addSuppressed)
+                runCatching { connection.rollback(savepoint); connection.releaseSavepoint(savepoint) }.exceptionOrNull()?.let(e::addSuppressed)
                 throw e
             }
             connection.releaseSavepoint(savepoint)

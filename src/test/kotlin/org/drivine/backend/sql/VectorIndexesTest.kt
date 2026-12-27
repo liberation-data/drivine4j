@@ -3,11 +3,19 @@ package org.drivine.backend.sql
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import org.drivine.connection.DatabaseType
 import org.drivine.schema.SimilarityFunction
 import org.drivine.schema.VectorIndexSpec
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.Mockito
+import org.mockito.Mockito.`when`
 import org.slf4j.LoggerFactory
+import java.sql.Connection
+import java.sql.SQLException
+import java.sql.Savepoint
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -145,5 +153,31 @@ class VectorIndexesTest {
         } finally {
             logger.detachAppender(appender)
         }
+    }
+
+    @Test
+    fun `on Postgres in a transaction a read that fails is rolled back to its savepoint, which is released, and the failure thrown`() {
+        val savepoint = Mockito.mock(Savepoint::class.java)
+        val connection = Mockito.mock(Connection::class.java)
+        `when`(connection.autoCommit).thenReturn(false)
+        `when`(connection.setSavepoint()).thenReturn(savepoint)
+        `when`(connection.prepareStatement(anyString())).thenThrow(SQLException("the catalog can't be read"))
+        assertEquals("the catalog can't be read", assertFailsWith<SQLException> { VectorIndexes.read(connection, DatabaseType.POSTGRES, "g") }.message)
+        val order = Mockito.inOrder(connection)
+        order.verify(connection).setSavepoint()
+        order.verify(connection).rollback(savepoint)
+        order.verify(connection).releaseSavepoint(savepoint)
+        Mockito.verify(connection, Mockito.never()).rollback()
+        Mockito.verify(connection, Mockito.never()).commit()
+    }
+
+    @Test
+    fun `on Postgres outside a transaction the read takes no savepoint`() {
+        val connection = Mockito.mock(Connection::class.java)
+        `when`(connection.autoCommit).thenReturn(true)
+        `when`(connection.prepareStatement(anyString())).thenThrow(SQLException("the catalog can't be read"))
+        assertFailsWith<SQLException> { VectorIndexes.read(connection, DatabaseType.POSTGRES, "g") }
+        Mockito.verify(connection, Mockito.never()).setSavepoint()
+        Mockito.verify(connection, Mockito.never()).rollback()
     }
 }
