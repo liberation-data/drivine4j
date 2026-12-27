@@ -595,15 +595,7 @@ class JdbcConnection(
      * plain (#845). Outside one, [block] runs as it is. The savepoint is taken after anything set before it, which its
      * rollback then leaves as it was.
      */
-    internal fun <T> withinSavepoint(block: () -> T): T {
-        val savepoint = if (!connection.autoCommit) connection.setSavepoint() else null
-        try {
-            return block().also { savepoint?.let { runCatching { connection.releaseSavepoint(it) } } }
-        } catch (e: Exception) {
-            savepoint?.let { runCatching { connection.rollback(it); connection.releaseSavepoint(it) }.exceptionOrNull()?.let(e::addSuppressed) }
-            throw e
-        }
-    }
+    internal fun <T> withinSavepoint(block: () -> T): T = connection.withinSavepoint(block)
 
     /**
      * Runs [block] on the driver's own connection, which [query] runs statements on: for SQLite's search through a full-text
@@ -700,4 +692,20 @@ internal fun graphRefusal(type: DatabaseType, graphName: String): String? = when
     DatabaseType.POSTGRES -> PostgresGraph.refusal(graphName)
     DatabaseType.SQLITE -> SqliteGraph.refusal(graphName)
     else -> null
+}
+
+/**
+ * Runs [block] within a savepoint of its own where this connection commits nothing of itself, rolled back to and released
+ * where it fails, so a transaction on Postgres, which a statement that fails ends, goes on, holding no savepoint of it; the
+ * failure is still thrown. Outside one, [block] runs as it is. As schema DDL runs ([JdbcConnection.withinSavepoint]) and the
+ * read of a graph's vector indexes (`org.drivine.backend.sql.VectorIndexes`).
+ */
+internal fun <T> java.sql.Connection.withinSavepoint(block: () -> T): T {
+    val savepoint = if (!autoCommit) setSavepoint() else null
+    try {
+        return block().also { savepoint?.let { runCatching { releaseSavepoint(it) } } }
+    } catch (e: Exception) {
+        savepoint?.let { runCatching { rollback(it); releaseSavepoint(it) }.exceptionOrNull()?.let(e::addSuppressed) }
+        throw e
+    }
 }

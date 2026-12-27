@@ -65,9 +65,9 @@ abstract class VectorQueryNodesContract {
     abstract fun aliased(graph: String, label: String, aliases: String): String
 
     protected lateinit var graph: String
-    private lateinit var holder: TransactionContextHolder
+    protected lateinit var holder: TransactionContextHolder
     protected lateinit var pm: PersistenceManager
-    private lateinit var transactional: PersistenceManager
+    protected lateinit var transactional: PersistenceManager
 
     @BeforeEach
     fun start() {
@@ -317,6 +317,32 @@ class VectorQueryNodesOracleTest : VectorQueryNodesContract() {
 
     override fun aliased(graph: String, label: String, aliases: String) =
         "UPDATE ${catalog(graph)} SET details = JSON_MERGEPATCH(details, '{\"aliases\": $aliases}') WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
+
+    /**
+     * The thin driver sets a session's sort by the JVM's locale, a language's for one of Germany, which puts "a_vec" before
+     * "B_vec": the records are still read byte by byte, so a search finds the same index on any JVM.
+     */
+    @Test
+    fun `an alias two records carry is found on the record read first byte by byte, whatever the session's sort`() {
+        pm.indexes.ensure(VectorIndexSpec("Alpha", "embedding", 3, name = "a_vec"))
+        pm.indexes.ensure(VectorIndexSpec("Beta", "embedding", 3, name = "B_vec"))
+        sql(aliased(graph, "Alpha", "[\"shared\"]"))
+        sql(aliased(graph, "Beta", "[\"shared\"]"))
+        cypher("CREATE (:Alpha {id: 'alpha', embedding: [1.0, 0.0, 0.0]}), (:Beta {id: 'beta', embedding: [1.0, 0.0, 0.0]})")
+        fun session(statement: String) = transactional.execute(QuerySpecification.withStatement(sqlStatement(statement)))
+        Transactions(holder).transaction {
+            val sort = transactional.query(
+                QuerySpecification.withStatement(sqlStatement("SELECT value FROM nls_session_parameters WHERE parameter = 'NLS_SORT'"))
+                    .transform(String::class.java),
+            ).single()
+            session("ALTER SESSION SET NLS_SORT = GERMAN")
+            try {
+                assertEquals(listOf("beta"), search("'shared'", on = transactional).map { it.first })
+            } finally {
+                session("ALTER SESSION SET NLS_SORT = $sort")
+            }
+        }
+    }
 }
 
 class VectorQueryNodesSqliteTest : VectorQueryNodesContract() {

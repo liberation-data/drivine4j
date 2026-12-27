@@ -40,6 +40,8 @@ class VectorIndexesTest {
     fun `a statement is read for only where it names the procedure, in any case`() {
         assertTrue(VectorIndexes.searched("CALL db.index.vector.queryNodes('i', 2, \$v) YIELD node RETURN node"))
         assertTrue(VectorIndexes.searched("call DB.INDEX.VECTOR.QUERYNODES('i', 2, \$v)"))
+        // The compiler reads a backticked name, or one spaced about its dots, as the procedure: the name's last part is still there.
+        assertTrue(VectorIndexes.searched("CALL `db`.index . vector.`queryNodes`('i', 2, \$v) YIELD node RETURN node"))
         assertFalse(VectorIndexes.searched("MATCH (n) RETURN n"))
     }
 

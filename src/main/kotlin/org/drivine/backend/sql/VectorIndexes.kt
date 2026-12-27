@@ -3,6 +3,7 @@ package org.drivine.backend.sql
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.drivine.backend.sqlite.SqliteVectorIndexes
 import org.drivine.connection.DatabaseType
+import org.drivine.connection.withinSavepoint
 import org.drivine.cypher.store.ddl.OracleDdl
 import org.drivine.cypher.store.ddl.PostgresDdl
 import org.drivine.cypher.store.ddl.SqliteDdl
@@ -58,7 +59,7 @@ internal data class VectorIndexes(val indexes: List<VectorIndexSpec>, val tables
          * and SQLite roll back only the statement that failed.
          */
         fun read(connection: Connection, type: DatabaseType, graph: String): VectorIndexes = when (type) {
-            DatabaseType.POSTGRES -> savepointed(connection) { postgres(connection, graph) }
+            DatabaseType.POSTGRES -> connection.withinSavepoint { postgres(connection, graph) }
             DatabaseType.ORACLE -> oracle(connection, graph)
             DatabaseType.SQLITE -> sqlite(connection, graph)
             else -> NONE
@@ -133,24 +134,6 @@ internal data class VectorIndexes(val indexes: List<VectorIndexSpec>, val tables
                     }
                 }
             }
-        }
-
-        /**
-         * [read], in a savepoint where [connection] is in a transaction, rolled back to and released where the read fails, so the
-         * transaction goes on, holding no savepoint of it; the failure is still thrown, as the statement's. As
-         * `JdbcConnection.withinSavepoint` runs schema DDL.
-         */
-        private fun <T> savepointed(connection: Connection, read: () -> T): T {
-            if (connection.autoCommit) return read()
-            val savepoint = connection.setSavepoint()
-            val found = try {
-                read()
-            } catch (e: Exception) {
-                runCatching { connection.rollback(savepoint); connection.releaseSavepoint(savepoint) }.exceptionOrNull()?.let(e::addSuppressed)
-                throw e
-            }
-            connection.releaseSavepoint(savepoint)
-            return found
         }
 
         /**
