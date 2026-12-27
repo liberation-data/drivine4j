@@ -26,10 +26,18 @@ import kotlin.test.assertTrue
  */
 class VectorIndexesTest {
 
+    /** A record of [label], its details written of [dimensions], JSON, [similarity], a name, and [aliases], each left out where null. */
     private fun record(
         label: String?, name: String? = null, aliases: List<String>? = null, dimensions: String? = "3", similarity: String? = "COSINE",
         properties: String? = "[\"embedding\"]", table: String? = null,
-    ) = VectorIndexes.Record(name, label, properties, dimensions, similarity, aliases?.joinToString(",", "[", "]") { "\"$it\"" }, table)
+    ): VectorIndexes.Record {
+        val details = listOfNotNull(
+            dimensions?.let { "\"dimensions\": $it" },
+            similarity?.let { "\"similarity\": \"$it\"" },
+            aliases?.let { list -> "\"aliases\": " + list.joinToString(",", "[", "]") { "\"$it\"" } },
+        ).joinToString(", ", "{", "}")
+        return VectorIndexes.Record(name, label, properties, details, table)
+    }
 
     private fun names(indexes: VectorIndexes) = indexes.indexes.map { it.effectiveName }
 
@@ -64,18 +72,6 @@ class VectorIndexesTest {
         assertEquals(listOf("Chunk_embedding_vector", "Blank_embedding_vector", "plain_vec"), names(found))
         assertNull(found.indexes[0].name)
         assertEquals(SimilarityFunction.COSINE, found.indexes[2].similarity)
-    }
-
-    @Test
-    fun `a size is a whole number, written as a number or its text`() {
-        assertEquals(8, VectorIndexes.whole("8"))
-        assertEquals(8, VectorIndexes.whole(" 8 "))
-        assertEquals(8, VectorIndexes.whole("8.0"))
-        assertNull(VectorIndexes.whole("8.5"))
-        assertNull(VectorIndexes.whole("eight"))
-        assertNull(VectorIndexes.whole(""))
-        assertNull(VectorIndexes.whole(null))
-        assertEquals(listOf(8), VectorIndexes.of(listOf(record("Chunk", dimensions = "8.0")), "g").indexes.map { it.dimensions })
     }
 
     @Test
@@ -133,16 +129,110 @@ class VectorIndexesTest {
         assertEquals(listOf("good_vec", "null_embedding_vector"), names(found))
     }
 
-    @Test
-    fun `aliases or properties that aren't JSON are read as none`() {
-        val found = VectorIndexes.of(listOf(VectorIndexes.Record("a_vec", "A", "[\"embedding\"]", "3", "COSINE", "not json"), VectorIndexes.Record("b_vec", "B", "embedding", "3", "COSINE", null)), "g")
-        assertEquals(listOf("a_vec"), names(found))
-    }
+    /** What a record is given as: its size, similarity and aliases; or, where null, left out. */
+    private data class Given(val dimensions: Int, val similarity: SimilarityFunction = SimilarityFunction.COSINE, val aliases: List<String> = emptyList())
 
+    /**
+     * Every odd value a record's JSON may hold, read alike on every store, as each reads only the record's text and [VectorIndexes.parse]
+     * reads its JSON: the store tests of `VectorQueryNodesContract` prove each store's text, this its reading. Each row is its
+     * details, its properties, and what it is given as, or null where it is left out, a search of it refused as of an index not made.
+     */
     @Test
-    fun `aliases that are a map, not a list, are read as none, as Drivine for TypeScript and drivine-python read them`() {
-        val found = VectorIndexes.of(listOf(VectorIndexes.Record("a_vec", "A", "[\"embedding\"]", "3", "COSINE", "{\"x\": \"a_alias\"}")), "g")
-        assertEquals(listOf("a_vec"), names(found))
+    fun `a record's properties and details are read by one rule for every store`() {
+        val embedding = "[\"embedding\"]"
+        val rows: List<Triple<String?, String?, Given?>> = listOf(
+            // The similarity: no key or null is cosine; a name exactly; anything else is one Drivine doesn't know.
+            Triple("""{"dimensions": 3, "similarity": "COSINE"}""", embedding, Given(3)),
+            Triple("""{"dimensions": 3, "similarity": "EUCLIDEAN"}""", embedding, Given(3, SimilarityFunction.EUCLIDEAN)),
+            Triple("""{"dimensions": 3}""", embedding, Given(3)),
+            Triple("""{"dimensions": 3, "similarity": null}""", embedding, Given(3)),
+            Triple("""{"dimensions": 3, "similarity": ""}""", embedding, null),
+            Triple("""{"dimensions": 3, "similarity": " "}""", embedding, null),
+            Triple("""{"dimensions": 3, "similarity": "cosine"}""", embedding, null),
+            Triple("""{"dimensions": 3, "similarity": " COSINE"}""", embedding, null),
+            Triple("""{"dimensions": 3, "similarity": "DOT"}""", embedding, null),
+            Triple("""{"dimensions": 3, "similarity": 1}""", embedding, null),
+            Triple("""{"dimensions": 3, "similarity": true}""", embedding, null),
+            Triple("""{"dimensions": 3, "similarity": ["COSINE"]}""", embedding, null),
+            Triple("""{"dimensions": 3, "similarity": {"name": "COSINE"}}""", embedding, null),
+            // The size: a whole number from 1 to Int's last, a JSON number or a string of one.
+            Triple("""{"dimensions": 3.0}""", embedding, Given(3)),
+            Triple("""{"dimensions": 3e0}""", embedding, Given(3)),
+            Triple("""{"dimensions": 2147483647}""", embedding, Given(Int.MAX_VALUE)),
+            Triple("""{"dimensions": "3"}""", embedding, Given(3)),
+            Triple("""{"dimensions": " 3 "}""", embedding, Given(3)),
+            Triple("""{"dimensions": "3.0"}""", embedding, Given(3)),
+            Triple("""{"dimensions": 1e2}""", embedding, Given(100)),
+            Triple("""{"dimensions": "1e2"}""", embedding, Given(100)),
+            Triple("""{"dimensions": "+3"}""", embedding, Given(3)),
+            Triple("""{"dimensions": ".5e1"}""", embedding, Given(5)),
+            Triple("""{"dimensions": "3."}""", embedding, Given(3)),
+            Triple("""{"dimensions": 3.5}""", embedding, null),
+            Triple("""{"dimensions": 3.0000000000000000001}""", embedding, null),
+            Triple("""{"dimensions": "3.0000000000000000001"}""", embedding, null),
+            Triple("""{"dimensions": 2147483648}""", embedding, null),
+            Triple("""{"dimensions": 1e1000000}""", embedding, null),
+            Triple("""{"dimensions": 0}""", embedding, null),
+            Triple("""{"dimensions": -3}""", embedding, null),
+            Triple("""{"dimensions": "3.5"}""", embedding, null),
+            Triple("""{"dimensions": "three"}""", embedding, null),
+            Triple("""{"dimensions": "0x10"}""", embedding, null),
+            Triple("""{"dimensions": "3 3"}""", embedding, null),
+            Triple("""{"dimensions": "\u0663"}""", embedding, null),
+            Triple("""{"dimensions": "-3"}""", embedding, null),
+            Triple("""{"dimensions": "0"}""", embedding, null),
+            Triple("""{"dimensions": ""}""", embedding, null),
+            Triple("""{"dimensions": true}""", embedding, null),
+            Triple("""{"dimensions": false}""", embedding, null),
+            Triple("""{"dimensions": null}""", embedding, null),
+            Triple("""{"dimensions": [3]}""", embedding, null),
+            Triple("""{"dimensions": {"n": 3}}""", embedding, null),
+            Triple("""{"similarity": "COSINE"}""", embedding, null),
+            // The aliases: a list's strings, but for blank ones; anything else is none.
+            Triple("""{"dimensions": 3, "aliases": ["a", " ", "", 1, null, true, ["b"], {"c": "d"}, "e"]}""", embedding, Given(3, aliases = listOf("a", "e"))),
+            Triple("""{"dimensions": 3, "aliases": {"x": "a"}}""", embedding, Given(3)),
+            Triple("""{"dimensions": 3, "aliases": "a"}""", embedding, Given(3)),
+            Triple("""{"dimensions": 3, "aliases": null}""", embedding, Given(3)),
+            Triple("""{"dimensions": 3, "aliases": "[\"a\"]"}""", embedding, Given(3)),
+            // The details: JSON other than a map, or text that isn't JSON, are a map of no keys, so give no size.
+            Triple("not json", embedding, null),
+            Triple("", embedding, null),
+            Triple(null, embedding, null),
+            Triple("null", embedding, null),
+            Triple("3", embedding, null),
+            Triple("""[{"dimensions": 3}]""", embedding, null),
+            Triple("""{"dimensions": 3} and more""", embedding, null),
+            Triple("""{"dimensions": 3, "dimensions": 4}""", embedding, Given(4)),
+            // The properties: a JSON list of exactly one string.
+            Triple("""{"dimensions": 3}""", "[\"a\", \"b\"]", null),
+            Triple("""{"dimensions": 3}""", "[]", null),
+            Triple("""{"dimensions": 3}""", "[1]", null),
+            Triple("""{"dimensions": 3}""", "[null]", null),
+            Triple("""{"dimensions": 3}""", "\"embedding\"", null),
+            Triple("""{"dimensions": 3}""", "embedding", null),
+            Triple("""{"dimensions": 3}""", "{\"p\": \"embedding\"}", null),
+            Triple("""{"dimensions": 3}""", null, null),
+        )
+        rows.forEach { (details, properties, expected) ->
+            // A record taken is given by its own name and each alias; one left out still holds its name, so another's alias of it
+            // isn't given.
+            val found = VectorIndexes.of(
+                listOf(VectorIndexes.Record("x_vec", "X", properties, details), record("Good", "good_vec", listOf("x_vec"))),
+                "table",
+            )
+            val given = found.indexes.filter { it.label == "X" }
+            val case = "details $details, properties $properties"
+            if (expected == null) {
+                assertEquals(emptyList(), given, case)
+                assertEquals(listOf("good_vec"), names(found), case)
+            } else {
+                assertEquals(
+                    (listOf("x_vec") + expected.aliases).map { VectorIndexSpec("X", "embedding", expected.dimensions, expected.similarity, it) },
+                    given,
+                    case,
+                )
+            }
+        }
     }
 
     @Test

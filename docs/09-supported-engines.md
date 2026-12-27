@@ -610,10 +610,14 @@ of the label. Graph Bench's hand-written 1-hop walk, at 100,000 people, went fro
   `db.index.vector.queryNodes` finds the index by its name or an alias in the catalog, such as the
   name Neo4j's `CREATE VECTOR INDEX` gave it, read for each statement that calls it, on the
   statement's connection; a graph with no catalog has no index to find. Of two records that answer
-  to a name, a record's own name comes first, then the first by name. A record of no size, or whose
-  similarity Drivine doesn't know, is left out, so that index is refused as not made; of a
-  similarity, a warning is logged once. A record left out still holds its name, or unnamed its
-  default one, so another record's alias of that name doesn't answer for it.
+  to a name, a record's own name comes first, then the first by name. Each store reads the record's
+  details as their JSON text, and Drivine reads that JSON by one rule on every store, as Drivine for
+  TypeScript reads it: a size is a whole number above none, written as a number or as numeric text;
+  a similarity is `COSINE` or `EUCLIDEAN` exactly, and none (no key, or null) is `COSINE`; aliases
+  are the strings of a list. A record of no size, or whose similarity Drivine doesn't know, or whose
+  details aren't JSON, is left out, so that index is refused as not made; of a similarity, a warning
+  is logged once. A record left out still holds its name, or unnamed its default one, so another
+  record's alias of that name doesn't answer for it.
 - A full-text index is a table of the indexed text beside the nodes, with an Oracle Text index over
   it. `loadMatching` reads words, a `"phrase"`, `+must`, `-not` and a `prefix*`. A word is a run of
   letters as Unicode's Alphabetic holds them (with the vowel signs of Indic scripts), decimal digits
@@ -1172,9 +1176,10 @@ There is no migration, as SQLite cannot change a table's key in place.
   is right whatever the queue holds. It first catches the table up, as a full-text search does (below), and where it
   can't, it runs as it is, only slower. A vector of another size than the index's, a record alone, or a table dropped by
   hand measures every node's JSON. Compiled Cypher's `db.index.vector.queryNodes` finds the index by its name or an alias
-  in the catalog, and reads its table the same way, catching nothing up. A record of no size, or whose similarity Drivine
-  doesn't know, is left out, so that index is refused as not made; of a similarity, a warning is logged once. A record left
-  out still holds its name, or unnamed its default one, so another record's alias of that name doesn't answer for it. A
+  in the catalog, and reads its table the same way, catching nothing up. The record is read by the same rules as on
+  Oracle, from its details' text: details that aren't JSON, which only SQLite keeps, leave the record out, not fail the
+  search. A record left out still holds its name, or unnamed its default one, so another record's alias of that name
+  doesn't answer for it. A
   search among ids (`loadNearestAmong`) still reads each root's JSON. `loadMatching` scores by BM25, as Postgres does. A full-text index is an FTS5
   table of each node's words, which the node table's triggers keep, SQL alone, so a store a plain
   `sqlite3` writes is kept too (SQLite 3.43 or later, built with FTS5, for every library and tool

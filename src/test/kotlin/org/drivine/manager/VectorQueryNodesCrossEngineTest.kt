@@ -67,6 +67,9 @@ abstract class VectorQueryNodesContract {
     /** The SQL that records [value], JSON, as the [key] of the details of the vector index of [label] in the catalog of [graph]. */
     abstract fun detailed(graph: String, label: String, key: String, value: String): String
 
+    /** The SQL that removes the [key] of the details of the vector index of [label] in the catalog of [graph]. */
+    abstract fun undetailed(graph: String, label: String, key: String): String
+
     protected lateinit var graph: String
     protected lateinit var holder: TransactionContextHolder
     protected lateinit var pm: PersistenceManager
@@ -246,6 +249,15 @@ abstract class VectorQueryNodesContract {
     }
 
     @Test
+    fun `searches an index whose record names no similarity by cosine, not refuses it`() {
+        // A record an earlier version wrote, or one written by hand, may leave the similarity out.
+        pm.indexes.ensure(VectorIndexSpec("Chunk", "embedding", 3))
+        cypher(CHUNKS)
+        sql(undetailed(graph, "Chunk", "similarity"))
+        assertScored(listOf("a" to 1.0, "c" to 0.8), search("'Chunk_embedding_vector'"))
+    }
+
+    @Test
     fun `refuses an index whose record's similarity is empty text, as one not made, not measured by cosine`() {
         // Oracle reads JSON's "" as null, which is a record of no similarity, measured by cosine.
         pm.indexes.ensure(VectorIndexSpec("Chunk", "embedding", 3))
@@ -318,6 +330,9 @@ class VectorQueryNodesPostgresTest : VectorQueryNodesContract() {
     override fun detailed(graph: String, label: String, key: String, value: String) =
         "UPDATE ${catalog(graph)} SET details = jsonb_set(details, '{$key}', '$value'::jsonb) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 
+    override fun undetailed(graph: String, label: String, key: String) =
+        "UPDATE ${catalog(graph)} SET details = details - '$key' WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
+
     @Test
     fun `finds an index whose HNSW index was dropped through its record, and measures every node of the label`() {
         pm.indexes.ensure(VectorIndexSpec("Chunk", "embedding", 3))
@@ -364,6 +379,9 @@ class VectorQueryNodesOracleTest : VectorQueryNodesContract() {
 
     override fun detailed(graph: String, label: String, key: String, value: String) =
         "UPDATE ${catalog(graph)} SET details = JSON_MERGEPATCH(details, '{\"$key\": $value}') WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
+
+    override fun undetailed(graph: String, label: String, key: String) =
+        "UPDATE ${catalog(graph)} SET details = JSON_TRANSFORM(details, REMOVE '$.$key') WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 
     /**
      * The thin driver sets a session's sort by the JVM's locale, a language's for one of Germany, which puts "a_vec" before
@@ -419,6 +437,9 @@ class VectorQueryNodesSqliteTest : VectorQueryNodesContract() {
 
     override fun detailed(graph: String, label: String, key: String, value: String) =
         "UPDATE ${catalog(graph)} SET details = json_set(details, '$.$key', json('$value')) WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
+
+    override fun undetailed(graph: String, label: String, key: String) =
+        "UPDATE ${catalog(graph)} SET details = json_remove(details, '$.$key') WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 
     /** Only SQLite keeps details that aren't JSON: the record is left out, and every other search of the graph goes on. */
     @Test
