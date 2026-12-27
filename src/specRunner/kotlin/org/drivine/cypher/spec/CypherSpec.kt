@@ -8,6 +8,8 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import org.drivine.connection.DatabaseType
+import org.drivine.schema.SimilarityFunction
+import org.drivine.schema.VectorIndexSpec
 import org.junit.jupiter.api.DynamicTest
 import kotlin.test.assertEquals
 import kotlin.test.fail
@@ -19,8 +21,6 @@ import kotlin.test.fail
  * Published in drivine4j's test-jar (classifier `tests`), with the spec's files a store of any kind can be held to, so
  * a store Drivine reaches by a `ConnectionProvider` of its own is run against the same cases: see [CypherSpecHarness].
  */
-// vector.yaml's `indexes`, which no runner here makes: a host function's case pairs its cases (HostSpecTest).
-@JsonIgnoreProperties("indexes")
 data class CypherSpec(
     /** The spec file, in `src/test/resources/cypher`, this was read from. */
     @JsonIgnore val file: String = "",
@@ -28,9 +28,24 @@ data class CypherSpec(
     val label: String? = null,
     /** The Cypher that writes the graph each case starts from. */
     val graph: String? = null,
+    /**
+     * In vector.yaml, the indexes each case searches by name, each as the schema API's spec has it: `kind`, `label`,
+     * `properties`, `name` and `options`, which a runner makes before the file's cases (SqliteVectorSpecSideTableTest).
+     */
+    val indexes: List<Map<String, Any?>> = emptyList(),
     val cases: List<Case> = emptyList(),
 ) {
     data class Case(val name: String, val description: String? = null, val steps: List<Step>)
+
+    /** The vector indexes of [indexes], as the schema API ensures them, each under its `name`. */
+    fun vectorIndexes(): List<VectorIndexSpec> = indexes.map { index ->
+        require(index["kind"] == "VECTOR_INDEX") { "$file makes vector indexes alone, not ${index["kind"]}" }
+        val options = index["options"] as Map<*, *>
+        VectorIndexSpec(
+            index["label"] as String, (index["properties"] as List<*>).single() as String, (options["dimensions"] as Number).toInt(),
+            SimilarityFunction.valueOf(options["similarity"] as String), index["name"] as String,
+        )
+    }
 
     // A step's `today`, in vector.yaml, says what a store gives until an issue's fix lands, and is not read.
     @JsonIgnoreProperties("today")

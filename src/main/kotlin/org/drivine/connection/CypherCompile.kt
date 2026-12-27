@@ -16,6 +16,7 @@ import org.drivine.cypher.sql.SqliteCypherCompiler
 import org.drivine.cypher.store.StoreValues
 import org.drivine.cypher.store.ddl.PostgresDdl
 import org.drivine.query.JdbcParameterCoercer
+import org.drivine.schema.VectorIndexSpec
 
 /**
  * A Cypher statement compiled to a SQL store's statement over a graph's tables, as [JdbcConnection] runs it: the one
@@ -72,9 +73,23 @@ internal object CypherCompile {
     private fun callsCasing(graph: String, compiler: OracleCypherCompiler, compiled: CompiledCypher): Boolean =
         compiler.callsStoredCasing && OracleCypherCompiler.casingNames(graph).all.any { calls(compiled, it) }
 
-    /** Its text values are JSON: see JdbcResultMapper.sqliteRows. */
-    fun sqlite(graph: String, cypher: String, parameters: Map<String, Any?>, typed: Boolean = false): CompiledCypher = refusing {
-        SqliteCypherCompiler(graph, JacksonEncoder).compile(cypher, drained(parameters), typed).let { it.copy(sql = "${SqliteSql.JSON_ROWS}\n${it.sql}") }
+    /**
+     * Its text values are JSON: see JdbcResultMapper.sqliteRows. [vectorIndexes] are the graph's vector indexes, which
+     * `db.index.vector.queryNodes` searches by name, and [vectorTables] the side table of packed embeddings each one's record
+     * names, by the index's name, which the search then reads (liberation-data/drivine-cypher-spec#834); an index not named
+     * there is searched by each node's JSON.
+     */
+    fun sqlite(
+        graph: String,
+        cypher: String,
+        parameters: Map<String, Any?>,
+        typed: Boolean = false,
+        vectorIndexes: List<VectorIndexSpec> = emptyList(),
+        vectorTables: Map<String, String> = emptyMap(),
+    ): CompiledCypher = refusing {
+        SqliteCypherCompiler(graph, JacksonEncoder)
+            .apply { this.vectorIndexes = vectorIndexes; this.vectorTables = vectorTables }
+            .compile(cypher, drained(parameters), typed).let { it.copy(sql = "${SqliteSql.JSON_ROWS}\n${it.sql}") }
     }
 
     /**

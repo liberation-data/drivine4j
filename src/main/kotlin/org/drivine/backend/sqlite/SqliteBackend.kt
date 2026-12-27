@@ -1,7 +1,6 @@
 package org.drivine.backend.sqlite
 
 import org.drivine.manager.AmongNeighbours
-import org.drivine.backend.sql.storedProperty
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.drivine.annotation.Direction
 import org.drivine.backend.GraphStatement
@@ -12,6 +11,9 @@ import org.drivine.backend.sql.under
 import org.drivine.cypher.api.FullTextSearch
 import org.drivine.cypher.api.GraphOptions
 import org.drivine.cypher.api.SearchStore
+import org.drivine.cypher.api.VectorIndex
+import org.drivine.backend.sql.SqlGraph
+import org.drivine.schema.SchemaItemKind
 import org.drivine.manager.PersistenceManager
 import org.drivine.manager.onOneConnection
 import org.drivine.query.QuerySpecification
@@ -30,8 +32,9 @@ import java.sql.SQLException
  * out, which a function Drivine registers on each connection carries out here (see
  * [SqliteWriteFunction]).
  *
- * A vector search measures every node it may find: SQLite has no vector index. A full-text search reads its index's FTS5
- * table where the index is made, caught up first in the search's own snapshot (see [SqliteIndexedSearch]). Everything an
+ * A vector search measures every node it may find, through its index's side table of packed embeddings where the index is
+ * made, and a full-text search reads its index's FTS5 table where the index is made, each caught up first in the search's
+ * own snapshot (see [SqliteIndexedSearch]). Everything an
  * object manager asks of a store is here.
  */
 internal class SqliteBackend(private val persistenceManager: PersistenceManager, objectMapper: ObjectMapper) : SqlBackend<SqliteSelect>(objectMapper) {
@@ -52,17 +55,45 @@ internal class SqliteBackend(private val persistenceManager: PersistenceManager,
 
     // ----- Searching -----
 
-    /** What the search measures is the nearest searchK, every node of the root's labels being measured, and of what is left of them topK come back. */
+    /**
+     * What the search measures is the nearest searchK, every node of the root's labels being measured, and of what is left of
+     * them topK come back, as the shared module plans it. Where the catalog's record of the index names its side table of
+     * packed embeddings (liberation-data/drivine-cypher-spec#834), the search reads it, catching it up first in the search's
+     * own snapshot, as a full-text search catches up its FTS5 table; where it can't catch it up, the same statement runs as it
+     * is, measuring each node queued since by its JSON (see [SqliteIndexedSearch]).
+     */
     override fun nearest(
         graphClass: Class<*>, property: String?, query: GraphQuerySpec<*>?, vector: List<Float>,
         topK: Int, threshold: Double?, searchK: Int?, partitionLabel: String?,
     ): ScoredSearchPlan {
         val select = select(graphClass)
         val index = VectorIndexResolver.resolve(select.rootFragment, property, "_", "_", partitionLabel = partitionLabel)
-        val candidates = select.nearestTo(index.storedProperty, index.similarity, partitionLabel, vector, searchK ?: topK)
-        val statement = select.scored(candidates, listOfNotNull(query?.let { select.predicate(it.conditions) }), threshold, topK.takeIf { searchK != null })
-        return ScoredSearchPlan(statement.statement, statement.bindings, topK, searchK ?: topK, statement.language)
+        val planned = select.nearestTo(index.property, index.similarity, partitionLabel, vector, topK, searchK, vectorIndex(index.label, index.property))
+        val statement = select.scored(planned.sql!!, listOfNotNull(query?.let { select.predicate(it.conditions) }), threshold, topK.takeIf { searchK != null })
+        val plan = ScoredSearchPlan(statement.statement, statement.bindings, topK, searchK ?: topK, statement.language)
+        val behind = planned.behind ?: return plan
+        // The statement is right without the catch-up, so where the catch-up can't write it runs as it is.
+        val search = SqliteIndexedSearch(behind, planned.catchUp, plan.spec(), plan.spec(), ::cannotWrite)
+        return plan.copy(run = { persistenceManager.onOneConnection(plan.spec(), search::rows) ?: persistenceManager.query(plan.spec()) })
     }
+
+    /**
+     * What the catalog records of the vector index on [label]'s [property]: the size of embeddings it was made for, and its
+     * side table, the record's `object_name`, where the table and its queue are there. A record an earlier version made, of
+     * form 2, the record alone, names none, nor does one whose table was dropped by hand: the search then measures each node's
+     * JSON. Nothing where no index is recorded.
+     */
+    private fun vectorIndex(label: String, property: String): VectorIndex = persistenceManager.query(
+        QuerySpecification
+            .withStatement(
+                sqlStatement(
+                    "${SqliteSql.JSON_ROWS}\nSELECT json_object('dimensions', CAST(c.details ->> '$.dimensions' AS INTEGER), 'table', ${SqliteVectorIndexes.table("c")}) " +
+                        "AS result FROM ${graph.catalog} c WHERE c.kind = \$kind AND c.label = \$label AND c.properties = \$properties",
+                ),
+            )
+            .bind(mapOf("kind" to SchemaItemKind.VECTOR_INDEX.name, "label" to label, "properties" to SqlGraph.json(listOf(property))))
+            .transform(Map::class.java),
+    ).firstOrNull()?.let { VectorIndex(dimensions = (it["dimensions"] as Number?)?.toInt(), table = it["table"] as String?) } ?: VectorIndex()
 
     /** Each root measures the others, as there is no index to ask: exact, and [searchK] has nothing to widen. */
     override fun nearestAmong(graphClass: Class<*>, property: String?, ids: List<String>, topK: Int, threshold: Double?, searchK: Int?, neighbours: AmongNeighbours): GraphStatement {

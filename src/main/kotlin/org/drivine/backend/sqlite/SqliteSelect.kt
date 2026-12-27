@@ -2,6 +2,7 @@ package org.drivine.backend.sqlite
 
 import org.drivine.manager.AmongNeighbours
 import org.drivine.cypher.api.VectorIndex
+import org.drivine.cypher.api.VectorPlan
 import org.drivine.query.grammar.VectorQuerySpec
 import org.drivine.cypher.store.ValueLayout
 import org.drivine.query.dsl.HavingCondition
@@ -441,18 +442,15 @@ internal class SqliteSelect(
     }
 
     /**
-     * The [nearest] nodes to [vector] by the embedding stored under [key]: every node of the root's labels,
-     * and [partitionLabel] when there is one, that holds an embedding of the vector's size is measured,
-     * so the answer is exact. SQLite has no vector index: the embeddings are read from the JSON arrays
-     * they are stored as, and measured by [SqliteSql.score].
+     * The nearest [searchK] (or [topK]) nodes to [vector] by the embedding under [property], as the shared module's
+     * `VectorSearch` plans them: every node of the root's labels, and [partitionLabel] when there is one, that holds an
+     * embedding of the vector's size is measured, so the answer is exact. Where [made] names the index's side table of packed
+     * embeddings (liberation-data/drivine-cypher-spec#834), and was made for vectors of this size, the nodes it holds are
+     * measured by their packed embeddings, and each node queued since by its JSON; the plan's `behind` and `catchUp` then
+     * bring the table up to date first (see [SqliteIndexedSearch]). Without it every node's JSON is measured.
      */
-    fun nearestTo(key: String, similarity: SimilarityFunction, partitionLabel: String?, vector: List<Float>, nearest: Int): String {
-        val has = listOfNotNull(SqliteSql.hasLabels("c", rootLabels() + listOfNotNull(partitionLabel)), SqliteSql.holdsEmbedding("c", key, vector.size))
-        return Query(
-            "${SqliteSql.columns("c")}, ${SqliteSql.score("c", key, similarity, scope.bound(vector))} AS score",
-            Table(graph.nodes, "c"), has, listOf("ORDER BY score DESC, c.nid", "LIMIT ${scope.bound(nearest)}"),
-        ).text()
-    }
+    fun nearestTo(property: String, similarity: SimilarityFunction, partitionLabel: String?, vector: List<Float>, topK: Int, searchK: Int?, made: VectorIndex): VectorPlan =
+        nearestPlan(SearchStore.SQLITE, graph.name, property, similarity, partitionLabel, vector, topK, searchK, made)
 
     /**
      * For each root among [ids] that holds the embedding [index] searches, its [topK] nearest among the
@@ -460,7 +458,7 @@ internal class SqliteSelect(
      * [org.drivine.backend.GraphBackend.nearestAmong].
      * The [ids] are each the JSON text a root holds its id as ([org.drivine.backend.sql.NodeIds]), found through the
      * index over the id, as a load finds one, and each root is given by its id's text, a temporal one's by its tag's.
-     * Each pair is scored by [SqliteSql.score], as [nearestTo] scores a node against a vector, and only
+     * Each pair is scored by `drivine_similarity`, as [nearestTo] scores a node against a vector, and only
      * the roots are measured, so the answer is exact. A pair whose embeddings differ in size has no
      * score, and is left out.
      *

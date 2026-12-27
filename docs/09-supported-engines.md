@@ -1154,8 +1154,15 @@ There is no migration, as SQLite cannot change a table's key in place.
 - A vector index is a side table of each node's embedding, packed, with a queue of the nodes written since it was last
   caught up, which the node table's triggers keep, SQL alone (liberation-data/drivine-cypher-spec#834). A vector index an
   earlier release made, a record alone, gains its table at the next `ensure`, in place, reported `AlreadyMatching`.
-  This release doesn't search through the table yet (liberation-data/drivine4j#1022): `loadNearest` measures every node
-  of the label, by its JSON, and is exact. `loadMatching` scores by BM25, as Postgres does. A full-text index is an FTS5
+  `loadNearest` measures every node of the label that holds an embedding of the vector's size, so it is exact: the nodes
+  the table holds by their packed embeddings, the query vector packed once, and each node written since by its JSON, so it
+  is right whatever the queue holds. It first catches the table up, as a full-text search does (below), and where it
+  can't, it runs as it is, only slower. A vector of another size than the index's, a record alone, or a table dropped by
+  hand measures every node's JSON. Compiled Cypher's `db.index.vector.queryNodes` finds the index by its name or an alias
+  in the catalog, and reads its table the same way, catching nothing up. A record of no size, or whose similarity Drivine
+  doesn't know, is left out, so that index is refused as not made; of a similarity, a warning is logged once. A record left
+  out still holds its name, or unnamed its default one, so another record's alias of that name doesn't answer for it. A
+  search among ids (`loadNearestAmong`) still reads each root's JSON. `loadMatching` scores by BM25, as Postgres does. A full-text index is an FTS5
   table of each node's words, which the node table's triggers keep, SQL alone, so a store a plain
   `sqlite3` writes is kept too (SQLite 3.43 or later, built with FTS5, for every library and tool
   that writes the store). A search through it reads each word's counts from the table, and scores

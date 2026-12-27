@@ -21,6 +21,7 @@ import org.drivine.cypher.sql.Temporals
 import org.drivine.cypher.store.LowerCopies
 import org.drivine.cypher.store.StoreValues
 import org.drivine.cypher.store.ValueLayout
+import org.drivine.cypher.store.ddl.SqliteDdl
 import org.drivine.mapper.JdbcResultMapper
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
@@ -146,19 +147,6 @@ class HostSpecTest {
          * Their steps pair nothing.
          */
         val UNPAIRED = setOf("drivine_host_version", "drivine_fts_words")
-
-        /**
-         * The functions whose pairs drivine4j can't compile yet, by the issue that lets it: vector.yaml's
-         * `db.index.vector.queryNodes`, which drivine4j compiles only once it gives the compiler the graph's vector indexes and
-         * their side tables (drivine4j#1013, #1022). Their steps are run all the same; the pairing is checked to fail, so the
-         * hold comes off once it passes. It passes only once [paired] compiles vector.yaml's steps with its `indexes`, which
-         * CypherSpec reads past now and [CypherCompile.sqlite] takes none of: the change that lets drivine4j give them gives
-         * them here too, or the hold stays on unseen.
-         */
-        val PAIRED_LATER = mapOf(
-            "drivine_vector_pack" to "liberation-data/drivine4j#1022",
-            "drivine_similarity" to "liberation-data/drivine4j#1022",
-        )
     }
 
     private val spec: Spec = ObjectMapper(YAMLFactory()).registerKotlinModule()
@@ -566,36 +554,39 @@ class HostSpecTest {
         // drivine_host_version's steps need no pair, as no compiled statement calls it: a case of them alone pairs none.
         if (case.pairs.isEmpty() && case.steps.all { it["function"] in UNPAIRED }) return
         require(case.pairs.isNotEmpty()) { "${case.name}: pairs no store case" }
+        // Each paired step with its file: vector.yaml's statements search the file's vector indexes by name.
         val paired = case.pairs.flatMap { (file, names) ->
             val cypher = CypherSpec.load(file)
-            names.map { name -> requireNotNull(cypher.cases.find { it.name == name }) { "${case.name}: $file has no case \"$name\"" } }
+            names.flatMap { name -> requireNotNull(cypher.cases.find { it.name == name }) { "${case.name}: $file has no case \"$name\"" }.steps.map { cypher to it } }
         }
-        fun compiled(store: String, compile: (String, Map<String, Any?>) -> CompiledCypher) = paired.flatMap { it.steps }.filter { it.runsOn(store) }
-            .mapNotNull { step -> runCatching { compile(step.cypher, expanded(step.parameters)) }.getOrNull() }
-        val sqlite by lazy { compiled("sqlite") { cypher, parameters -> CypherCompile.sqlite("g", cypher, parameters) } }
+        fun compiled(store: String, compile: (CypherSpec, String, Map<String, Any?>) -> CompiledCypher) = paired.filter { (_, step) -> step.runsOn(store) }
+            .mapNotNull { (file, step) -> runCatching { compile(file, step.cypher, expanded(step.parameters)) }.getOrNull() }
+        // On SQLite with each index's side table too, as a store made at this version records it (liberation-data/drivine-cypher-spec#834).
+        val sqlite by lazy {
+            compiled("sqlite") { file, cypher, parameters ->
+                val indexes = file.vectorIndexes()
+                val tables = indexes.associate { it.effectiveName to SqliteDdl("g").vectors(it.label, it.property) }
+                CypherCompile.sqlite("g", cypher, parameters, vectorIndexes = indexes, vectorTables = tables)
+            }
+        }
         case.steps.mapNotNull { it["function"] as String? }.distinct().filter { it !in UNPAIRED }.forEach { function ->
             val calls: (String) -> Boolean = if (function == "regexp") ::holdsRegexp else { sql -> "$function(" in sql }
-            val later = PAIRED_LATER[function]
-            if (later != null) {
-                assertFalse(sqlite.any { calls(it.sql) }, "${case.name}: a step of ${case.pairs} compiles on SQLite to SQL that calls $function: take $later's hold off")
-                return@forEach
-            }
             assertTrue(sqlite.any { calls(it.sql) }, "${case.name}: no step of ${case.pairs} compiles on SQLite to SQL that calls $function")
         }
         case.steps.mapNotNull { it["read"] as Map<*, *>? }.map { it["store"] as String to it["nonFinite"] as Boolean }.distinct().forEach { (store, nonFinite) ->
             val statements = when (store) {
                 "sqlite" -> sqlite
-                "postgres" -> compiled("postgres") { cypher, parameters -> CypherCompile.postgres("g", cypher, parameters) }
+                "postgres" -> compiled("postgres") { _, cypher, parameters -> CypherCompile.postgres("g", cypher, parameters) }
                 else -> fail("${case.name}: no compiler for $store")
             }
             assertTrue(statements.any { it.nonFinite == nonFinite }, "${case.name}: no step of ${case.pairs} compiles on $store with nonFinite $nonFinite")
         }
         case.steps.mapNotNull { (it["write"] as Map<*, *>?)?.get("store") as String? }.filter { Store.of(it) != null }.distinct().forEach { store ->
-            val writes = paired.flatMap { it.steps }.any { it.runsOn(store) && WRITES.containsMatchIn(it.cypher) }
+            val writes = paired.map { it.second }.any { it.runsOn(store) && WRITES.containsMatchIn(it.cypher) }
             assertTrue(writes, "${case.name}: no step of ${case.pairs} runs on $store and writes")
         }
         if (case.steps.any { "key" in it }) {
-            val making = paired.flatMap { it.steps }.filter { it.runsOn("sqlite") && TEMPORAL_CALL.containsMatchIn(it.cypher) }
+            val making = paired.map { it.second }.filter { it.runsOn("sqlite") && TEMPORAL_CALL.containsMatchIn(it.cypher) }
                 .any { step -> runCatching { CypherCompile.sqlite("g", step.cypher, expanded(step.parameters)) }.isSuccess }
             assertTrue(making, "${case.name}: no step of ${case.pairs} compiles on SQLite and makes a temporal value as the statement runs")
         }
