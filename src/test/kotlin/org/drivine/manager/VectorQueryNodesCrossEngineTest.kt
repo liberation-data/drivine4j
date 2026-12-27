@@ -383,6 +383,20 @@ class VectorQueryNodesOracleTest : VectorQueryNodesContract() {
     override fun undetailed(graph: String, label: String, key: String) =
         "UPDATE ${catalog(graph)} SET details = JSON_TRANSFORM(details, REMOVE '$.$key') WHERE kind = 'VECTOR_INDEX' AND label = '$label'"
 
+    /** The details are read as a CLOB, whole: a record's past the 32,767 bytes a VARCHAR2 holds is read to its last alias. */
+    @Test
+    fun `finds an index by the last alias of a record whose details are past a VARCHAR2's size`() {
+        pm.indexes.ensure(VectorIndexSpec("Chunk", "embedding", 3))
+        cypher(CHUNKS)
+        // A thousand aliases of 46 characters each, about 50,000 bytes of JSON.
+        sql(
+            "UPDATE ${catalog(graph)} SET details = JSON_MERGEPATCH(details, (SELECT '{\"aliases\": ' || " +
+                "JSON_ARRAYAGG('alias_' || LPAD(LEVEL, 40, '0') ORDER BY LEVEL RETURNING CLOB) || '}' FROM dual CONNECT BY LEVEL <= 1000)) " +
+                "WHERE kind = 'VECTOR_INDEX' AND label = 'Chunk'",
+        )
+        assertScored(listOf("a" to 1.0, "c" to 0.8), search("'alias_${"1000".padStart(40, '0')}'"))
+    }
+
     /**
      * The thin driver sets a session's sort by the JVM's locale, a language's for one of Germany, which puts "a_vec" before
      * "B_vec": the records are still read byte by byte, so a search finds the same index on any JVM.
@@ -450,6 +464,24 @@ class VectorQueryNodesSqliteTest : VectorQueryNodesContract() {
         cypher("CREATE (:Alpha {id: 'alpha', embedding: [1.0, 0.0, 0.0]})")
         sql("UPDATE ${catalog(graph)} SET details = 'not json' WHERE kind = 'VECTOR_INDEX' AND label = 'Chunk'")
         assertContains(refusal { search("'Chunk_embedding_vector'") }, "The index 'Chunk_embedding_vector' does not exist")
+        assertEquals(listOf("alpha"), search("'Alpha_embedding_vector'").map { it.first })
+    }
+
+    /**
+     * Only SQLite keeps a value of another type than its column's: a record whose details or properties are a blob, even of
+     * JSON's bytes, isn't read as their text, as Drivine for TypeScript reads it, so it is left out.
+     */
+    @Test
+    fun `refuses an index whose record's details or properties are a blob, not text, as one not made`() {
+        pm.indexes.ensure(VectorIndexSpec("Chunk", "embedding", 3))
+        pm.indexes.ensure(VectorIndexSpec("Place", "embedding", 3, name = "place_vec"))
+        pm.indexes.ensure(VectorIndexSpec("Alpha", "embedding", 3))
+        cypher(CHUNKS)
+        cypher("CREATE (:Alpha {id: 'alpha', embedding: [1.0, 0.0, 0.0]})")
+        sql("UPDATE ${catalog(graph)} SET details = CAST(details AS BLOB) WHERE kind = 'VECTOR_INDEX' AND label = 'Chunk'")
+        sql("UPDATE ${catalog(graph)} SET properties = CAST(properties AS BLOB) WHERE kind = 'VECTOR_INDEX' AND label = 'Place'")
+        assertContains(refusal { search("'Chunk_embedding_vector'") }, "The index 'Chunk_embedding_vector' does not exist")
+        assertContains(refusal { search("'place_vec'") }, "The index 'place_vec' does not exist")
         assertEquals(listOf("alpha"), search("'Alpha_embedding_vector'").map { it.first })
     }
 }

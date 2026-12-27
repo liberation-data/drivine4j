@@ -1177,8 +1177,8 @@ There is no migration, as SQLite cannot change a table's key in place.
   can't, it runs as it is, only slower. A vector of another size than the index's, a record alone, or a table dropped by
   hand measures every node's JSON. Compiled Cypher's `db.index.vector.queryNodes` finds the index by its name or an alias
   in the catalog, and reads its table the same way, catching nothing up. The record is read by the same rules as on
-  Oracle, from its details' text: details that aren't JSON, which only SQLite keeps, leave the record out, not fail the
-  search. A record left out still holds its name, or unnamed its default one, so another record's alias of that name
+  Oracle, from its details' text: details that aren't JSON, or a value kept as a blob, not text, which only SQLite keeps,
+  leave the record out, not fail the search. A record left out still holds its name, or unnamed its default one, so another record's alias of that name
   doesn't answer for it. A
   search among ids (`loadNearestAmong`) still reads each root's JSON. `loadMatching` scores by BM25, as Postgres does. A full-text index is an FTS5
   table of each node's words, which the node table's triggers keep, SQL alone, so a store a plain

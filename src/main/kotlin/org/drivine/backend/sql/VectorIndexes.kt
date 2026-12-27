@@ -120,11 +120,13 @@ internal data class VectorIndexes(val indexes: List<VectorIndexSpec>, val tables
             val catalog = SqliteDdl(graph).catalog
             if (!made(connection, "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", catalog)) return NONE
             // The details as their text, which SQLite keeps whether or not it is JSON: ->> would read true as 1 and a number as a
-            // double, and details that aren't JSON would fail the read.
+            // double, and details that aren't JSON would fail the read. Each value only where it is text: SQLite keeps a blob in a
+            // column of text, which the driver would read as its bytes' text, and Drivine for TypeScript reads as none.
+            fun text(column: String) = "IIF(typeof(c.$column) = 'text', c.$column, NULL)"
             return of(
                 records(
                     connection,
-                    "SELECT c.name, c.label, c.properties, c.details, ${SqliteVectorIndexes.table("c")} " +
+                    "SELECT ${text("name")}, ${text("label")}, ${text("properties")}, ${text("details")}, ${SqliteVectorIndexes.table("c")} " +
                         "FROM $catalog c WHERE c.kind = 'VECTOR_INDEX' ORDER BY c.name, c.label, c.properties",
                 ),
                 graph,
