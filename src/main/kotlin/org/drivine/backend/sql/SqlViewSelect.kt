@@ -24,6 +24,7 @@ import org.drivine.query.GraphTypeLabels
 import org.drivine.query.RelationshipDepth
 import org.drivine.query.dsl.CollectionSortSpec
 import org.drivine.query.grammar.VectorQuerySpec
+import org.drivine.schema.SimilarityFunction
 import org.slf4j.LoggerFactory
 
 /**
@@ -284,6 +285,33 @@ internal abstract class SqlViewSelect<Scope : StatementScope>(
                 planned.warnings.forEach { logger.debug(it) }
                 scope.boundAs(planned.parameters)
                 requireNotNull(planned.sql) { "The search among ids on ${store.id} gave no SQL." }
+            }
+            is Refusal -> throw IllegalArgumentException(planned.message)
+        }
+    }
+
+    /**
+     * A nearest search of [vector] by the embedding under [property], as the shared module's `VectorSearch` plans it for
+     * [store] over the graph [graph]: its `sql` is the candidates, each node's row and its `score`, the nearest [searchK] (or
+     * [topK]) of the root's labels, and of [partitionLabel] where given. [made] is what the catalog records of the index
+     * searched. The module's parameters, and the query vector under the name the plan gives it, are bound in this statement's
+     * scope. What the module warns of is logged at DEBUG, as [among] logs it.
+     */
+    protected fun nearestPlan(
+        store: SearchStore, graph: String, property: String, similarity: SimilarityFunction, partitionLabel: String?, vector: List<Float>,
+        topK: Int, searchK: Int?, made: VectorIndex,
+    ): VectorPlan {
+        val request = VectorRequest(
+            labels = rootLabels(), property = property, similarity = similarity, topK = topK, searchK = searchK, size = vector.size,
+            partitionLabel = partitionLabel, index = made,
+        )
+        return when (val planned = VectorSearch.plan(store, GraphOptions(graph), request)) {
+            is VectorPlan -> {
+                planned.warnings.forEach { logger.debug(it) }
+                val parameter = requireNotNull(planned.vector) { "The nearest search on ${store.id} gave no parameter for its vector." }
+                requireNotNull(planned.sql) { "The nearest search on ${store.id} gave no SQL." }
+                scope.boundAs(planned.parameters + (parameter to vector))
+                planned
             }
             is Refusal -> throw IllegalArgumentException(planned.message)
         }

@@ -6,7 +6,6 @@ import org.drivine.backend.sql.under
 import org.drivine.cypher.store.SqliteSql as Shared
 import org.drivine.cypher.store.ddl.SqliteDdl
 import org.drivine.model.Stamps
-import org.drivine.schema.SimilarityFunction
 
 /**
  * The pieces of SQL every statement over a [SqliteGraph] is made of.
@@ -113,21 +112,6 @@ internal object SqliteSql {
      */
     fun document(alias: String): String =
         "json_patch($alias.props, json_object('labels', json($alias.labels), ${literal(Stamps.PROPERTY)}, $alias.stamp))"
-
-    /**
-     * Whether [alias] holds an embedding of [dimensions] under [key]: a search measures only those, as
-     * an embedding of another size is no point in the same space.
-     */
-    fun holdsEmbedding(alias: String, key: String, dimensions: Int): String =
-        "${type(alias, key)} = 'array' AND json_array_length(${Shared.column(alias, "props")}, ${path(key)}) = $dimensions"
-
-    /**
-     * The score the graph engines give the embedding under [key] of [alias] against the vector bound as
-     * [vector], by [similarity]: in `[0, 1]`, higher the nearer, as [PostgresSql.score] gives it. It is
-     * measured by `drivine_similarity` ([SqliteFunctions.SIMILARITY]), the shared module's host function.
-     */
-    fun score(alias: String, key: String, similarity: SimilarityFunction, vector: String): String =
-        "${SqliteFunctions.SIMILARITY}(${value(alias, key)}, $vector, ${literal(similarity.name)})"
 
     /**
      * The text a full-text search reads of [alias]: its properties [keys], each as text, a space between

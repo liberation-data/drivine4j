@@ -24,6 +24,10 @@ import org.drivine.query.QuerySpecification
  *   writing (an I/O error, a full disk), the search fails.
  *
  * A search made through a connection that isn't Drivine's JDBC connection runs [unindexed] alone.
+ *
+ * A nearest search through a vector index's side table of packed embeddings is run alike (liberation-data/drivine-cypher-spec#834),
+ * its [indexed] and [unindexed] one statement: it measures each node queued since by its JSON, so it is right without its
+ * catch-up, only slower.
  */
 internal class SqliteIndexedSearch(
     private val behind: String,
@@ -65,7 +69,7 @@ internal class SqliteIndexedSearch(
         }
     }
 
-    /** Whether the FTS5 table is caught up, after [behind] and, where it reads 1, [catchUp]. */
+    /** Whether the FTS5 table, or the side table, is caught up, after [behind] and, where it reads 1, [catchUp]. */
     private fun caughtUp(driver: java.sql.Connection, caller: Boolean): CaughtUp {
         val queued = driver.createStatement().use { statement -> statement.executeQuery(behind).use { it.next() && it.getLong(1) == 1L } }
         afterBehind.get()?.invoke()

@@ -9,6 +9,7 @@ import org.drivine.backend.postgres.PostgresStoredFunctions
 import org.drivine.backend.sql.NeedsEnsuring
 import org.drivine.backend.sqlite.SqliteGraph
 import org.drivine.backend.sqlite.SqliteSql
+import org.drivine.backend.sqlite.SqliteVectorIndexes
 import org.drivine.backend.sqlite.SqliteVersion
 import org.drivine.cypher.sql.CompiledCypher
 import org.drivine.cypher.sql.FailFunction
@@ -412,7 +413,10 @@ class JdbcConnection(
             DatabaseType.SQLITE -> {
                 // So is a SQLite older than 3.53.2, which the application's sqlite-jdbc may be: plain SQL runs on it.
                 sqliteVersion.refusal(connection)?.let { throw DrivineException(it, spec = spec) }
-                CypherCompile.sqlite(graphName, spec.statement!!.text, spec.parameters, typed)
+                val text = spec.statement!!.text
+                // The graph's vector indexes, and their side tables, only for a statement that may search one by name.
+                val vectors = if (SqliteVectorIndexes.searched(text)) SqliteVectorIndexes.of(connection, graphName) else null
+                CypherCompile.sqlite(graphName, text, spec.parameters, typed, vectors?.indexes.orEmpty(), vectors?.tables.orEmpty())
             }
             else -> throw DrivineException("A Cypher statement does not run on $type yet.", spec = spec)
         }
