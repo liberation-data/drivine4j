@@ -37,7 +37,8 @@ internal object CypherCompile {
      * says the store keeps the function: asked only of such a statement, which is compiled again to cast the message to a
      * number, as before, where it doesn't. `toString()` of a list calls the graph's `<graph>_list_text` where the statement
      * has one and [listTextStored] says the session should (drivine-cypher-spec#566): asked only of such a statement, which
-     * is compiled again to write the list's text out where it shouldn't. See PostgresStoredFunctions.
+     * is compiled again to write the list's text out where it shouldn't. See PostgresStoredFunctions. [vectorIndexes] are the
+     * graph's vector indexes, which `db.index.vector.queryNodes` searches by name (see VectorIndexes).
      */
     fun postgres(
         graph: String,
@@ -46,10 +47,11 @@ internal object CypherCompile {
         typed: Boolean = false,
         failStored: () -> Boolean = { false },
         listTextStored: () -> Boolean = { false },
+        vectorIndexes: List<VectorIndexSpec> = emptyList(),
     ): CompiledCypher = refusing {
         val values = drained(parameters)
         fun compiled(fail: Boolean, listText: Boolean) = PostgresCypherCompiler(graph, JacksonEncoder, listText)
-            .apply { this.failStored = fail }
+            .apply { this.failStored = fail; this.vectorIndexes = vectorIndexes }
             .compile(cypher, values, typed)
         val first = compiled(fail = true, listText = true)
         // The list's text first: written out, it may hold a refusal that calls <graph>_fail, so whether the store keeps
@@ -102,7 +104,8 @@ internal object CypherCompile {
      * without them, a keyed `MATCH` read every node of the label (#805). See OracleIndexedProperties. [casingStored] is the
      * graph's functions of casing, which `toLower()` and `toUpper()` call: compiled again without them, they write the casing
      * out, the same text, which Oracle may take past `PGA_AGGREGATE_LIMIT` to parse where a statement groups and orders by
-     * one (drivine-cypher-spec#919).
+     * one (drivine-cypher-spec#919). [vectorIndexes] are the graph's vector indexes, which `db.index.vector.queryNodes` searches
+     * by name (see VectorIndexes).
      */
     fun oracle(
         graph: String,
@@ -115,10 +118,11 @@ internal object CypherCompile {
         indexedProperties: Set<Pair<String, String>> = emptySet(),
         failStored: () -> Boolean = { false },
         casingStored: () -> Boolean = { true },
+        vectorIndexes: List<VectorIndexSpec> = emptyList(),
     ): CompiledCypher = refusing {
         val values = drained(parameters)
         val compiler = OracleCypherCompiler(graph, nullsEqualStored = true, eraStored = true, indexedProperties = indexedProperties, encoder = JacksonEncoder)
-            .apply { this.failStored = true }
+            .apply { this.failStored = true; this.vectorIndexes = vectorIndexes }
         val compiled = compiler.compile(cypher, values, typed)
         // Each is asked of apart: a store an earlier version made may have the one and not the others.
         val nullsEqual = !compiler.callsStoredNullsEqual || nullsEqualStored()
@@ -130,7 +134,7 @@ internal object CypherCompile {
         val fail = !callsFail(compiler, compiled) || failCallable.value
         if (nullsEqual && era && arithmetic && fail && casing) return@refusing compiled
         fun again(fail: Boolean) = OracleCypherCompiler(graph, nullsEqual, era, indexedProperties, JacksonEncoder, false, false, false, arithmetic)
-            .apply { this.failStored = fail; this.casingStored = casing }
+            .apply { this.failStored = fail; this.casingStored = casing; this.vectorIndexes = vectorIndexes }
             .let { it to it.compile(cypher, values, typed) }
         val (recompiler, recompiled) = again(fail)
         // Compiled without a function it calls, a statement may refuse a row where it didn't, as a year read inline that the

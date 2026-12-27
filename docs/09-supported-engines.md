@@ -606,7 +606,14 @@ of the label. Graph Bench's hand-written 1-hop walk, at 100,000 people, went fro
   over it by neighbour partitions. The table holds the embeddings of the index's size; a node written
   with another size is left out, not refused. `loadNearest` goes through it and is approximate, as on
   the graph engines. With no index made, or one of another size than the vector's, it measures every
-  node of the label whose embedding is of the vector's size, and is exact.
+  node of the label whose embedding is of the vector's size, and is exact. Compiled Cypher's
+  `db.index.vector.queryNodes` finds the index by its name or an alias in the catalog, such as the
+  name Neo4j's `CREATE VECTOR INDEX` gave it, read for each statement that calls it, on the
+  statement's connection; a graph with no catalog has no index to find. Of two records that answer
+  to a name, a record's own name comes first, then the first by name. A record of no size, or whose
+  similarity Drivine doesn't know, is left out, so that index is refused as not made; of a
+  similarity, a warning is logged once. A record left out still holds its name, or unnamed its
+  default one, so another record's alias of that name doesn't answer for it.
 - A full-text index is a table of the indexed text beside the nodes, with an Oracle Text index over
   it. `loadMatching` reads words, a `"phrase"`, `+must`, `-not` and a `prefix*`. A word is a run of
   letters as Unicode's Alphabetic holds them (with the vowel signs of Indic scripts), decimal digits
@@ -922,7 +929,13 @@ relationships with it.
   are of its size; a node written with another size is left out, not refused. `loadNearest` goes
   through it and is approximate; with no index made, it measures every node of the label whose
   embedding is of the vector's size, and is exact. pgvector is made with the graph where the server
-  has it and the user may: without it, everything else works.
+  has it and the user may: without it, everything else works. Compiled Cypher's
+  `db.index.vector.queryNodes` finds the index by its name or an alias in the catalog, such as the
+  name Neo4j's `CREATE VECTOR INDEX` gave it, read for each statement that calls it, on the
+  statement's connection, by the same rules as on Oracle. It reads the record as it is, so an index
+  whose HNSW index was dropped is still found, and measures every node of the label. A graph with no
+  catalog has no index to find, and inside a transaction the read runs in a savepoint, so one that
+  fails fails the statement alone and the transaction goes on.
 - Every label's nodes live in the graph's node table, `<graph>_node`, so the size that counts is that table's: when it
   is over `min_parallel_table_scan_size` (8 MB by default) and parallel maintenance is allowed, a vector index is built
   in parallel, even on a small label, and the build asks for nearly all of `maintenance_work_mem` (64 MB by default) as
