@@ -29,6 +29,10 @@ internal data class SqliteVectorIndexes(val indexes: List<VectorIndexSpec>, val 
          * The vector indexes the catalog of [graph] records, read on [connection] as they are now: not kept, as the list decides
          * what a statement means, so a list kept past a drop would let a search of the dropped index through. A graph with no
          * catalog has none.
+         *
+         * A record the compiler can't take, of no size, label or property, or of a similarity Drivine doesn't know, is left out,
+         * but still holds the name it owns, its own or, unnamed, its default `<label>_<property>_vector`: no other record's alias
+         * of that name is given, so a search of it is refused as of an index not made, not answered from another index.
          */
         fun of(connection: java.sql.Connection, graph: String): SqliteVectorIndexes {
             val catalog = SqliteDdl(graph).catalog
@@ -42,18 +46,25 @@ internal data class SqliteVectorIndexes(val indexes: List<VectorIndexSpec>, val 
                 "FROM $catalog c WHERE c.kind = 'VECTOR_INDEX' ORDER BY c.name"
             // Each record's own spec and its aliases', with its side table.
             val records = mutableListOf<Triple<VectorIndexSpec, List<VectorIndexSpec>, String?>>()
+            // The name each record owns, its own or, unnamed, its default, whether or not the compiler can take the record.
+            val owned = mutableSetOf<String>()
             connection.createStatement().use { statement ->
                 statement.executeQuery(sql).use { rows ->
                     while (rows.next()) {
                         val label = rows.getString(2)
                         val property = rows.getString(3)
                         val dimensions = rows.getInt(4)
-                        // A record that says no size, or of no label or property, is none the compiler can search.
-                        if (dimensions <= 0 || label == null || property == null) continue
                         // An unnamed record is given as one, which the compiler finds by its default name, <label>_<property>_vector.
                         val own = rows.getString(1)?.takeUnless { it.isBlank() }
-                        val similarity = similarity(rows.getString(5), graph, own ?: VectorIndexSpec(label, property, dimensions).effectiveName)
-                            ?: continue
+                        // A record of no label or property and no name of its own has none to hold. The default name doesn't
+                        // depend on the size, which a record may leave out.
+                        val name = own ?: if (label != null && property != null) {
+                            VectorIndexSpec(label, property, dimensions.coerceAtLeast(1)).effectiveName
+                        } else null
+                        name?.let { owned += it }
+                        // A record that says no size, or of no label or property, is none the compiler can search.
+                        if (dimensions <= 0 || label == null || property == null || name == null) continue
+                        val similarity = similarity(rows.getString(5), graph, name) ?: continue
                         records += Triple(
                             VectorIndexSpec(label, property, dimensions, similarity, own),
                             aliases(rows.getString(6)).map { VectorIndexSpec(label, property, dimensions, similarity, it) },
@@ -64,7 +75,9 @@ internal data class SqliteVectorIndexes(val indexes: List<VectorIndexSpec>, val 
             }
             // Each name is given once, with the side table of the record it is given for: the compiler searches the first index of a
             // name, so a name given twice would read one index's table for another's. A record's own name comes before another's
-            // alias of it; otherwise the first record wins.
+            // alias of it; otherwise the first record wins. A name a record owns is never given for another's alias: a record taken
+            // has given it already, and one left out still holds it, so that its search is refused as of an index not made, not
+            // answered from another index.
             val indexes = mutableListOf<VectorIndexSpec>()
             val tables = mutableMapOf<String, String>()
             val given = mutableSetOf<String>()
@@ -74,7 +87,7 @@ internal data class SqliteVectorIndexes(val indexes: List<VectorIndexSpec>, val 
                 if (table != null) tables[spec.effectiveName] = table
             }
             records.forEach { (own, _, table) -> give(own, table) }
-            records.forEach { (_, aliases, table) -> aliases.forEach { give(it, table) } }
+            records.forEach { (_, aliases, table) -> aliases.filter { it.effectiveName !in owned }.forEach { give(it, table) } }
             return SqliteVectorIndexes(indexes, tables)
         }
 

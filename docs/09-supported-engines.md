@@ -1160,7 +1160,8 @@ There is no migration, as SQLite cannot change a table's key in place.
   can't, it runs as it is, only slower. A vector of another size than the index's, a record alone, or a table dropped by
   hand measures every node's JSON. Compiled Cypher's `db.index.vector.queryNodes` finds the index by its name or an alias
   in the catalog, and reads its table the same way, catching nothing up. A record whose similarity Drivine doesn't know is
-  left out, so that index is refused as not made, and a warning is logged once. A search among ids (`loadNearestAmong`) still
+  left out, so that index is refused as not made, and a warning is logged once; so is one of no size. A record left out
+  still holds its name, or unnamed its default one, so another record's alias of that name doesn't answer for it. A search among ids (`loadNearestAmong`) still
   reads each root's JSON. `loadMatching` scores by BM25, as Postgres does. A full-text index is an FTS5
   table of each node's words, which the node table's triggers keep, SQL alone, so a store a plain
   `sqlite3` writes is kept too (SQLite 3.43 or later, built with FTS5, for every library and tool

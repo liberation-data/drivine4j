@@ -594,6 +594,43 @@ class SqliteVectorIndexTest {
     }
 
     @Test
+    fun `a left-out record still holds its name, so another record's alias of it is refused, not searched in the other's index`() {
+        val name = VectorIndexSpec("VecDoc", "embedding", dimensions).effectiveName
+        (1..5).forEach { save(VecDoc("d$it", embedding())) }
+        // Left out: a similarity Drivine doesn't know, no size, and two with no name, each owning its default name.
+        val unnamed = VectorIndexSpec("VecLeft", "embedding", dimensions).effectiveName
+        val unsized = VectorIndexSpec("VecUnsized", "embedding", dimensions).effectiveName
+        listOf(
+            Triple("VecDot", "'dot_vec'", "{\"form\": 2, \"dimensions\": $dimensions, \"similarity\": \"DOT\"}"),
+            Triple("VecZero", "'zero_vec'", "{\"form\": 2, \"dimensions\": 0, \"similarity\": \"COSINE\"}"),
+            Triple("VecLeft", "NULL", "{\"form\": 2, \"dimensions\": $dimensions, \"similarity\": \"DOT\"}"),
+            Triple("VecUnsized", "NULL", "{\"form\": 2, \"similarity\": \"COSINE\"}"),
+        ).forEach { (label, own, details) ->
+            plainWrite(
+                "INSERT INTO ${graph.catalog} (kind, label, properties, name, object_name, details) VALUES ('VECTOR_INDEX', '$label', " +
+                    "'[\"embedding\"]', $own, NULL, '$details')",
+            )
+        }
+        // The good record also answers to each left-out record's name, as an alias.
+        plainWrite(
+            "UPDATE ${graph.catalog} SET details = json_set(details, '$.aliases', json('[\"dot_vec\", \"zero_vec\", \"$unnamed\", \"$unsized\"]')) " +
+                "WHERE kind = 'VECTOR_INDEX' AND name = '$name'",
+        )
+        val vector = embedding()
+        fun query(index: String) = pm.query(
+            QuerySpecification.withStatement("CALL db.index.vector.queryNodes('$index', 3, \$v) YIELD node, score RETURN node.id")
+                .bind(mapOf("v" to vector)).transform(String::class.java),
+        )
+        assertEquals(3, query(name).size)
+        listOf("dot_vec", "zero_vec", unnamed, unsized).forEach { index ->
+            assertContains(
+                assertFailsWith<Exception>(index) { query(index) }.message.orEmpty(),
+                "The index '$index' does not exist, as Neo4j says of a vector index the graph has not made.",
+            )
+        }
+    }
+
+    @Test
     fun `a record with no name, or a blank one, is found by its default name, label, property and vector`() {
         listOf("VecUnnamed" to "NULL", "VecBlank" to "''").forEach { (label, name) ->
             plainWrite(
