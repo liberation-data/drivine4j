@@ -594,6 +594,24 @@ class SqliteVectorIndexTest {
     }
 
     @Test
+    fun `an alias of no text or only whitespace is left out, and the record answers to its own name and its other aliases`() {
+        val name = VectorIndexSpec("VecDoc", "embedding", dimensions).effectiveName
+        (1..5).forEach { save(VecDoc("d$it", embedding())) }
+        plainWrite(
+            "UPDATE ${graph.catalog} SET details = json_set(details, '$.aliases', json('[\"  \", \"\", \"ok_alias\"]')) " +
+                "WHERE kind = 'VECTOR_INDEX' AND name = '$name'",
+        )
+        val vector = embedding()
+        fun query(index: String) = pm.query(
+            QuerySpecification.withStatement("CALL db.index.vector.queryNodes('$index', 3, \$v) YIELD node, score RETURN node.id")
+                .bind(mapOf("v" to vector)).transform(String::class.java),
+        )
+        val byOwn = query(name)
+        assertEquals(3, byOwn.size)
+        assertEquals(byOwn, query("ok_alias"))
+    }
+
+    @Test
     fun `a left-out record still holds its name, so another record's alias of it is refused, not searched in the other's index`() {
         val name = VectorIndexSpec("VecDoc", "embedding", dimensions).effectiveName
         (1..5).forEach { save(VecDoc("d$it", embedding())) }

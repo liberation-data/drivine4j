@@ -117,8 +117,11 @@ internal data class SqliteVectorIndexes(val indexes: List<VectorIndexSpec>, val 
 
         private val logger = LoggerFactory.getLogger(SqliteVectorIndexes::class.java)
 
-        /** The names in a record's `aliases`, a JSON array of texts. */
-        private fun aliases(json: String): List<String> = JSON.readTree(json).mapNotNull { it.textValue() }
+        /**
+         * The aliases a record's `details` lists, but for one of no text or only whitespace, which the compiler refuses as a name and
+         * which would then fail every vector search of the graph: left out, as Drivine for TypeScript and drivine-python do.
+         */
+        private fun aliases(json: String): List<String> = JSON.readTree(json).mapNotNull { it.textValue()?.takeUnless(String::isBlank) }
 
         private val JSON = ObjectMapper()
     }
