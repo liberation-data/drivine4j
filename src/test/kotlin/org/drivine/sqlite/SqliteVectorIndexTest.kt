@@ -320,6 +320,11 @@ class SqliteVectorIndexTest {
         Transactions(holder).transaction(rollback = true) {
             inTransaction.save(VecDoc("c", vector))
             assertEquals("c", search(inTransaction, vector).first().first)
+            // The transaction goes on after the search, and its next search sees its next write.
+            val next = embedding()
+            inTransaction.save(VecDoc("d", next))
+            assertEquals("d", search(inTransaction, next).first().first)
+            assertEquals(setOf("a", "c", "d"), search(inTransaction, vector).map { it.first }.toSet())
         }
         assertEquals(listOf("a"), search(manager, vector).map { it.first })
         assertEquals(0, queued())
@@ -443,6 +448,17 @@ class SqliteVectorIndexTest {
         assertAlike(search(plain, vector), search(legacy, vector), "built in place")
         assertEquals(30L, (rows("SELECT COUNT(*) FROM $table").single().single() as Number).toLong())
         assertEquals(0L, (rows("SELECT COUNT(*) FROM ${table}_q").single().single() as Number).toLong())
+        // The search reads the table: a node packed as the query vector there, as no node's JSON holds it, comes first.
+        DriverManager.getConnection("jdbc:sqlite:$path").use { c ->
+            SqliteFunctions.register(c)
+            c.createStatement().use {
+                it.executeUpdate(
+                    "UPDATE $table SET embedding = drivine_vector_pack(json('[${vector.joinToString()}]'), $dimensions) " +
+                        "WHERE nid = (SELECT nid FROM ${SqliteGraph("legacy").nodes} WHERE props ->> '$.id' = 'd30')",
+                )
+            }
+        }
+        assertEquals("d30" to 1.0, search(legacy, vector).first().let { it.first to Math.round(it.second * 1e6) / 1e6 })
         legacyProvider.end()
     }
 
@@ -471,9 +487,11 @@ class SqliteVectorIndexTest {
         search(manager, vector)
         assertEquals(0, queued())
         assertAlike(byJson, query(pm, name), "through the side table, caught up")
+        plainWrite("UPDATE ${graph.catalog} SET details = json_set(details, '$.aliases', json('[\"other_vec\"]')) WHERE kind = 'VECTOR_INDEX' AND name = '$name'")
         // The search reads the packed embeddings: one packed as the query vector, as no node's JSON holds it, comes first.
         repack("d40", vector)
         assertEquals("d40" to 1.0, query(pm, name).first().let { it.first to Math.round(it.second * 1e6) / 1e6 })
+        assertEquals("d40" to 1.0, query(pm, "other_vec").first().let { it.first to Math.round(it.second * 1e6) / 1e6 }, "by an alias, through the side table")
         assertEquals("d40", search(manager, vector).first().first)
         assertTrue(byJson.first().first != "d40" || byJson.first().second < 1.0)
         assertContains(

@@ -13,6 +13,7 @@ import org.drivine.manager.NonTransactionalPersistenceManager
 import org.drivine.mapper.SubtypeRegistry
 import org.drivine.query.QuerySpecification
 import org.drivine.query.sqlStatement
+import org.drivine.schema.VectorIndexSpec
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import java.sql.DriverManager
 import kotlin.math.abs
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -50,8 +52,9 @@ class SqliteVectorSpecSideTableTest {
         json = JdbcConnectionProvider("json", DatabaseType.SQLITE, side.nativeDriver, graphName = "json")
         bySide = NonTransactionalPersistenceManager(side, "side", DatabaseType.SQLITE, SubtypeRegistry())
         byJson = NonTransactionalPersistenceManager(json, "json", DatabaseType.SQLITE, SubtypeRegistry())
-        for (pm in listOf(bySide, byJson)) pm.execute(QuerySpecification.withStatement(requireNotNull(spec.graph)))
+        // The indexes are made first, so that the graph's nodes are each queued for a catch-up no step makes.
         indexes.forEach { bySide.indexes.ensure(it) }
+        for (pm in listOf(bySide, byJson)) pm.execute(QuerySpecification.withStatement(requireNotNull(spec.graph)))
         DriverManager.getConnection("jdbc:sqlite:$path").use { c ->
             c.createStatement().use { s ->
                 indexes.forEach { index ->
@@ -68,14 +71,21 @@ class SqliteVectorSpecSideTableTest {
     @AfterEach
     fun close() = side.end()
 
+    /** The side table of [index], as the catalog records it. */
+    private fun table(index: VectorIndexSpec): String = bySide.query(
+        QuerySpecification.withStatement(sqlStatement("SELECT object_name FROM ${SqliteGraph("side").catalog} WHERE kind = 'VECTOR_INDEX' AND name = \$name"))
+            .bind(mapOf("name" to index.effectiveName)).transform(String::class.java),
+    ).single()
+
+    /** How many nodes the queue of [index]'s side table holds. */
+    private fun queued(index: VectorIndexSpec): Long =
+        bySide.query(QuerySpecification.withStatement(sqlStatement("SELECT COUNT(*) FROM ${table(index)}_q")).transform(Long::class.java)).single()
+
     /** Each side table caught up, as a nearest search catches it up. */
     private fun catchUp() {
         val graph = SqliteGraph("side")
         indexes.forEach { index ->
-            val table = bySide.query(
-                QuerySpecification.withStatement(sqlStatement("SELECT object_name FROM ${graph.catalog} WHERE kind = 'VECTOR_INDEX' AND name = \$name"))
-                    .bind(mapOf("name" to index.effectiveName)).transform(String::class.java),
-            ).single()
+            val table = table(index)
             SqliteSql.vectorCatchUp(graph.nodes, table, index.label, ValueLayout.escape(index.property), index.dimensions)
                 .forEach { bySide.execute(QuerySpecification.withStatement(sqlStatement(it))) }
         }
@@ -98,6 +108,7 @@ class SqliteVectorSpecSideTableTest {
     fun `each step gives through the side tables what it gives through the JSON, before the catch-up and after it`() {
         for (caughtUp in listOf(false, true)) {
             if (caughtUp) catchUp()
+            indexes.forEach { assertEquals(caughtUp, queued(it) == 0L, "${it.effectiveName}'s queue, caught up: $caughtUp") }
             var compared = 0
             var failed = 0
             spec.cases.forEach { case ->

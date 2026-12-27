@@ -30,7 +30,7 @@ data class CypherSpec(
     val graph: String? = null,
     /**
      * In vector.yaml, the indexes each case searches by name, each as the schema API's spec has it: `kind`, `label`,
-     * `properties`, `name` and `options`. A runner makes them before each case.
+     * `properties`, `name` and `options`, which a runner makes before the file's cases (SqliteVectorSpecSideTableTest).
      */
     val indexes: List<Map<String, Any?>> = emptyList(),
     val cases: List<Case> = emptyList(),
