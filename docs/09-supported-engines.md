@@ -1149,7 +1149,8 @@ There is no migration, as SQLite cannot change a table's key in place.
     itself. The connection asks SQLite whether a transaction is open after a statement fails, and as it is
     given back. A transaction still open then is rolled back, one your own `BEGIN` or `SAVEPOINT` began too, and a
     connection whose rollback fails is closed rather than pooled: no connection is handed out inside a
-    transaction.
+    transaction. A Spring or JTA transaction that Drivine joins is its transaction manager's to begin and end, and
+    none of this is checked on it.
   - A `DataSource` of your own is opened with none of this: `JdbcConnectionProvider.sqlite(…)` makes
     the connections, with their write lock, WAL mode and the functions Drivine's statements call.
 - Index the id of each node type you save, with a uniqueness constraint or a range index: each is a
