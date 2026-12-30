@@ -236,7 +236,11 @@ class JdbcConnectionProvider @JvmOverloads constructor(
                 it.restoresAutoCommit = turned
                 // Still committing nothing of itself: a Spring or JTA transaction's, which a Drivine transaction joins (#724).
                 it.joined = !session.autoCommit
-                if (type == DatabaseType.SQLITE) it.sqliteVersion = sqliteVersion
+                if (type == DatabaseType.SQLITE) {
+                    it.sqliteVersion = sqliteVersion
+                    // A connection that can't be left in no transaction is closed out of its pool (see JdbcConnection.release).
+                    it.evictor = hikari?.takeIf { session is ProxyConnection }?.let { p -> { s -> p.evictConnection(s) } }
+                }
                 if (type == DatabaseType.POSTGRES) evictable(it, session)
                 if (tablesHeldBack && !graphEnsured) it.tablesPending = tablesPending()
             }
@@ -380,7 +384,9 @@ class JdbcConnectionProvider @JvmOverloads constructor(
     private fun makeTables(graph: SqlGraph): Boolean {
         val session = withoutAdaptivePlans(dataSource.connection)
         if (type == DatabaseType.ORACLE) checkVersion(session)
+        // Still committing nothing of itself, as a Spring transaction's is: its release then leaves that transaction alone.
         val connection = JdbcConnection(session, JdbcResultMapper(subtypeRegistry), type, graphName, defaultLanguage = defaultLanguage)
+            .also { it.joined = !session.autoCommit }
         tablesHeldBack = false
         val failure = try {
             val committing = session.autoCommit

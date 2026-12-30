@@ -123,8 +123,9 @@ class JdbcConnection(
     internal var sqliteVersion = SqliteVersion()
 
     /**
-     * On Postgres, closes the session for good, out of its pool, where its pool can (HikariCP's `evictConnection`); null
-     * where it cannot. See [buildingIndex].
+     * Closes the session for good, out of its pool, where its pool can (HikariCP's `evictConnection`); null where it cannot.
+     * On Postgres after an index build (see [buildingIndex]); on SQLite where the connection can't be left in no
+     * transaction (see [discard]).
      */
     internal var evictor: ((java.sql.Connection) -> Unit)? = null
 
@@ -139,6 +140,28 @@ class JdbcConnection(
 
     /** When the open transaction began, by [System.nanoTime]. */
     private var startedAt = 0L
+
+    /**
+     * On SQLite, the failure for which SQLite rolled the open transaction back itself, as it does on a full disk, an I/O
+     * error, running out of memory, an interrupt or a trigger's `RAISE(ROLLBACK, …)`; null where it has not. Each later
+     * statement of the transaction, and its commit, is refused with it until the transaction is rolled back (see
+     * [refuseEnded]): run on, each would be committed by itself, as SQLite then commits each statement, while the caller
+     * takes the transaction to be still open.
+     */
+    private var endedBy: Throwable? = null
+
+    /**
+     * On SQLite, whether anything ran on the connection that may have left SQLite in a transaction: a begin, a statement
+     * that failed, one that began or ended a transaction itself, or a search's own statements ([onDriver]). Only then
+     * does [release] ask SQLite: a connection is handed out in no transaction, and no other statement opens one.
+     */
+    private var sqliteUnsure = false
+
+    /**
+     * Whether this connection keeps its account of a SQLite transaction in step with SQLite's own: on SQLite, where the
+     * transaction is Drivine's. One it joined is the application's transaction manager's to begin and end.
+     */
+    private val sqliteOwn: Boolean get() = type == DatabaseType.SQLITE && !joined
 
     /** Why [graphName] cannot name the tables a Cypher statement is compiled over on this store; null where it can. */
     private val refusedGraph: String? by lazy(LazyThreadSafetyMode.NONE) { graphRefusal(type, graphName) }
@@ -266,6 +289,7 @@ class JdbcConnection(
 
     /** Runs [spec], a Cypher statement compiled to the store's SQL, [typed] for [queryResult], or SQL as it is. */
     private fun run(spec: QuerySpecification<*>, typed: Boolean): Ran {
+        refuseEnded(spec)
         val given = spec.finalizedCopy(defaultLanguage)
         val compiledFromCypher = given.statement!!.language == QueryLanguage.CYPHER
         val cypher = cypherCompiled(given, typed)
@@ -321,9 +345,15 @@ class JdbcConnection(
                 }
             }
             statementLogger.log(spec, startTime)
+            if (sqliteOwn && transactionControl(positional.statement)) {
+                sqliteUnsure = true
+                syncedAfterOwnControl()
+            }
             return Ran(finalizedSpec, cypher, columns, rows)
         } catch (e: Exception) {
             statementLogger.log(spec, startTime, e)
+            // A failure as the rows are read, as SQLite steps the statement for each, is caught here too.
+            syncedAfterFailure(e)
             // First, so a function the store says it needs ensuring for is asked of again by the next statement too.
             if (compiledFromCypher) failFunctionGone(e)
             tablesPending?.takeIf { compiledFromCypher && missingTable(e) }?.let { throw DrivineException("$it ${e.message}", e, spec) }
@@ -461,23 +491,46 @@ class JdbcConnection(
     }
 
     override fun startTransaction() {
+        refuseEnded(null)
         if (inTransaction) throw DrivineException("A transaction is already open on this connection.")
-        if (!joined) connection.autoCommit = false
+        if (!joined) {
+            sqliteUnsure = true
+            try {
+                connection.autoCommit = false
+            } catch (e: Exception) {
+                if (type == DatabaseType.SQLITE) sqliteBeginFailed(e)
+                throw e
+            }
+        }
         inTransaction = true
         startedAt = System.nanoTime()
+    }
+
+    /**
+     * Sets the driver right after a `BEGIN IMMEDIATE` that failed, as one turned away by another writer's lock does
+     * (`SQLITE_BUSY` once the busy timeout has passed). xerial's `setAutoCommit(false)` sets its own flag before it runs
+     * the `BEGIN`, so the flag says a transaction is open where SQLite has none: a later `startTransaction` would run no
+     * `BEGIN` at all, each of its statements would be committed by itself, and its rollback would undo nothing. Asking
+     * SQLite ([sqliteInTransaction]) turns the driver back to committing each statement where it is in none. Where it
+     * is in one, which a statement run on the connection began, the driver's flag says so already, and that transaction is
+     * left to its statements' own `COMMIT` or to [release]'s rollback.
+     */
+    private fun sqliteBeginFailed(e: Exception) {
+        runCatching { sqliteInTransaction() }.exceptionOrNull()?.let(e::addSuppressed)
     }
 
     override fun commitTransaction() {
         if (!inTransaction) throw DrivineException("There is no transaction to commit.")
         // A joined transaction is committed by the transaction it joined, with the application's own work.
         if (!joined) {
-            if (type == DatabaseType.SQLITE) endSqlite("COMMIT") else connection.commit()
+            if (type == DatabaseType.SQLITE) commitSqlite() else connection.commit()
         }
         endTransaction()
     }
 
     override fun rollbackTransaction() {
         if (!inTransaction) throw DrivineException("There is no transaction to rollback.")
+        if (sqliteOwn) return rollbackSqlite()
         rollback()
         endTransaction()
     }
@@ -485,7 +538,7 @@ class JdbcConnection(
     /** Rolls the open transaction back; one this joined is marked to roll back at its end instead (see [joined]). */
     private fun rollback() {
         if (joined) return markRollbackOnly()
-        if (type == DatabaseType.SQLITE) endSqlite("ROLLBACK") else connection.rollback()
+        connection.rollback()
     }
 
     /**
@@ -505,39 +558,161 @@ class JdbcConnection(
     }
 
     /**
-     * Ends SQLite's open transaction with [end], `COMMIT` or `ROLLBACK`, and opens one that takes no lock for
-     * [endTransaction] to close as the driver goes back to committing each statement.
+     * Commits SQLite's open transaction with a `COMMIT` of its own, not the driver's commit or a turn back to committing
+     * each statement.
      *
-     * The driver's own commit and rollback open the next transaction as they end one, and so wait for the file's
-     * write lock again: with another writer holding it, a commit that was made would be reported as failed. Nor is
-     * the transaction committed by turning the driver back to committing each statement: it counts itself back in
-     * that mode before its `COMMIT` runs, so a commit SQLite refuses, as it does one breaking a deferred foreign
-     * key, would leave the transaction open on a connection the driver, and its pool, take to have none.
+     * The driver's own commit opens the next transaction as it ends one, and so waits for the file's write lock again:
+     * with another writer holding it, a commit that was made would be reported as failed. Nor is the transaction
+     * committed by turning the driver back to committing each statement: it counts itself back in that mode before its
+     * `COMMIT` runs, so a commit SQLite refuses, as it does one breaking a deferred foreign key, would leave the
+     * transaction open on a connection the driver, and its pool, take to have none.
      *
-     * A `ROLLBACK` refused because SQLite has already rolled the transaction back, as it does on a full disk or an
-     * interrupted statement, has nothing left to undo: the `BEGIN` after it then opens, and its failure is thrown
-     * only when a transaction is still open.
+     * A commit refused where SQLite rolled the transaction back itself is refused before it runs (see [refuseEnded]). A
+     * `COMMIT` that fails with SQLite still in the transaction leaves it open, for the rollback to end; one that fails as
+     * SQLite rolls the transaction back, as a full disk or an I/O error at the commit can, is taken as SQLite having
+     * ended it, and only a rollback ends it here too.
      */
-    private fun endSqlite(end: String) = connection.createStatement().use { statement ->
-        val ended = runCatching { statement.execute(end) }
-        if (end != "ROLLBACK") ended.getOrThrow()
-        runCatching { statement.execute("BEGIN DEFERRED") }.onFailure { begin ->
-            throw ended.exceptionOrNull()?.apply { addSuppressed(begin) } ?: begin
+    private fun commitSqlite() {
+        refuseEnded(null)
+        try {
+            sqliteExecute("COMMIT")
+        } catch (e: Exception) {
+            syncedAfterFailure(e)
+            throw e
         }
+    }
+
+    /**
+     * Rolls SQLite's open transaction back with a `ROLLBACK` of its own, not the driver's rollback, which opens the next
+     * transaction as it ends one and so waits for the file's write lock again.
+     *
+     * One SQLite rolled back itself is over already: the failure that ended it was given by the statement that failed,
+     * and the rollback ends it here too, running nothing. A `ROLLBACK` that fails with SQLite still in the transaction
+     * leaves it open, for [release] to roll back or close, and is thrown. One that fails with SQLite in none is thrown
+     * too, once the transaction is ended here: something ended it that no statement of this connection's told it of,
+     * and what ran after that was committed statement by statement.
+     */
+    private fun rollbackSqlite() {
+        if (endedBy != null) {
+            endedBy = null
+            return endTransaction()
+        }
+        try {
+            sqliteExecute("ROLLBACK")
+        } catch (e: Exception) {
+            if (runCatching { sqliteInTransaction() }.getOrDefault(true)) throw e
+            endTransaction()
+            throw DrivineException(
+                "The SQLite transaction had ended before it was rolled back, and no statement of it said so: " +
+                    "what ran in it after it ended was committed as it ran. (${e.message})",
+                e,
+            )
+        }
+        endTransaction()
+    }
+
+    /**
+     * Whether SQLite is in a transaction on this connection, as SQLite itself says; where it is in none, the driver is
+     * also turned back to committing each statement, as SQLite then does.
+     *
+     * xerial's sqlite-jdbc can't say: its `getAutoCommit` is a flag of its own, which a transaction SQLite ends itself
+     * leaves as it was, and it has no `sqlite3_get_autocommit`. So SQLite is asked with a `BEGIN DEFERRED`, which it
+     * refuses inside a transaction and takes outside one, locking nothing; where it fails for any other reason, the
+     * transaction is taken to be open, as the safe side: [release] then rolls it back or closes the connection. A `BEGIN`
+     * taken is ended at once: where the driver's flag says it commits nothing of itself, by turning it back, which runs
+     * its own `commit;` of the transaction the `BEGIN` opened, and nothing else; where it commits each statement, by a
+     * `ROLLBACK`. It costs two statements, the like of which the driver itself runs after each statement it commits by
+     * itself, and is asked only where a statement failed, or one began or ended a transaction, and as the connection is
+     * given back where anything ran that may have left a transaction open (see [sqliteUnsure]).
+     */
+    private fun sqliteInTransaction(): Boolean {
+        try {
+            sqliteExecute("BEGIN DEFERRED")
+        } catch (e: java.sql.SQLException) {
+            return true
+        }
+        if (connection.autoCommit) sqliteExecute("ROLLBACK") else connection.autoCommit = true
+        return false
+    }
+
+    /**
+     * Brings the connection's account of its SQLite transaction into step with SQLite's after [failure], a statement or
+     * a commit that failed: where SQLite is in no transaction now, it rolled the open one back for [failure], which is
+     * kept, and the rest of the transaction is refused until it is rolled back (see [refuseEnded]). SQLite is asked
+     * rather than [failure]'s code read: `SQLITE_FULL`, `SQLITE_IOERR` and `SQLITE_NOMEM` may or may not end the
+     * transaction, SQLite says, and a trigger's `RAISE(ROLLBACK, …)` gives a plain `SQLITE_CONSTRAINT`.
+     */
+    private fun syncedAfterFailure(failure: Throwable) {
+        if (!sqliteOwn) return
+        sqliteUnsure = true
+        if (!inTransaction || endedBy != null) return
+        val open = runCatching { sqliteInTransaction() }.onFailure(failure::addSuppressed).getOrDefault(true)
+        if (!open) endedBy = failure
+    }
+
+    /**
+     * Takes a statement that began or ended a transaction itself, run through [query] (`BEGIN`, `SAVEPOINT`, `COMMIT`,
+     * `END`, `ROLLBACK` or `RELEASE`), as SQLite's state: one that ended the open transaction ends it here too, its work committed or rolled
+     * back as the statement said, and the driver is turned back to committing each statement (see [sqliteInTransaction]).
+     * The connection then commits each statement as it runs, as SQLite does, and its commit or rollback finds no
+     * transaction to end. A `BEGIN` or `SAVEPOINT` run outside a transaction is left open for its own statements to end, or for
+     * [release] to roll back.
+     */
+    private fun syncedAfterOwnControl() {
+        if (!runCatching { sqliteInTransaction() }.getOrDefault(true) && inTransaction) endTransaction()
+    }
+
+    /**
+     * Refuses a statement, the commit, or a new begin, of a SQLite transaction SQLite rolled back itself, naming the
+     * failure it rolled back for, which is the refusal's root cause: see [endedBy].
+     */
+    private fun refuseEnded(spec: QuerySpecification<*>?) {
+        val ended = endedBy ?: return
+        throw DrivineException(
+            "The SQLite transaction was rolled back by SQLite when a statement of it failed (${ended.message}), so nothing " +
+                "it wrote is kept. Roll it back to end it, and run the unit of work again.",
+            ended,
+            spec,
+        )
+    }
+
+    /** Runs [sql] on SQLite as a statement of its own. */
+    private fun sqliteExecute(sql: String) {
+        connection.createStatement().use { it.execute(sql) }
     }
 
     /**
      * Leaves the connection as a pool expects it back: committing each statement as it runs. A SQLite transaction
      * that held the write lock past [lockWarning] is logged first, so it is logged though the driver fails to go back.
+     *
+     * On SQLite the transaction is over already, as SQLite says (see [sqliteCommittingEach]).
      */
     private fun endTransaction() {
         inTransaction = false
+        endedBy = null
+        warnLockHeld()
+        // A joined connection is left committing nothing of itself, as the transaction it joined has it.
+        if (joined) return
+        if (type == DatabaseType.SQLITE) sqliteCommittingEach() else connection.autoCommit = true
+    }
+
+    /** Logs a SQLite transaction that held the file's write lock past [lockWarning], from [startedAt]. */
+    private fun warnLockHeld() {
         val held = Duration.ofNanos(System.nanoTime() - startedAt)
         if (type == DatabaseType.SQLITE && held > lockWarning) {
             logger.warn("A SQLite transaction held the file's write lock for ${held.toMillis()} ms: no other writer can write while one is held.")
         }
-        // A joined connection is left committing nothing of itself, as the transaction it joined has it.
-        if (!joined) connection.autoCommit = true
+    }
+
+    /**
+     * Turns the driver back to committing each statement, with SQLite in no transaction. Turning it back runs its own
+     * `commit;`, so it is given a `BEGIN DEFERRED`, which locks nothing, to commit, and commits nothing of anyone's.
+     * Where the driver's flag says so already, as after [sqliteInTransaction], nothing is run.
+     */
+    private fun sqliteCommittingEach() {
+        if (connection.autoCommit) return
+        sqliteExecute("BEGIN DEFERRED")
+        connection.autoCommit = true
     }
 
     /**
@@ -604,9 +779,19 @@ class JdbcConnection(
     /**
      * Runs [block] on the driver's own connection, which [query] runs statements on: for SQLite's search through a full-text
      * index, which begins and ends the transaction or savepoint its statements read one snapshot in itself
-     * (`org.drivine.backend.sqlite.SqliteIndexedSearch`). It must leave the connection as it found it.
+     * (`org.drivine.backend.sqlite.SqliteIndexedSearch`). It must leave the connection as it found it. Like a statement, it
+     * is refused in a SQLite transaction SQLite rolled back itself, and a failure of it is checked for having ended one.
      */
-    internal fun <T> onDriver(block: (java.sql.Connection) -> T): T = block(connection)
+    internal fun <T> onDriver(block: (java.sql.Connection) -> T): T {
+        refuseEnded(null)
+        sqliteUnsure = true
+        try {
+            return block(connection)
+        } catch (e: Exception) {
+            syncedAfterFailure(e)
+            throw e
+        }
+    }
 
     /**
      * Copies [rows], each a line of CSV with its own line end, into the table the Postgres statement [copy] (`COPY … FROM
@@ -653,10 +838,15 @@ class JdbcConnection(
      * connection the pool gave committing nothing of itself is given back so ([restoresAutoCommit]); where it cannot be,
      * that is logged, and it is closed all the same. One an index build ran on is closed for good instead, out of its pool
      * (see [buildingIndex]), whether the build failed or not.
+     *
+     * On SQLite, whether a transaction is open is SQLite's to say, not the connection's account of it nor the driver's
+     * flag (see [releaseSqlite]).
      */
     override fun release(err: Throwable?) {
         err?.let { logger.warn("Closing connection with error: $it") }
-        if (inTransaction) {
+        if (sqliteOwn) {
+            if (!releaseSqlite()) return discard()
+        } else if (inTransaction) {
             runCatching { rollback() }
             runCatching { endTransaction() }
         }
@@ -675,7 +865,69 @@ class JdbcConnection(
         connection.close()
     }
 
+    /**
+     * Ends whatever transaction SQLite has open on the connection, as SQLite says (see [sqliteInTransaction]), where
+     * anything ran that may have left one ([sqliteUnsure]): Drivine's,
+     * one a statement run on it began with its own `BEGIN`, or one whose commit or rollback failed. It is rolled back,
+     * never committed, and the driver turned back to committing each statement. Whether the connection is fit to go back
+     * to its pool: false where SQLite may still be in a transaction, or the driver could not be turned back, as where the
+     * rollback failed. Pooled then, it would hand the next user the transaction, and the driver's turn back to committing
+     * each statement, its own or its pool's, would commit it.
+     */
+    private fun releaseSqlite(): Boolean {
+        val wasOpen = inTransaction
+        endedBy = null
+        val healthy = !(wasOpen || sqliteUnsure) || runCatching {
+            sqliteUnsure = false
+            if (sqliteInTransaction()) {
+                sqliteExecute("ROLLBACK")
+                sqliteCommittingEach()
+            }
+        }.onFailure { logger.warn("Could not roll back the SQLite transaction open on a connection given back, which is closed instead: $it") }
+            .isSuccess
+        if (wasOpen) {
+            inTransaction = false
+            warnLockHeld()
+        }
+        return healthy
+    }
+
+    /**
+     * Closes the connection for good, out of its pool: one [releaseSqlite] could not leave in no transaction. The driver's
+     * own connection is closed first, which SQLite takes as rolling back what it held open, so nothing a pool runs as it
+     * takes the connection back (a rollback, or a turn back to committing each statement, which commits) reaches it; then
+     * it is taken out of its pool where [evictor] can, and the connection handed out is closed.
+     */
+    private fun discard() {
+        runCatching { connection.unwrap(java.sql.Connection::class.java).close() }
+            .onFailure { logger.warn("Could not close a SQLite connection left in a transaction: $it") }
+        evictor?.let { evict -> runCatching { evict(connection) } }
+        runCatching { connection.close() }
+    }
+
     private companion object {
+        /**
+         * Whether [sql], past the whitespace and comments it opens with, is a statement that may end a SQLite transaction,
+         * or begin one, itself: after it, SQLite is asked whether it is in one (see [syncedAfterOwnControl]). A `SAVEPOINT`
+         * outside a transaction begins one, as `BEGIN` does. `ROLLBACK TO` a savepoint keeps the transaction, and is asked
+         * of all the same. Read by a loop, not a pattern, which would recurse once for each comment or run of whitespace.
+         */
+        fun transactionControl(sql: String): Boolean {
+            var at = 0
+            while (at < sql.length) {
+                at = when {
+                    sql[at].isWhitespace() -> at + 1
+                    sql.startsWith("--", at) -> sql.indexOf('\n', at).let { if (it < 0) sql.length else it + 1 }
+                    sql.startsWith("/*", at) -> sql.indexOf("*/", at + 2).let { if (it < 0) return false else it + 2 }
+                    else -> return TRANSACTION_CONTROL.matchesAt(sql, at)
+                }
+            }
+            return false
+        }
+
+        /** The words that open a statement [transactionControl] finds. */
+        val TRANSACTION_CONTROL = Regex("""(BEGIN|COMMIT|END|ROLLBACK|RELEASE|SAVEPOINT)\b""", RegexOption.IGNORE_CASE)
+
         /** Oracle's errors of a function there is none of, or none valid: ORA-00904, and ORA-06575 (as TypeScript and Python read them). */
         val ORA_NO_FUNCTION = Regex("ORA-(00904|06575)")
 
