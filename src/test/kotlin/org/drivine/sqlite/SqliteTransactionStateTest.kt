@@ -425,6 +425,36 @@ class SqliteTransactionStateTest {
         assertEquals(listOf("b"), written())
     }
 
+    /**
+     * The driver prepares a string's first statement and runs only that: a `BEGIN` or `COMMIT` after it, which the check
+     * for transaction control does not read, never runs. Pinned, so a driver that ran the rest fails here rather than
+     * leaving a transaction open on a pooled connection, or committing one Drivine takes to be open.
+     */
+    @Test
+    fun `a statement after the first in a string, a BEGIN or a COMMIT, is not run`() {
+        val provider = provider()
+        tables(provider)
+        provider.connect().let { connection ->
+            try {
+                run(connection, "INSERT INTO t (v) VALUES ('a'); BEGIN")
+                // Committed as it ran: a BEGIN that had run would hold the next insert uncommitted.
+                insert(connection, "b")
+                assertEquals(listOf("a", "b"), written())
+                connection.startTransaction()
+                insert(connection, "c")
+                run(connection, "SELECT 1 AS one; COMMIT")
+                assertEquals(listOf("a", "b"), written(), "nothing of the transaction committed")
+                connection.rollbackTransaction()
+                run(connection, "SELECT 1 AS one; INSERT INTO t (v) VALUES ('d'); BEGIN")
+                insert(connection, "e")
+                assertEquals(listOf("a", "b", "e"), written())
+            } finally {
+                connection.release()
+            }
+        }
+        provider.nativeDriver.connection.use(::assertClean)
+    }
+
     @Test
     fun `a SQLite provider's connections can be closed out of the pool`() {
         val provider = provider()
