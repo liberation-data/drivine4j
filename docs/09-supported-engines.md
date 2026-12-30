@@ -1142,6 +1142,14 @@ There is no migration, as SQLite cannot change a table's key in place.
     as it writes: run it in a transaction, or with `executeBatch`, if other connections write at the same time.
   - Each statement Drivine writes applies whole or not at all, in a transaction or outside one: a
     statement that fails part of the way undoes what it wrote.
+  - SQLite rolls a whole transaction back itself on some failures: a full disk, an I/O error, running
+    out of memory, an interrupted statement, or a trigger's `RAISE(ROLLBACK, …)`. After one, each later
+    statement of the transaction, and its commit, fails with a `DrivineException` that says SQLite rolled
+    it back and names the failure, until you roll it back: nothing after the failure is committed by
+    itself. The connection asks SQLite whether a transaction is open after a statement fails, and as it is
+    given back. A transaction still open then is rolled back, one your own `BEGIN` began too, and a
+    connection whose rollback fails is closed rather than pooled: no connection is handed out inside a
+    transaction.
   - A `DataSource` of your own is opened with none of this: `JdbcConnectionProvider.sqlite(…)` makes
     the connections, with their write lock, WAL mode and the functions Drivine's statements call.
 - Index the id of each node type you save, with a uniqueness constraint or a range index: each is a

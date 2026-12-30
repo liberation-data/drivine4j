@@ -128,11 +128,13 @@ class SqliteIndexedSearchTest {
     }
 
     @Test
-    fun `where a failure to write has ended a caller's transaction, the search fails`() {
+    fun `where a failure to write has ended a caller's transaction, the search fails, and so does the next until it is rolled back`() {
         connection.startTransaction()
         assertFailsWith<SQLException> { search(behind = 1, catchUp = listOf("ROLLBACK", failing), cannotWrite = true) }
-        assertEquals(SqliteDataSource.DEFAULT_BUSY_TIMEOUT.toLong(), busyTimeout())
+        val next = assertFailsWith<org.drivine.DrivineException> { search(behind = 0, catchUp = emptyList(), cannotWrite = false) }
+        assertContains(next.message.orEmpty(), "rolled back by SQLite")
         connection.rollbackTransaction()
+        // Its busy timeout back too.
         assertLeftAsFound()
     }
 
