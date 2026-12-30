@@ -685,23 +685,33 @@ class JdbcConnection(
      * Leaves the connection as a pool expects it back: committing each statement as it runs. A SQLite transaction
      * that held the write lock past [lockWarning] is logged first, so it is logged though the driver fails to go back.
      *
-     * On SQLite the transaction is over already, as SQLite says. Turning the driver back runs its own `commit;`, so it is
-     * given a `BEGIN DEFERRED`, which locks nothing, to commit, and commits nothing of anyone's. Where SQLite is in no
-     * transaction and the driver's flag says so already, as after [sqliteInTransaction], nothing is run.
+     * On SQLite the transaction is over already, as SQLite says (see [sqliteCommittingEach]).
      */
     private fun endTransaction() {
         inTransaction = false
         endedBy = null
+        warnLockHeld()
+        // A joined connection is left committing nothing of itself, as the transaction it joined has it.
+        if (joined) return
+        if (type == DatabaseType.SQLITE) sqliteCommittingEach() else connection.autoCommit = true
+    }
+
+    /** Logs a SQLite transaction that held the file's write lock past [lockWarning], from [startedAt]. */
+    private fun warnLockHeld() {
         val held = Duration.ofNanos(System.nanoTime() - startedAt)
         if (type == DatabaseType.SQLITE && held > lockWarning) {
             logger.warn("A SQLite transaction held the file's write lock for ${held.toMillis()} ms: no other writer can write while one is held.")
         }
-        // A joined connection is left committing nothing of itself, as the transaction it joined has it.
-        if (joined) return
-        if (type == DatabaseType.SQLITE) {
-            if (connection.autoCommit) return
-            sqliteExecute("BEGIN DEFERRED")
-        }
+    }
+
+    /**
+     * Turns the driver back to committing each statement, with SQLite in no transaction. Turning it back runs its own
+     * `commit;`, so it is given a `BEGIN DEFERRED`, which locks nothing, to commit, and commits nothing of anyone's.
+     * Where the driver's flag says so already, as after [sqliteInTransaction], nothing is run.
+     */
+    private fun sqliteCommittingEach() {
+        if (connection.autoCommit) return
+        sqliteExecute("BEGIN DEFERRED")
         connection.autoCommit = true
     }
 
@@ -871,19 +881,13 @@ class JdbcConnection(
             sqliteUnsure = false
             if (sqliteInTransaction()) {
                 sqliteExecute("ROLLBACK")
-                if (!connection.autoCommit) {
-                    sqliteExecute("BEGIN DEFERRED")
-                    connection.autoCommit = true
-                }
+                sqliteCommittingEach()
             }
         }.onFailure { logger.warn("Could not roll back the SQLite transaction open on a connection given back, which is closed instead: $it") }
             .isSuccess
         if (wasOpen) {
             inTransaction = false
-            val held = Duration.ofNanos(System.nanoTime() - startedAt)
-            if (held > lockWarning) {
-                logger.warn("A SQLite transaction held the file's write lock for ${held.toMillis()} ms: no other writer can write while one is held.")
-            }
+            warnLockHeld()
         }
         return healthy
     }
