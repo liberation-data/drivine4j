@@ -1147,7 +1147,7 @@ There is no migration, as SQLite cannot change a table's key in place.
     statement of the transaction, and its commit, fails with a `DrivineException` that says SQLite rolled
     it back and names the failure, until you roll it back: nothing after the failure is committed by
     itself. The connection asks SQLite whether a transaction is open after a statement fails, and as it is
-    given back. A transaction still open then is rolled back, one your own `BEGIN` began too, and a
+    given back. A transaction still open then is rolled back, one your own `BEGIN` or `SAVEPOINT` began too, and a
     connection whose rollback fails is closed rather than pooled: no connection is handed out inside a
     transaction.
   - A `DataSource` of your own is opened with none of this: `JdbcConnectionProvider.sqlite(…)` makes

@@ -345,7 +345,7 @@ class JdbcConnection(
                 }
             }
             statementLogger.log(spec, startTime)
-            if (sqliteOwn && TRANSACTION_CONTROL.containsMatchIn(positional.statement)) {
+            if (sqliteOwn && transactionControl(positional.statement)) {
                 sqliteUnsure = true
                 syncedAfterOwnControl()
             }
@@ -491,6 +491,7 @@ class JdbcConnection(
     }
 
     override fun startTransaction() {
+        refuseEnded(null)
         if (inTransaction) throw DrivineException("A transaction is already open on this connection.")
         if (!joined) {
             sqliteUnsure = true
@@ -650,11 +651,11 @@ class JdbcConnection(
     }
 
     /**
-     * Takes a statement that began or ended a transaction itself, run through [query] (`COMMIT`, `END`, `ROLLBACK` or
-     * `RELEASE`), as SQLite's state: one that ended the open transaction ends it here too, its work committed or rolled
+     * Takes a statement that began or ended a transaction itself, run through [query] (`BEGIN`, `SAVEPOINT`, `COMMIT`,
+     * `END`, `ROLLBACK` or `RELEASE`), as SQLite's state: one that ended the open transaction ends it here too, its work committed or rolled
      * back as the statement said, and the driver is turned back to committing each statement (see [sqliteInTransaction]).
      * The connection then commits each statement as it runs, as SQLite does, and its commit or rollback finds no
-     * transaction to end. A `BEGIN` run outside a transaction is left open for its own statements to end, or for
+     * transaction to end. A `BEGIN` or `SAVEPOINT` run outside a transaction is left open for its own statements to end, or for
      * [release] to roll back.
      */
     private fun syncedAfterOwnControl() {
@@ -662,8 +663,8 @@ class JdbcConnection(
     }
 
     /**
-     * Refuses a statement, or the commit, of a SQLite transaction SQLite rolled back itself, naming the failure it rolled
-     * back for, which is the refusal's root cause: see [endedBy].
+     * Refuses a statement, the commit, or a new begin, of a SQLite transaction SQLite rolled back itself, naming the
+     * failure it rolled back for, which is the refusal's root cause: see [endedBy].
      */
     private fun refuseEnded(spec: QuerySpecification<*>?) {
         val ended = endedBy ?: return
@@ -902,10 +903,26 @@ class JdbcConnection(
 
     private companion object {
         /**
-         * A statement that may end a SQLite transaction, or begin one, itself: after it, SQLite is asked whether it is in
-         * one (see [syncedAfterOwnControl]). `ROLLBACK TO` a savepoint keeps the transaction, and is asked of all the same.
+         * Whether [sql], past the whitespace and comments it opens with, is a statement that may end a SQLite transaction,
+         * or begin one, itself: after it, SQLite is asked whether it is in one (see [syncedAfterOwnControl]). A `SAVEPOINT`
+         * outside a transaction begins one, as `BEGIN` does. `ROLLBACK TO` a savepoint keeps the transaction, and is asked
+         * of all the same. Read by a loop, not a pattern, which would recurse once for each comment or run of whitespace.
          */
-        val TRANSACTION_CONTROL = Regex("""^\s*(BEGIN|COMMIT|END|ROLLBACK|RELEASE)\b""", RegexOption.IGNORE_CASE)
+        fun transactionControl(sql: String): Boolean {
+            var at = 0
+            while (at < sql.length) {
+                at = when {
+                    sql[at].isWhitespace() -> at + 1
+                    sql.startsWith("--", at) -> sql.indexOf('\n', at).let { if (it < 0) sql.length else it + 1 }
+                    sql.startsWith("/*", at) -> sql.indexOf("*/", at + 2).let { if (it < 0) return false else it + 2 }
+                    else -> return TRANSACTION_CONTROL.matchesAt(sql, at)
+                }
+            }
+            return false
+        }
+
+        /** The words that open a statement [transactionControl] finds. */
+        val TRANSACTION_CONTROL = Regex("""(BEGIN|COMMIT|END|ROLLBACK|RELEASE|SAVEPOINT)\b""", RegexOption.IGNORE_CASE)
 
         /** Oracle's errors of a function there is none of, or none valid: ORA-00904, and ORA-06575 (as TypeScript and Python read them). */
         val ORA_NO_FUNCTION = Regex("ORA-(00904|06575)")

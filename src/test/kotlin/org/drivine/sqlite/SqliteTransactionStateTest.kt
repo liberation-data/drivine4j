@@ -90,7 +90,7 @@ class SqliteTransactionStateTest {
             assertEquals(emptyList(), written())
 
             assertTrue(failureOf { connection.commitTransaction() }.message.orEmpty().contains("rolled back by SQLite"))
-            assertFailsWith<DrivineException> { connection.startTransaction() }
+            assertTrue(assertFailsWith<DrivineException> { connection.startTransaction() }.message.orEmpty().contains("rolled back by SQLite"))
             assertEquals(emptyList(), written())
 
             connection.rollbackTransaction()
@@ -353,6 +353,33 @@ class SqliteTransactionStateTest {
         }
         assertEquals(emptyList(), written())
         provider.nativeDriver.connection.use(::assertClean)
+    }
+
+    @Test
+    fun `a transaction a statement's own SAVEPOINT opened, or a BEGIN after a comment, is rolled back as the connection is given back`() {
+        val provider = provider()
+        tables(provider)
+        for (begin in listOf("SAVEPOINT s", "/* a note */ BEGIN", "-- a note\nBEGIN")) {
+            provider.connect().let { connection ->
+                run(connection, begin)
+                insert(connection, "a")
+                connection.release()
+            }
+            assertEquals(emptyList(), written(), begin)
+            provider.nativeDriver.connection.use(::assertClean)
+        }
+    }
+
+    @Test
+    fun `a statement that opens with a long run of whitespace or comments runs, read for whether it begins a transaction`() {
+        val provider = provider()
+        val connection = provider.connect()
+        try {
+            assertEquals(1, run(connection, " ".repeat(100_000) + "SELECT 1 AS one").size)
+            assertEquals(1, run(connection, "-- a note\n".repeat(20_000) + "SELECT 1 AS one").size)
+        } finally {
+            connection.release()
+        }
     }
 
     @Test
