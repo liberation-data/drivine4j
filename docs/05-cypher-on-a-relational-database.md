@@ -220,41 +220,38 @@ a row makes it, so not over no rows. On Oracle, which stores NaN, so does one wh
 ### How complete is it?
 
 The [openCypher TCK](https://github.com/opencypher/openCypher/tree/main/tck) is openCypher's own test suite: 3,896
-scenarios, each a graph, a query, and the rows or the error the query must give.
-drivine4j runs all of them through its compiler on each store; the TypeScript and Python compilers follow it through
-the shared spec, though `truncate()` with a map of fields, which 221 of these scenarios call, is still to be ported to
-them ([drivine#442](https://github.com/liberation-data/drivine/issues/442),
-[drivine-python#265](https://github.com/liberation-data/drivine-python/issues/265)). The scores below are `main` on
-31 October 2026.
+scenarios, each a graph, a query, and the rows or the error the query must give. drivine4j runs all of them through its
+compiler on each SQL store, and through Neo4j itself as the reference, with the same harness. The scores below are
+drivine4j with the compiler of drivine-cypher-spec v0.72.0, on 1 January 2027.
 
-| store | scenarios passed | of all 3,896 | leaving out the 583 refused on purpose |
+| store | lenient | strict | refused on purpose |
 |---|---:|---:|---:|
-| Postgres | 2,905 | 74.6% | 87.7% |
-| Oracle | 2,887 | 74.1% | 87.1% |
-| SQLite | 2,869 | 73.6% | 86.6% |
-| Neo4j | 3,821 | 98.1% | (none refused) |
+| Neo4j | 3,823 (98.1%) | 3,823 (98.1%) | none |
+| SQLite | 3,657 (93.9%) | 3,656 (93.8%) | 72 |
+| Postgres | 3,635 (93.3%) | 3,634 (93.3%) | 188 |
+| Oracle | 3,634 (93.3%) | 3,633 (93.2%) | 189 |
 
-The 583 refused on purpose are Cypher the compiler doesn't take yet, refused by name with a clear error: temporal values
-built from a week, a quarter or another date, a truncation that sets nanoseconds or a named time zone, `rand()`, a path
-as a value, and a few more.
+Neo4j's own score is the ceiling: it misses 59 scenarios the harness can't run through Drivine, such as a test procedure
+or a CSV file, and 14 where Neo4j itself gives another answer than the TCK. The SQL stores miss the same 59.
 
-Most of the rest are not wrong answers. Of the 408 left on Postgres:
+**Lenient and strict.** Drivine's results are shaped differently from the TCK's, so the comparison is lenient in places:
+a node is compared by its properties, and any error meets an expected one. The strict score counts an expected error only
+where Drivine raised it: before the database, or as the error Neo4j raises, for a failure its compiled SQL carries Neo4j's
+code for ([drivine-cypher-spec#1019](https://github.com/liberation-data/drivine-cypher-spec/issues/1019)). One expected
+error on each SQL store still comes from the database: a nested aggregate, `count(count(*))`.
 
-- 172 are in openCypher's temporal features, which are being compiled now: 130 give another result, and 42 write a date
-  or a time in a form Drivine doesn't read yet, such as `2015-W30-2`, `20150721` or a named zone, and fail with an error
-  of Drivine's own.
-- 116 are about errors: 77 statements that run where the TCK expects an error, and 39 that Drivine fails where the TCK
-  expects rows.
-- 59 are steps the harness can't run through Drivine, such as a test procedure or a CSV file.
-- 53 give another result outside the temporal features, and 8 make the database fail.
+**Refused on purpose** is Cypher the compiler doesn't take yet, refused by name with a clear error rather than answered
+wrongly. On Postgres and Oracle, 120 are a moment in a time zone by name, which those stores don't hold yet
+([drivine-cypher-spec#255](https://github.com/liberation-data/drivine-cypher-spec/issues/255)); on every SQL store, 54 are a
+path as a value, 10 are invalid Cypher refused as not compiled yet where Neo4j raises its own error, and 4 are others.
 
-Oracle's and SQLite's are split alike. The comparison is lenient where Drivine's results are shaped differently from
-the TCK's: a node is compared by its properties, and any error meets an expected one. Counting an expected error only where Drivine
-raised it, before the database, Postgres passes 2,865, Oracle 2,852 and SQLite 2,862.
+**The rest.** On each SQL store 12 run where the TCK expects an error, or fail where it expects rows: 10 of them as
+Neo4j does, and 2 are paths. SQLite gives 96 of its time zone scenarios the right moment and offset without the zone's name, as
+drivine4j reads a zone stored on SQLite back at its offset for now
+([#1041](https://github.com/liberation-data/drivine4j/issues/1041)). On Postgres, 2 dates past year 9999 BC fail in the
+database.
 
-Neo4j runs the same scenarios through the same harness and misses only the 59 it can't run and 16 where Neo4j itself
-differs from the TCK, so the harness is sound and the gap on the SQL stores is the compiler's. Every night the build
-holds each store to the scenarios it passed, one by one, so none can slip back unnoticed.
+Every night the build holds each store to the scenarios it passed, one by one, so none can slip back unnoticed.
 [TCK.md](../TCK.md) has the method and how to run it.
 
 ### Where the stores differ
