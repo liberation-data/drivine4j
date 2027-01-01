@@ -260,6 +260,17 @@ holds each store to the scenarios it passed, one by one, so none can slip back u
 ### Where the stores differ
 
 - A temporal value comes back as its ISO 8601 text, where a graph engine's driver gives a value of its own.
+- A moment in a time zone by name, as Neo4j holds one, is kept with its zone on [SQLite](09-supported-engines.md#sqlite),
+  and refused on Postgres and Oracle, which hold no zone by name yet
+  ([drivine-cypher-spec#255](https://github.com/liberation-data/drivine-cypher-spec/issues/255)): a `ZonedDateTime` in a
+  zone by name, as `ZonedDateTime.now()` and `atZone(ZoneId.of("UTC"))` make one, given as a parameter or saved. Pass an
+  `OffsetDateTime`, or the value's `withZoneSameInstant(ZoneOffset.UTC)`, to store it at its offset. Drivine 0.71 and before
+  stored such a value at its offset, its zone lost.
+- A statement compiled from Cypher that fails as it runs, where Neo4j fails the same statement, fails on each SQL store
+  with the error Neo4j's driver raises: a `ClientException` with Neo4j's GQLSTATE (`gqlStatus()`), its causes
+  (`gqlCause()`) and its error code (`code()`), as `1 / 0` gives `22012` and `Neo.ClientError.Statement.ArithmeticError`
+  ([drivine-cypher-spec#1019](https://github.com/liberation-data/drivine-cypher-spec/issues/1019)). Where Neo4j answers a
+  statement and the store can't hold the answer, it fails with a `DrivineException` that says so.
 - [Postgres](09-supported-engines.md#postgres) works float arithmetic and `sum()` out in doubles, as Neo4j does: `0.1 + 0.2`
   is `0.30000000000000004` there too ([drivine-cypher-spec#793](https://github.com/liberation-data/drivine-cypher-spec/issues/793)).
   Integers stay exact.

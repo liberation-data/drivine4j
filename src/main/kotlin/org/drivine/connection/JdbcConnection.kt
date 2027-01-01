@@ -11,6 +11,7 @@ import org.drivine.backend.sqlite.SqliteGraph
 import org.drivine.backend.sqlite.SqliteSql
 import org.drivine.backend.sqlite.SqliteVectorIndexes
 import org.drivine.backend.sqlite.SqliteVersion
+import org.drivine.backend.sqlite.SqliteWriteFloor
 import org.drivine.cypher.sql.CompiledCypher
 import org.drivine.cypher.sql.FailFunction
 import org.drivine.cypher.store.ddl.PostgresDdl
@@ -315,6 +316,11 @@ class JdbcConnection(
         val statementLogger = StatementLogger(sessionId())
 
         try {
+            // A statement that may write a moment in a time zone by name raises SQLite's write floor first, in its transaction
+            // (drivine-cypher-spec#255): a compiled one says so, and SQL, a save's plan among it, by the zone a value it binds holds.
+            if (type == DatabaseType.SQLITE && (cypher?.raisesFloor != null || (!compiledFromCypher && SqliteWriteFloor.holdsZone(parameters.values)))) {
+                SqliteWriteFloor.raise(connection, graphName)
+            }
             var columns = emptyList<String>()
             val rows = connection.prepareStatement(positional.statement).use { statement ->
                 // Oracle keeps a cursor's memory while the driver keeps its statement, and a compiled Cypher statement holds
@@ -358,6 +364,8 @@ class JdbcConnection(
             if (compiledFromCypher) failFunctionGone(e)
             tablesPending?.takeIf { compiledFromCypher && missingTable(e) }?.let { throw DrivineException("$it ${e.message}", e, spec) }
             if (compiledFromCypher || given.ownStatement) missingStoreFunction(e)?.let { throw DrivineException(it, e, spec) }
+            // A compiled statement's failure as Neo4j raises it, by the code the fail channel carries (drivine-cypher-spec#1019).
+            if (compiledFromCypher) FailChannel.raised(e, type, spec)?.let { throw it }
             throw e
         }
     }

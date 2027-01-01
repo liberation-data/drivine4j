@@ -1,10 +1,17 @@
 package org.drivine.connection
 
+import org.drivine.DrivineException
 import org.drivine.backend.oracle.OracleStoredFunctions
+import org.drivine.cypher.api.Store
 import org.drivine.cypher.sql.FragmentVariable
 import org.drivine.cypher.store.OracleSql as StoreSql
 import org.junit.jupiter.api.Test
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -285,5 +292,34 @@ class CypherCompileTest {
         val compiled = CypherCompile.oracle(graph, "RETURN \$n AS n, \$i AS i, \$f AS f, \$l AS l", given, { true }, { true }, { true })
         assertTrue(compiled.nonFinite)
         assertFalse(compiled.parameters.values.any { it is Double || it is Float }, "${compiled.parameters}")
+    }
+
+    @Test
+    fun `a ZonedDateTime in a zone by name is refused on Postgres and Oracle, saying how to store it, and kept on SQLite`() {
+        // Postgres and Oracle hold no zone by name yet (liberation-data/drivine-cypher-spec#255): the compiler's refusal, then
+        // drivine4j's words for a ZonedDateTime, which Drivine for TypeScript and drivine-python give with their own types.
+        val paris = ZonedDateTime.of(2024, 1, 1, 10, 0, 0, 0, ZoneId.of("Europe/Paris"))
+        val refused = "The time zone 'Europe/Paris' is Cypher, and is not compiled to SQL yet. Postgres and Oracle don't hold a time zone " +
+            "by name yet (liberation-data/drivine-cypher-spec#255). Pass an OffsetDateTime, or the value's withZoneSameInstant(ZoneOffset.UTC), " +
+            "to store it at its offset."
+        val parameters = mapOf("t" to listOf(mapOf("at" to paris)))
+        assertEquals(refused, assertFailsWith<DrivineException> { CypherCompile.postgres("g", "CREATE (:E {at: \$t[0].at})", parameters) }.message)
+        assertEquals(refused, assertFailsWith<DrivineException> {
+            CypherCompile.oracle("g", "CREATE (:E {at: \$t[0].at})", parameters, { true }, { true }, { true })
+        }.message)
+        // As a save writes it.
+        assertEquals(refused, assertFailsWith<DrivineException> { CypherCompile.storeText(mapOf("at" to paris), Store.POSTGRES) }.message)
+        // The zone by name UTC is a zone by name, refused alike; the offset UTC, and a value at the same instant at its offset, are held.
+        val utc = paris.withZoneSameInstant(ZoneId.of("UTC"))
+        assertContains(assertFailsWith<DrivineException> { CypherCompile.storeText(utc, Store.POSTGRES) }.message!!, "The time zone 'UTC' is Cypher")
+        CypherCompile.storeText(paris.withZoneSameInstant(ZoneOffset.UTC), Store.POSTGRES)
+        CypherCompile.storeText(paris.toOffsetDateTime(), Store.ORACLE)
+        // A zone by name the statement writes itself comes from no ZonedDateTime: the compiler's words alone.
+        assertEquals(
+            "The time zone 'Europe/Paris' is Cypher, and is not compiled to SQL yet.",
+            assertFailsWith<DrivineException> { CypherCompile.postgres("g", "RETURN datetime({year: 2024, timezone: 'Europe/Paris'})", emptyMap()) }.message,
+        )
+        // SQLite keeps the zone.
+        CypherCompile.sqlite("g", "CREATE (:E {at: \$t})", mapOf("t" to paris))
     }
 }

@@ -1026,7 +1026,8 @@ class JdbcConnectionProviderTest {
     @Test
     fun `on a Spring transaction's connection, Cypher that finds no tables fails saying they are not made on it, and another failure is thrown as it is`() {
         val missing = SQLException("relation \"drivine_node\" does not exist", "42P01")
-        val other = SQLException("duplicate key value", "23505")
+        // A failure the fail channel maps to none of Neo4j's (a serialization failure), so it is thrown as it is.
+        val other = SQLException("could not serialize access due to concurrent update", "40001")
         // The look for the tables, which the store layout's check asks on each such connection, finds none; the statements fail in turn.
         val failures = ArrayDeque(listOf(missing, other, missing))
         val held = moded(committing = false).also { c ->
