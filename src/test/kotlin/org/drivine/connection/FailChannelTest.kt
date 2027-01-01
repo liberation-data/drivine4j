@@ -190,6 +190,13 @@ class FailChannelTest {
         val day = assertIs<ClientException>(FailChannel.raised(SQLException("ERROR: date/time field value out of range: \"2021-02-30\"", "22008"), DatabaseType.POSTGRES))
         assertEquals(FailCode.TEMPORAL_TEXT_INVALID, day.code())
         assertNull(FailChannel.raised(SQLException("ERROR: timestamp out of range", "22008"), DatabaseType.POSTGRES))
+        // Postgres's own driver's error, its message apart from a Detail that quotes a value holding a code, as a key broken gives it.
+        val server = ServerErrorMessage("SERROR\u0000C23505\u0000Mduplicate key value violates unique constraint \"k\"\u0000DKey (k)=(25N13|x) already exists.\u0000")
+        val key = assertIs<ClientException>(FailChannel.raised(PSQLException(server), DatabaseType.POSTGRES))
+        assertEquals("22N79", key.gqlStatus())
+        assertEquals("duplicate key value violates unique constraint \"k\"", key.message)
+        val date = ServerErrorMessage("SERROR\u0000C22008\u0000Mdate/time field value out of range: \"2021-02-30\"\u0000")
+        assertEquals(FailCode.TEMPORAL_TEXT_INVALID, assertIs<ClientException>(FailChannel.raised(PSQLException(date), DatabaseType.POSTGRES)).code())
         // Another store's number is none of the store's.
         assertNull(FailChannel.raised(SQLException("ERROR: division by zero", "22012"), DatabaseType.ORACLE))
     }

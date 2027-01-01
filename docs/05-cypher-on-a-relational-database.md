@@ -260,7 +260,8 @@ holds each store to the scenarios it passed, one by one, so none can slip back u
 ### Where the stores differ
 
 - A temporal value comes back as its ISO 8601 text, where a graph engine's driver gives a value of its own.
-- A moment in a time zone by name, as Neo4j holds one, is kept with its zone on [SQLite](09-supported-engines.md#sqlite),
+- A moment in a time zone by name, as Neo4j holds one, is stored with its zone on [SQLite](09-supported-engines.md#sqlite),
+  though drivine4j reads it back at its offset for now ([#1041](https://github.com/liberation-data/drivine4j/issues/1041)),
   and refused on Postgres and Oracle, which hold no zone by name yet
   ([drivine-cypher-spec#255](https://github.com/liberation-data/drivine-cypher-spec/issues/255)): a `ZonedDateTime` in a
   zone by name, as `ZonedDateTime.now()` and `atZone(ZoneId.of("UTC"))` make one, given as a parameter or saved. Pass an

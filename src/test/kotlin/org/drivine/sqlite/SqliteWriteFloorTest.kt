@@ -82,6 +82,18 @@ class SqliteWriteFloorTest {
     }
 
     @Test
+    fun `an object manager's save of a ZonedDateTime in a zone by name raises the floor, and one at an offset raises none`() {
+        val stateless = org.drivine.manager.StatelessGraphObjectManager(pm, org.drivine.mapper.Neo4jObjectMapper.instance, SubtypeRegistry())
+        val node = org.drivine.manager.TemporalsNode.at("floor")
+        stateless.save(node)
+        assertEquals(emptySet(), floor())
+        val zoned = node.copy(zoned = node.instant.atZone(java.time.ZoneId.of("Europe/Paris")))
+        stateless.save(zoned)
+        assertEquals(setOf("${graph}_floor", "${graph}_floor_nu", "${graph}_floor_eu"), floor())
+        assertContains(pm.query(QuerySpecification.withStatement(sqlStatement("SELECT props FROM ${graph}_node")).transform(String::class.java)).single(), "Europe/Paris")
+    }
+
+    @Test
     fun `a read that binds a temporal tag with a zone, as a load by such an id does, raises no floor, and runs on a connection that can't write`() {
         val read = QuerySpecification.withStatement(sqlStatement("SELECT length(\$id)")).bind(mapOf("id" to ZONED)).transform(Long::class.java)
         pm.query(read)
