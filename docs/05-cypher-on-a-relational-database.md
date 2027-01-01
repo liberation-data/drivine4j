@@ -245,8 +245,8 @@ wrongly. On Postgres and Oracle, 120 are a moment in a time zone by name, which 
 ([drivine-cypher-spec#255](https://github.com/liberation-data/drivine-cypher-spec/issues/255)); on every SQL store, 54 are a
 path as a value, 10 are invalid Cypher refused as not compiled yet where Neo4j raises its own error, and 4 are others.
 
-**The rest.** On each SQL store 12 run where the TCK expects an error, or fail where it expects rows: 10 of them as
-Neo4j does, and 2 are paths. SQLite gives 96 of its time zone scenarios the right moment and offset without the zone's name, as
+**The rest.** On each SQL store 12 run where the TCK expects an error, or fail where it expects rows: Neo4j misses 10 of them too,
+and 2 are paths. SQLite gives 96 of its time zone scenarios the right moment and offset without the zone's name, as
 drivine4j reads a zone stored on SQLite back at its offset for now
 ([#1041](https://github.com/liberation-data/drivine4j/issues/1041)). On Postgres, 2 dates past year 9999 BC fail in the
 database.
