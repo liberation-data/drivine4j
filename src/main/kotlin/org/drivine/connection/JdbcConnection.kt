@@ -7,9 +7,9 @@ import org.drivine.backend.oracle.OracleStoredFunctions
 import org.drivine.backend.postgres.PostgresGraph
 import org.drivine.backend.postgres.PostgresStoredFunctions
 import org.drivine.backend.sql.NeedsEnsuring
+import org.drivine.backend.sql.VectorIndexes
 import org.drivine.backend.sqlite.SqliteGraph
 import org.drivine.backend.sqlite.SqliteSql
-import org.drivine.backend.sqlite.SqliteVectorIndexes
 import org.drivine.backend.sqlite.SqliteVersion
 import org.drivine.cypher.sql.CompiledCypher
 import org.drivine.cypher.sql.FailFunction
@@ -424,14 +424,19 @@ class JdbcConnection(
         refusedGraph?.let { throw DrivineException(it, spec = spec) }
         // So is an Oracle older than 23.9, which has no UUID() for randomUUID().
         cypherRefusal?.let { throw DrivineException(it, spec = spec) }
+        val text = spec.statement!!.text
+        // The graph's vector indexes, and on SQLite their side tables, only for a statement that may search one by name: read on
+        // the statement's own connection, as they are now (see VectorIndexes).
+        fun vectors() = if (VectorIndexes.searched(text)) VectorIndexes.read(connection, type, graphName) else VectorIndexes.NONE
         return when (type) {
             DatabaseType.POSTGRES -> CypherCompile.postgres(
-                graphName, spec.statement!!.text, spec.parameters, typed,
+                graphName, text, spec.parameters, typed,
                 failStored = { PostgresStoredFunctions.fail(connection, graphName) },
                 listTextStored = { PostgresStoredFunctions.listText(connection, graphName) },
+                vectorIndexes = vectors().indexes,
             )
             DatabaseType.ORACLE -> CypherCompile.oracle(
-                graphName, spec.statement!!.text, spec.parameters,
+                graphName, text, spec.parameters,
                 nullsEqualStored = { OracleStoredFunctions.nullsEqual(connection, graphName) },
                 eraStored = { OracleStoredFunctions.era(connection, graphName) },
                 temporalArithmeticStored = { OracleStoredFunctions.temporalArithmetic(connection, graphName) },
@@ -439,14 +444,13 @@ class JdbcConnection(
                 casingStored = { OracleStoredFunctions.casing(connection, graphName) },
                 typed = typed,
                 indexedProperties = OracleIndexedProperties.leading(connection, graphName) { sql -> query(QuerySpecification.withStatement(sqlStatement(sql))) },
+                vectorIndexes = vectors().indexes,
             )
             DatabaseType.SQLITE -> {
                 // So is a SQLite older than 3.53.2, which the application's sqlite-jdbc may be: plain SQL runs on it.
                 sqliteVersion.refusal(connection)?.let { throw DrivineException(it, spec = spec) }
-                val text = spec.statement!!.text
-                // The graph's vector indexes, and their side tables, only for a statement that may search one by name.
-                val vectors = if (SqliteVectorIndexes.searched(text)) SqliteVectorIndexes.of(connection, graphName) else null
-                CypherCompile.sqlite(graphName, text, spec.parameters, typed, vectors?.indexes.orEmpty(), vectors?.tables.orEmpty())
+                val vectors = vectors()
+                CypherCompile.sqlite(graphName, text, spec.parameters, typed, vectors.indexes, vectors.tables)
             }
             else -> throw DrivineException("A Cypher statement does not run on $type yet.", spec = spec)
         }
@@ -766,15 +770,7 @@ class JdbcConnection(
      * plain (#845). Outside one, [block] runs as it is. The savepoint is taken after anything set before it, which its
      * rollback then leaves as it was.
      */
-    internal fun <T> withinSavepoint(block: () -> T): T {
-        val savepoint = if (!connection.autoCommit) connection.setSavepoint() else null
-        try {
-            return block().also { savepoint?.let { runCatching { connection.releaseSavepoint(it) } } }
-        } catch (e: Exception) {
-            savepoint?.let { runCatching { connection.rollback(it); connection.releaseSavepoint(it) }.exceptionOrNull()?.let(e::addSuppressed) }
-            throw e
-        }
-    }
+    internal fun <T> withinSavepoint(block: () -> T): T = connection.withinSavepoint(block)
 
     /**
      * Runs [block] on the driver's own connection, which [query] runs statements on: for SQLite's search through a full-text
@@ -948,4 +944,20 @@ internal fun graphRefusal(type: DatabaseType, graphName: String): String? = when
     DatabaseType.POSTGRES -> PostgresGraph.refusal(graphName)
     DatabaseType.SQLITE -> SqliteGraph.refusal(graphName)
     else -> null
+}
+
+/**
+ * Runs [block] within a savepoint of its own where this connection commits nothing of itself, rolled back to and released
+ * where it fails, so a transaction on Postgres, which a statement that fails ends, goes on, holding no savepoint of it; the
+ * failure is still thrown. Outside one, [block] runs as it is. As schema DDL runs ([JdbcConnection.withinSavepoint]) and the
+ * read of a graph's vector indexes (`org.drivine.backend.sql.VectorIndexes`).
+ */
+internal fun <T> java.sql.Connection.withinSavepoint(block: () -> T): T {
+    val savepoint = if (!autoCommit) setSavepoint() else null
+    try {
+        return block().also { savepoint?.let { runCatching { releaseSavepoint(it) } } }
+    } catch (e: Exception) {
+        savepoint?.let { runCatching { rollback(it); releaseSavepoint(it) }.exceptionOrNull()?.let(e::addSuppressed) }
+        throw e
+    }
 }
