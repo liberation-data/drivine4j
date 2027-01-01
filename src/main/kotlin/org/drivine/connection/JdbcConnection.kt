@@ -7,6 +7,7 @@ import org.drivine.backend.oracle.OracleStoredFunctions
 import org.drivine.backend.postgres.PostgresGraph
 import org.drivine.backend.postgres.PostgresStoredFunctions
 import org.drivine.backend.sql.NeedsEnsuring
+import org.drivine.backend.sql.WritePlan
 import org.drivine.backend.sqlite.SqliteGraph
 import org.drivine.backend.sqlite.SqliteSql
 import org.drivine.backend.sqlite.SqliteVectorIndexes
@@ -317,8 +318,9 @@ class JdbcConnection(
 
         try {
             // A statement that may write a moment in a time zone by name raises SQLite's write floor first, in its transaction
-            // (drivine-cypher-spec#255): a compiled one says so, and SQL, a save's plan among it, by the zone a value it binds holds.
-            if (type == DatabaseType.SQLITE && (cypher?.raisesFloor != null || (!compiledFromCypher && SqliteWriteFloor.holdsZone(parameters.values)))) {
+            // (drivine-cypher-spec#255): a compiled one says so, and a save by the zone a value its plan binds holds. Never a read
+            // by such a value, a load by a zoned id among them: raising it writes, which a connection that can't write refuses.
+            if (type == DatabaseType.SQLITE && (cypher?.raisesFloor != null || (!compiledFromCypher && SqliteWriteFloor.holdsZone(listOf(parameters[WritePlan.PLAN]))))) {
                 SqliteWriteFloor.raise(connection, graphName)
             }
             var columns = emptyList<String>()

@@ -264,10 +264,13 @@ holds each store to the scenarios it passed, one by one, so none can slip back u
   and refused on Postgres and Oracle, which hold no zone by name yet
   ([drivine-cypher-spec#255](https://github.com/liberation-data/drivine-cypher-spec/issues/255)): a `ZonedDateTime` in a
   zone by name, as `ZonedDateTime.now()` and `atZone(ZoneId.of("UTC"))` make one, given as a parameter or saved. Pass an
-  `OffsetDateTime`, or the value's `withZoneSameInstant(ZoneOffset.UTC)`, to store it at its offset. Drivine 0.71 and before
-  stored such a value at its offset, its zone lost.
+  `OffsetDateTime`, or the value's `withZoneSameInstant(ZoneOffset.UTC)`, to store it at its offset. drivine4j 12.3.0 and before
+  stored such a value at its offset, its zone lost. The first write of one to a SQLite store raises the store's write floor,
+  so an earlier Drivine, which would write the value back with its zone lost, is refused its updates there; its reads,
+  inserts and deletes go on.
 - A statement compiled from Cypher that fails as it runs, where Neo4j fails the same statement, fails on each SQL store
-  with the error Neo4j's driver raises: a `ClientException` with Neo4j's GQLSTATE (`gqlStatus()`), its causes
+  with the error Neo4j's driver raises, the cause of the persistence manager's `DrivineException` as on Neo4j: a
+  `ClientException` with Neo4j's GQLSTATE (`gqlStatus()`), its causes
   (`gqlCause()`) and its error code (`code()`), as `1 / 0` gives `22012` and `Neo.ClientError.Statement.ArithmeticError`
   ([drivine-cypher-spec#1019](https://github.com/liberation-data/drivine-cypher-spec/issues/1019)). Where Neo4j answers a
   statement and the store can't hold the answer, it fails with a `DrivineException` that says so.

@@ -37,7 +37,7 @@ data class TemporalsNode(
         /**
          * A node at [INSTANT] + [plusSeconds]; distinct ids keep the session snapshot from interfering. Its moment is at the
          * offset UTC, not in the zone by name UTC, which Postgres and Oracle refuse until they hold a zone by name
-         * (liberation-data/drivine-cypher-spec#255): SqlTemporalZoneRefusalTest pins that refusal.
+         * (liberation-data/drivine-cypher-spec#255): CypherCompileTest pins that refusal.
          */
         fun at(id: String, plusSeconds: Long = 0): TemporalsNode {
             val i = INSTANT.plusSeconds(plusSeconds)

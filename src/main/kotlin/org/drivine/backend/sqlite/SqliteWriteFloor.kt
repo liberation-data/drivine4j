@@ -13,9 +13,10 @@ import java.sql.Connection
  * zone by name, which a client of an earlier layout would write back at its offset with its zone lost, the store's floor is
  * raised ([SqliteDdl.raiseFloor]), so such a client's updates are refused as SQLite prepares them, and its reads, inserts and
  * deletes go on. A statement compiled from Cypher says so itself (`CompiledCypher.raisesFloor`); a save's plan does by the
- * values it binds, a temporal tag that holds a zone ([holdsZone]).
+ * values it binds, a temporal tag that holds a zone ([holdsZone]). Other SQL that binds such a tag, a load by a zoned id, only
+ * reads, and raises none: a read-only connection would be refused the floor's writes.
  *
- * Raised before each such statement, in its transaction, so a rollback leaves no floor. The statements are each safe to run
+ * Raised before each such statement, in its transaction where the connection is in one, so a rollback leaves no floor. The statements are each safe to run
  * again, so running them each time is as correct as the module's once for each store in each process, which is its saving
  * of the few statements once the floor is committed.
  */

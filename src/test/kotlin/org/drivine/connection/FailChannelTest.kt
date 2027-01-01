@@ -9,9 +9,15 @@ import org.postgresql.util.PSQLState
 import org.postgresql.util.ServerErrorMessage
 import org.sqlite.SQLiteErrorCode
 import org.sqlite.SQLiteException
+import org.drivine.query.CypherStatement
+import org.drivine.query.QuerySpecification
+import org.drivine.query.sqlStatement
+import org.drivine.sqlite.SqliteTestDatabase
 import org.junit.jupiter.api.Test
 import java.sql.SQLException
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -47,6 +53,7 @@ class FailChannelTest {
         assertEquals("Neo.ClientError.Schema.ConstraintValidationFailed", raised.code())
         assertEquals(false, raised.gqlCause().isPresent)
         assertSame(store, raised.cause)
+        assertEquals("A node is deleted that still has relationships: delete them first, or DETACH DELETE it.", raised.message)
         val typed = SQLException("ORA-20419: 22003>22N03;Neo.ClientError.Statement.TypeError|integer, 99999999999999999999, is too large\nORA-06512: at \"DRIVINE.DRIVINE_FAIL\", line 6")
         assertEquals("Neo.ClientError.Statement.TypeError", assertIs<ClientException>(FailChannel.raised(typed, DatabaseType.ORACLE)).code())
     }
@@ -87,6 +94,34 @@ class FailChannelTest {
         assertEquals("25N13", raised.gqlStatus())
         // The same words as one text, as another driver joins them, are cut at the context, and carry no code before it.
         assertNull(FailChannel.raised(SQLException("ERROR: invalid input syntax for type integer: \"a\n  Detail: b 25N13|x\""), DatabaseType.POSTGRES))
+        // SQLite's error, which has no context, is read whole too.
+        val sqlite = SQLiteException("[SQLITE_ERROR] SQL error or missing database (a\n  Detail: b 25N13|x)", SQLiteErrorCode.SQLITE_ERROR)
+        assertEquals("x", assertIs<ClientException>(FailChannel.raised(sqlite, DatabaseType.SQLITE)).message)
+    }
+
+    @Test
+    fun `a code a cause carries is raised before a store's own error above it, which is read in a cause too`() {
+        val coded = SQLException("x: \"25N13|A property of a deleted node is read\"")
+        assertEquals("25N13", assertIs<ClientException>(FailChannel.raised(SQLException("ERROR: division by zero", "22012", coded), DatabaseType.POSTGRES)).gqlStatus())
+        val division = SQLException("ERROR: division by zero", "22012")
+        val wrapper = RuntimeException("while reading rows", division)
+        val raised = assertIs<ClientException>(FailChannel.raised(wrapper, DatabaseType.POSTGRES))
+        assertEquals("22012", raised.gqlStatus())
+        assertEquals("ERROR: division by zero", raised.message)
+        assertSame(wrapper, raised.gqlCause().orElseThrow().cause)
+    }
+
+    @Test
+    fun `a statement compiled from Cypher that fails as it runs raises Neo4j's error, and SQL that fails so is thrown as it is`() {
+        val pm = SqliteTestDatabase.graphManager("failch")
+        // The persistence manager raises it as the cause of its DrivineException, as it does a statement's failure on Neo4j.
+        val failed = assertFails { pm.query(QuerySpecification.withStatement(CypherStatement("RETURN 1 / \$z")).bind(mapOf("z" to 0))) }
+        val compiled = assertIs<ClientException>(failed.cause, "$failed")
+        assertEquals("22012", compiled.gqlStatus())
+        assertEquals(FailCode.DIVISION_BY_ZERO.neo4j, compiled.code())
+        assertIs<SQLException>(generateSequence<Throwable>(compiled) { it.cause }.last())
+        val sql = assertFails { pm.query(QuerySpecification.withStatement(sqlStatement("SELECT drivine_fail('22012>22N28|/ by zero')"))) }
+        assertFalse(generateSequence(sql) { it.cause }.any { it is Neo4jException }, "$sql")
     }
 
     @Test

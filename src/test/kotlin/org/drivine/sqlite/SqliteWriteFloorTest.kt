@@ -1,13 +1,22 @@
 package org.drivine.sqlite
 
+import org.drivine.backend.sql.WritePlan
+import org.drivine.backend.sqlite.SqliteFunctions
 import org.drivine.backend.sqlite.SqliteWriteFloor
+import org.drivine.connection.DatabaseType
+import org.drivine.connection.JdbcConnectionProvider
+import org.drivine.manager.NonTransactionalPersistenceManager
+import org.drivine.mapper.SubtypeRegistry
 import org.drivine.query.CypherStatement
 import org.drivine.query.QuerySpecification
 import org.drivine.query.sqlStatement
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.sqlite.SQLiteConfig
+import org.sqlite.SQLiteDataSource
 import java.sql.DriverManager
 import java.sql.SQLException
+import javax.sql.DataSource
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -23,6 +32,9 @@ class SqliteWriteFloorTest {
 
     private val graph = "wfloor"
     private val pm = SqliteTestDatabase.graphManager(graph)
+
+    /** A moment in the zone Europe/Paris, as the store layout's tag holds it. */
+    private val ZONED = """{"${'$'}t":"datetime","v":"2024-01-01T10:00:00+01:00","s":"10000020240101090000000000000068400 Europe/Paris","z":"Europe/Paris"}"""
 
     private fun cypher(text: String) = pm.query(QuerySpecification.withStatement(CypherStatement(text)))
 
@@ -63,10 +75,23 @@ class SqliteWriteFloorTest {
     }
 
     @Test
-    fun `SQL that binds a temporal tag holding a zone, as a save's plan does, raises the floor`() {
-        val plan = """[{"op":"node","props":{"at":{"${'$'}t":"datetime","v":"2024-01-01T10:00:00+01:00","s":"10000020240101090000000000000068400 Europe/Paris","z":"Europe/Paris"}}}]"""
-        pm.query(QuerySpecification.withStatement(sqlStatement("SELECT length(\$plan)")).bind(mapOf("plan" to plan)).transform(Long::class.java))
+    fun `SQL that binds a save's plan holding a temporal tag with a zone raises the floor`() {
+        val plan = """[{"op":"node","props":{"at":$ZONED}}]"""
+        pm.query(QuerySpecification.withStatement(sqlStatement("SELECT length(\$${WritePlan.PLAN})")).bind(mapOf(WritePlan.PLAN to plan)).transform(Long::class.java))
         assertEquals(setOf("${graph}_floor", "${graph}_floor_nu", "${graph}_floor_eu"), floor())
+    }
+
+    @Test
+    fun `a read that binds a temporal tag with a zone, as a load by such an id does, raises no floor, and runs on a connection that can't write`() {
+        val read = QuerySpecification.withStatement(sqlStatement("SELECT length(\$id)")).bind(mapOf("id" to ZONED)).transform(Long::class.java)
+        pm.query(read)
+        assertEquals(emptySet(), floor())
+        val readOnly = SQLiteDataSource(SQLiteConfig().apply { setReadOnly(true) }).apply { url = "jdbc:sqlite:${SqliteTestDatabase.path}" }
+        val registered = object : DataSource by readOnly {
+            override fun getConnection(): java.sql.Connection = readOnly.connection.also(SqliteFunctions::register)
+        }
+        val reader = NonTransactionalPersistenceManager(JdbcConnectionProvider("reader", DatabaseType.SQLITE, registered, graphName = graph), "reader", DatabaseType.SQLITE, SubtypeRegistry())
+        assertEquals(listOf(ZONED.length.toLong()), reader.query(read))
     }
 
     @Test
