@@ -384,6 +384,15 @@ fun subMicrosecond(query: String): Boolean =
 /** Whether [e] came from the database, not from Drivine. */
 fun isDatabaseError(e: Throwable): Boolean = chain(e).any { it is SQLException || it is org.neo4j.driver.exceptions.Neo4jException }
 
+/**
+ * Whether [e] is Neo4j's error that Drivine raised for a compiled statement's failure, by the code its fail channel carries in
+ * the store's error, or for a store's own error it maps ([org.drivine.connection.FailChannel], drivine-cypher-spec#1019):
+ * a Neo4j driver's error above the store's SQLException. It is Drivine's own, the failure the compiled SQL was written to
+ * raise as Neo4j does, not one the database happened to raise.
+ */
+fun isFailChannelError(e: Throwable): Boolean =
+    chain(e).any { it is org.neo4j.driver.exceptions.Neo4jException } && chain(e).any { it is SQLException }
+
 fun describe(e: Throwable): String = chain(e).distinctBy { it.message }.joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message?.lineSequence()?.firstOrNull()?.take(300)}" }
 
 // ---------------------------------------------------------------- scenarios
@@ -465,7 +474,7 @@ fun run(scenario: Scenario, store: Store): Verdict {
                 if (e == null) return Verdict(Outcome.WRONG_ERROR, "no-error", "expected ${step.errorType()} at ${step.phase()} (${step.detail()}), got ${last.getOrNull()?.take(10)}")
                 if (isRefusal(e, currentQuery)) return Verdict(Outcome.REFUSED, "refused-expected-error", describe(e))
                 // The lenient score passes any error; the strict one keeps apart where it came from.
-                if (errorSource != "database") errorSource = if (isDatabaseError(e)) "database" else "drivine"
+                if (errorSource != "database") errorSource = if (isDatabaseError(e) && !isFailChannelError(e)) "database" else "drivine"
                 notes += "error ${step.errorType()}/${step.detail()} as ${describe(e).take(200)}"
             }
             is SideEffects -> {

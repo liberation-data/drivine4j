@@ -52,8 +52,10 @@ The comparison is lenient in three ways, as Drivine's results are shaped differe
   expects is met by any error at all, at compile time or at run time.
 
 Because of the last one, each run keeps a second, **strict** score beside the lenient one. Where Drivine
-compiles to SQL, an expected error counts as a strict pass only when Drivine raised it, before the database;
-one the database raised over the SQL Drivine sent is likely a different failure that happens to look right.
+compiles to SQL, an expected error counts as a strict pass only when Drivine raised it: before the database, or
+as Neo4j's error for a failure its compiled SQL carries the code of, or a store's error it maps to one
+([drivine-cypher-spec#1019](https://github.com/liberation-data/drivine-cypher-spec/issues/1019)). Another the database raised
+over the SQL Drivine sent is likely a different failure that happens to look right.
 On Neo4j the database is the Cypher engine, so its errors count. The report gives both scores, and how many
 expected errors came from Drivine and how many from the database. The gate doesn't use the strict score.
 
