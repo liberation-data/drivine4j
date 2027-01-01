@@ -523,12 +523,6 @@ class HostSpecTest {
     }
 
     /**
-     * The step's `write`, a value written on a store, is the JSON text `result`, exactly, or is refused with the message
-     * `error`, exactly: as a save's plan writes the value ([CypherCompile.storeText], its refusal thrown as drivine4j's, as
-     * `WritePlan.bindings` writes it). A step that names no SQL store, which no save of drivine4j's can, is
-     * the module's JSON request's to refuse ([CompileJson]).
-     */
-    /**
      * The step's text, as its store's driver gives its error, raised by drivine4j as a statement compiled from Cypher that
      * fails with it ([FailChannel.raised]): Neo4j's error of the step's `code`, its GQLSTATE, a cause for each of the code's causes
      * and Neo4j's error code, the step's `neo4j` or else the code's; a [DrivineException] for Drivine's own code; and the error
@@ -548,6 +542,7 @@ class HostSpecTest {
             FailCode.DRIVINE_NOT_HELD.code -> {
                 assertTrue(raised is DrivineException && raised !is Neo4jException, "$where: Drivine's own code raises a DrivineException, not $raised")
                 assertEquals(null, step["neo4j"], "$where: Drivine's own code carries no error code of Neo4j's")
+                message(text, code, raised.message!!.removePrefix(FailChannel.NOT_HELD), where)
             }
             else -> {
                 val entry = requireNotNull(FailCode.entries.find { it.code == code }) { "$where: $code is none of the module's codes" }
@@ -556,10 +551,33 @@ class HostSpecTest {
                 assertEquals(entry.causes, generateSequence(top.gqlCause().orElse(null)) { it.gqlCause().orElse(null) }.map { it.gqlStatus() }.toList(), "$where: its causes")
                 assertEquals(step["neo4j"] as String? ?: entry.neo4j, top.code(), "$where: Neo4j's error code")
                 assertSame(error, generateSequence<Throwable>(top) { it.cause }.last(), "$where: the store's error beneath Neo4j's")
+                message(text, code, top.message!!, where)
             }
         }
     }
 
+    /**
+     * [message], raised for a failure step's [text] that carries [code], is the text after the code's bar, exactly: on its line
+     * after it only the quote and the brackets the carrier's words before the code opened, which close around it, and the
+     * store's context. Neither a character of the message's own, a closing bracket among them, is taken off, nor one of the
+     * carrier's left on.
+     */
+    private fun message(text: String, code: String, message: String, where: String) {
+        val bar = requireNotNull(Regex(Regex.escape(code) + """(?:;Neo\.[A-Za-z.]+)?\|""").find(text)) { "$where: no $code| in $text" }
+        val before = text.substring(0, bar.range.first)
+        val after = text.substring(bar.range.last + 1)
+        assertTrue(after.startsWith(message), "$where: the message, $message, is the text after the bar, $after")
+        val left = FailCode.beforeContext(after.removePrefix(message).substringBefore('\n')).trimEnd()
+        val closing = "\"".repeat(before.count { it == '"' } % 2) + ")".repeat(before.count { it == '(' } - before.count { it == ')' })
+        assertEquals(closing, left, "$where: what the message, $message, leaves of its line")
+    }
+
+    /**
+     * The step's `write`, a value written on a store, is the JSON text `result`, exactly, or is refused with the message
+     * `error`, exactly: as a save's plan writes the value ([CypherCompile.storeText], its refusal thrown as drivine4j's, as
+     * `WritePlan.bindings` writes it). A step that names no SQL store, which no save of drivine4j's can, is
+     * the module's JSON request's to refuse ([CompileJson]).
+     */
     private fun write(step: Map<String, Any?>, where: String) {
         val write = step["write"] as? Map<*, *> ?: throw IllegalArgumentException("$where: a write is a map")
         require(write.keys == WRITE || write.keys == WRITE - "store") { "$where: a write has the keys $WRITE, the store's only where it is refused" }

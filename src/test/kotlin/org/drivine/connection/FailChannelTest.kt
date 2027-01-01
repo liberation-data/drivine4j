@@ -144,12 +144,28 @@ class FailChannelTest {
         assertEquals(FailCode.UNIQUE_CONSTRAINT.neo4j, unique.code())
         // The store's error is still beneath it, for the schema grammar's test of a constraint broken.
         assertTrue(pm.constraints.grammar.isConstraintViolation(broken))
+        // A result code's name in a message's words, as a function's may quote a value of the user's, is no error of the store's.
+        val quoted = SQLiteException("[SQLITE_ERROR] SQL error or missing database (drivine_x: not a number: 'a [SQLITE_CONSTRAINT_UNIQUE]')", SQLiteErrorCode.SQLITE_ERROR)
+        assertNull(FailChannel.raised(quoted, DatabaseType.SQLITE))
+        val nested = SQLiteException("[SQLITE_ERROR] SQL error or missing database (org.sqlite.SQLiteException: [SQLITE_ERROR] SQL error or missing database (drivine_x: 'a (org.sqlite.SQLiteException: [SQLITE_CONSTRAINT_UNIQUE]'))", SQLiteErrorCode.SQLITE_ERROR)
+        assertNull(FailChannel.raised(nested, DatabaseType.SQLITE))
     }
 
     @Test
     fun `Drivine's own code followed by one of Neo4j's error codes is still Drivine's own`() {
         val raised = assertIs<DrivineException>(FailChannel.raised(SQLException("ORA-20419: DRIVINE_NOT_HELD;Neo.ClientError.Statement.TypeError|a year past 9999"), DatabaseType.ORACLE))
         assertEquals("This store can't hold or work out what Neo4j gives here: a year past 9999", raised.message)
+    }
+
+    @Test
+    fun `a message that ends in a bracket of its own keeps it, on each store, wrapped once or twice`() {
+        val held = "A year the store doesn't hold, past 9999 or before its first, isn't worked out yet (drivine-cypher-spec#263, #264)"
+        val sqlite = SQLiteException("[SQLITE_ERROR] SQL error or missing database (DRIVINE_NOT_HELD|$held)", SQLiteErrorCode.SQLITE_ERROR)
+        assertEquals(FailChannel.NOT_HELD + held, assertIs<DrivineException>(FailChannel.raised(sqlite, DatabaseType.SQLITE)).message)
+        val twice = SQLiteException("[SQLITE_ERROR] SQL error or missing database (org.sqlite.SQLiteException: [SQLITE_ERROR] SQL error or missing database (22N38>22N03|f (x)))", SQLiteErrorCode.SQLITE_ERROR)
+        assertEquals("f (x)", FailChannel.raised(twice, DatabaseType.SQLITE)?.message)
+        assertEquals("f (x)", FailChannel.raised(SQLException("ERROR: invalid input syntax for type integer: \"22N38>22N03|f (x)\""), DatabaseType.POSTGRES)?.message)
+        assertEquals("f (x)", FailChannel.raised(SQLException("ORA-20419: 22N38>22N03|f (x)\nORA-06512: at \"DRIVINE.DRIVINE_FAIL\", line 6"), DatabaseType.ORACLE)?.message)
     }
 
     @Test

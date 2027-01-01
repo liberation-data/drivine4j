@@ -43,6 +43,9 @@ internal object FailChannel {
     /** What the driver gives Neo4j's errors for their classification, which Neo4j gives each of these. */
     private val CLIENT_ERROR = mapOf("_classification" to Values.value("CLIENT_ERROR"))
 
+    /** What a [DrivineException] for `DRIVINE_NOT_HELD` says before the failure's message. */
+    const val NOT_HELD = "This store can't hold or work out what Neo4j gives here: "
+
     private val PATTERN = Regex(FailCode.PATTERN)
     private val BY_CODE = FailCode.entries.associateBy { it.code }
 
@@ -101,17 +104,22 @@ internal object FailChannel {
 
     /**
      * SQLite's result codes of [error], by the names the driver gives them (`SQLITE_CONSTRAINT_UNIQUE`), where it is SQLite's
-     * driver's: its own, and each its text names in brackets. A compiled write runs in a function of Drivine's on the
-     * connection, whose statement's error SQLite raises as the function's, `SQLITE_ERROR`, with the store's own inside it:
-     * `[SQLITE_ERROR] SQL error or missing database (org.sqlite.SQLiteException: [SQLITE_CONSTRAINT_UNIQUE] …)`.
+     * driver's: its own, and that of each error of the driver's its text opens with inside the one before's brackets. A compiled
+     * write runs in a function of Drivine's on the connection, whose statement's error SQLite raises as the function's,
+     * `SQLITE_ERROR`, with the store's own inside it: `[SQLITE_ERROR] SQL error or missing database (org.sqlite.SQLiteException:
+     * [SQLITE_CONSTRAINT_UNIQUE] …)`. A name in brackets anywhere else in the text is none: a function's message there may quote
+     * a value of the user's.
      */
-    private fun sqliteResults(error: SQLException): List<String> =
-        if (error.javaClass.name != SQLITE_EXCEPTION) emptyList()
-        else listOfNotNull(runCatching { (error.javaClass.getMethod("getResultCode").invoke(error) as Enum<*>).name }.getOrNull()) +
-            SQLITE_RESULT.findAll(error.message.orEmpty()).map { it.groupValues[1] }
+    private fun sqliteResults(error: SQLException): List<String> {
+        if (error.javaClass.name != SQLITE_EXCEPTION) return emptyList()
+        val own = runCatching { (error.javaClass.getMethod("getResultCode").invoke(error) as Enum<*>).name }.getOrNull()
+        val text = error.message.orEmpty()
+        val nested = generateSequence(SQLITE_NESTED.matchAt(text, 0)) { SQLITE_NESTED.matchAt(text, it.groups[1]!!.range.first - 1) }
+        return listOfNotNull(own) + nested.map { it.groupValues[1] }
+    }
 
-    /** A SQLite result code's name as its driver writes it in an error's text, in brackets. */
-    private val SQLITE_RESULT = Regex("""\[(SQLITE_[A-Z_]+)]""")
+    /** An error of SQLite's driver, its result code's name in brackets and its words, with another of the driver's inside its brackets, whose name is group 1. */
+    private val SQLITE_NESTED = Regex("""\[SQLITE_[A-Z_]+] [^(\[]*\(org\.sqlite\.SQLiteException: \[(SQLITE_[A-Z_]+)]""")
 
     /** The code [text] carries: anywhere in it where [whole], else before its context, as host.yaml's `failures.excludes` says. */
     fun carried(text: String, whole: Boolean = false): Carried? =
@@ -157,7 +165,7 @@ internal object FailChannel {
     private fun raise(carried: Carried, message: String, error: Throwable, spec: QuerySpecification<*>?): RuntimeException {
         val code = carried.code
         if (code == FailCode.DRIVINE_NOT_HELD) {
-            return DrivineException("This store can't hold or work out what Neo4j gives here: $message", error, spec)
+            return DrivineException("$NOT_HELD$message", error, spec)
         }
         val causes = code.causes.foldRight<String, Throwable>(error) { gqlStatus, beneath ->
             Neo4jException(gqlStatus, "error: $gqlStatus", "N/A", "$gqlStatus: $message", CLIENT_ERROR, beneath)
