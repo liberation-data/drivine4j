@@ -99,10 +99,19 @@ internal object FailChannel {
             detail.javaClass.getMethod("getMessage").invoke(detail) as String?
         }.getOrNull()
 
-    /** SQLite's result code of [error], by the name the driver gives it (`SQLITE_CONSTRAINT_UNIQUE`), where it is SQLite's driver's. */
-    private fun sqliteResult(error: SQLException): String? =
-        if (error.javaClass.name != SQLITE_EXCEPTION) null
-        else runCatching { (error.javaClass.getMethod("getResultCode").invoke(error) as Enum<*>).name }.getOrNull()
+    /**
+     * SQLite's result codes of [error], by the names the driver gives them (`SQLITE_CONSTRAINT_UNIQUE`), where it is SQLite's
+     * driver's: its own, and each its text names in brackets. A compiled write runs in a function of Drivine's on the
+     * connection, whose statement's error SQLite raises as the function's, `SQLITE_ERROR`, with the store's own inside it:
+     * `[SQLITE_ERROR] SQL error or missing database (org.sqlite.SQLiteException: [SQLITE_CONSTRAINT_UNIQUE] …)`.
+     */
+    private fun sqliteResults(error: SQLException): List<String> =
+        if (error.javaClass.name != SQLITE_EXCEPTION) emptyList()
+        else listOfNotNull(runCatching { (error.javaClass.getMethod("getResultCode").invoke(error) as Enum<*>).name }.getOrNull()) +
+            SQLITE_RESULT.findAll(error.message.orEmpty()).map { it.groupValues[1] }
+
+    /** A SQLite result code's name as its driver writes it in an error's text, in brackets. */
+    private val SQLITE_RESULT = Regex("""\[(SQLITE_[A-Z_]+)]""")
 
     /** The code [text] carries: anywhere in it where [whole], else before its context, as host.yaml's `failures.excludes` says. */
     fun carried(text: String, whole: Boolean = false): Carried? =
@@ -112,9 +121,10 @@ internal object FailChannel {
         }
 
     /**
-     * The message after the bar in [text], to the end of its line, without the closing quote or bracket of the carrier's words
+     * The message after the bar in [text], to the end of its line, without the closing quote or brackets of the carrier's words
      * around it: Postgres's cast quotes the text (`invalid input syntax for type integer: "<code>|<message>"`), and SQLite's
-     * JDBC driver writes its error in brackets (`SQL error or missing database (<code>|<message>)`).
+     * JDBC driver writes its error in brackets (`SQL error or missing database (<code>|<message>)`), once more for each
+     * function of Drivine's the failure is raised through, as a compiled write's is (`(…SQLiteException: [SQLITE_ERROR] … (<code>|<message>))`).
      */
     private fun message(text: String, whole: Boolean): String {
         val read = if (whole) text else FailCode.beforeContext(text)
@@ -122,20 +132,21 @@ internal object FailChannel {
         val before = read.substring(0, match.range.first + 1)
         var message = read.substring(match.range.last + 1).substringBefore('\n').trimEnd()
         if (before.count { it == '"' } % 2 == 1) message = message.removeSuffix("\"")
-        if (before.count { it == '(' } > before.count { it == ')' }) message = message.removeSuffix(")")
+        repeat(before.count { it == '(' } - before.count { it == ')' }) { message = message.removeSuffix(")") }
         return message
     }
 
     /** The entry of [NATIVE] that [error], a store's own of [type], is, or null. */
     fun native(error: SQLException, type: DatabaseType): Native? {
-        val named = when (type) {
-            DatabaseType.POSTGRES -> error.sqlState
-            DatabaseType.ORACLE -> error.errorCode.takeIf { it > 0 }?.let { "ORA-%05d".format(it) }
-            DatabaseType.SQLITE -> sqliteResult(error)
-            else -> null
-        } ?: return null
+        val names = when (type) {
+            DatabaseType.POSTGRES -> listOfNotNull(error.sqlState)
+            DatabaseType.ORACLE -> listOfNotNull(error.errorCode.takeIf { it > 0 }?.let { "ORA-%05d".format(it) })
+            DatabaseType.SQLITE -> sqliteResults(error)
+            else -> emptyList()
+        }
+        if (names.isEmpty()) return null
         val message = text(error)?.first.orEmpty()
-        return NATIVE.firstOrNull { it.store == type && named in it.errors && (it.message == null || it.message in message) }
+        return NATIVE.firstOrNull { it.store == type && names.any(it.errors::contains) && (it.message == null || it.message in message) }
     }
 
     /**

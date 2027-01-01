@@ -12,6 +12,7 @@ import org.sqlite.SQLiteException
 import org.drivine.query.CypherStatement
 import org.drivine.query.QuerySpecification
 import org.drivine.query.sqlStatement
+import org.drivine.schema.UniquenessConstraintSpec
 import org.drivine.sqlite.SqliteTestDatabase
 import org.junit.jupiter.api.Test
 import java.sql.SQLException
@@ -21,6 +22,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * The fail channel's host side ([FailChannel]): what host.yaml's `failures.adopters` says a host owes, which the module can't
@@ -122,6 +124,32 @@ class FailChannelTest {
         assertIs<SQLException>(generateSequence<Throwable>(compiled) { it.cause }.last())
         val sql = assertFails { pm.query(QuerySpecification.withStatement(sqlStatement("SELECT drivine_fail('22012>22N28|/ by zero')"))) }
         assertFalse(generateSequence(sql) { it.cause }.any { it is Neo4jException }, "$sql")
+    }
+
+    @Test
+    fun `a compiled write on SQLite, which runs in a function of Drivine's, fails with the code and message inside, and a unique key broken there is mapped`() {
+        val pm = SqliteTestDatabase.graphManager("failchw")
+        SqliteTestDatabase.clear(pm)
+        // SQLite raises the write's failure as the function's, in a second pair of brackets.
+        val failed = assertFails { pm.query(QuerySpecification.withStatement(CypherStatement("CREATE (:X {v: 1 / \$z})")).bind(mapOf("z" to 0))) }
+        val compiled = assertIs<ClientException>(failed.cause, "$failed")
+        assertEquals("22012", compiled.gqlStatus())
+        assertEquals("/ by zero", compiled.message)
+        // A uniqueness constraint's SQLITE_CONSTRAINT_UNIQUE, which SQLite raises inside the function's SQLITE_ERROR.
+        pm.constraints.ensure(UniquenessConstraintSpec("Uq", "k"))
+        pm.query(QuerySpecification.withStatement(CypherStatement("CREATE (:Uq {k: 'a'})")))
+        val broken = assertFails { pm.query(QuerySpecification.withStatement(CypherStatement("CREATE (:Uq {k: 'a'})"))) }
+        val unique = assertIs<ClientException>(broken.cause, "$broken")
+        assertEquals("22N79", unique.gqlStatus())
+        assertEquals(FailCode.UNIQUE_CONSTRAINT.neo4j, unique.code())
+        // The store's error is still beneath it, for the schema grammar's test of a constraint broken.
+        assertTrue(pm.constraints.grammar.isConstraintViolation(broken))
+    }
+
+    @Test
+    fun `Drivine's own code followed by one of Neo4j's error codes is still Drivine's own`() {
+        val raised = assertIs<DrivineException>(FailChannel.raised(SQLException("ORA-20419: DRIVINE_NOT_HELD;Neo.ClientError.Statement.TypeError|a year past 9999"), DatabaseType.ORACLE))
+        assertEquals("This store can't hold or work out what Neo4j gives here: a year past 9999", raised.message)
     }
 
     @Test
