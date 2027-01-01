@@ -237,19 +237,21 @@ or a CSV file, and 14 where Neo4j itself gives another answer than the TCK. The 
 **Lenient and strict.** Drivine's results are shaped differently from the TCK's, so the comparison is lenient in places:
 a node is compared by its properties, and any error meets an expected one. The strict score counts an expected error only
 where Drivine raised it: before the database, or as the error Neo4j raises, for a failure its compiled SQL carries Neo4j's
-code for ([drivine-cypher-spec#1019](https://github.com/liberation-data/drivine-cypher-spec/issues/1019)). One expected
+code for, or for a store's error Drivine maps to one ([drivine-cypher-spec#1019](https://github.com/liberation-data/drivine-cypher-spec/issues/1019)). One expected
 error on each SQL store still comes from the database: a nested aggregate, `count(count(*))`.
 
 **Refused on purpose** is Cypher the compiler doesn't take yet, refused by name with a clear error rather than answered
-wrongly. On Postgres and Oracle, 120 are a moment in a time zone by name, which those stores don't hold yet
+wrongly. On Postgres and Oracle, 116 are a moment in a time zone by name, which those stores don't hold yet
 ([drivine-cypher-spec#255](https://github.com/liberation-data/drivine-cypher-spec/issues/255)); on every SQL store, 54 are a
-path as a value, 10 are invalid Cypher refused as not compiled yet where Neo4j raises its own error, and 4 are others.
+path, as a value or written in `CREATE` or `MERGE`, 10 are statements the TCK expects an error from, refused as not compiled
+yet (Neo4j raises the expected error for 9 of them), 4 are an offset with seconds or a zone's local mean time, and 4 are
+others, with one more on Oracle, a `SKIP` or `LIMIT` worked out from an expression.
 
 **The rest.** On each SQL store 12 run where the TCK expects an error, or fail where it expects rows: Neo4j misses 10 of them too,
 and 2 are paths. SQLite gives 96 of its time zone scenarios the right moment and offset without the zone's name, as
 drivine4j reads a zone stored on SQLite back at its offset for now
-([#1041](https://github.com/liberation-data/drivine4j/issues/1041)). On Postgres, 2 dates past year 9999 BC fail in the
-database.
+([#1041](https://github.com/liberation-data/drivine4j/issues/1041)). On Postgres and Oracle, 2 durations between dates
+at years -999,999,999 and +999,999,999 fail in the database.
 
 Every night the build holds each store to the scenarios it passed, one by one, so none can slip back unnoticed.
 [TCK.md](../TCK.md) has the method and how to run it.

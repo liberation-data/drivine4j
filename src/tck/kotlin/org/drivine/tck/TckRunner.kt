@@ -503,9 +503,10 @@ fun run(scenario: Scenario, store: Store): Verdict {
 fun errorVerdict(e: Throwable, where: String, query: String? = null): Verdict = when {
     e is Failed -> e.verdict
     isRefusal(e, query) -> Verdict(Outcome.REFUSED, "refused-$where", describe(e))
-    isDatabaseError(e) -> Verdict(Outcome.CRASH, "db-error-$where", describe(e))
-    // Drivine's own compile-time error, for a statement the TCK runs: a semantic or syntax error it should not raise.
-    chain(e).any { it is DrivineException } -> Verdict(Outcome.WRONG_ERROR, "drivine-error-$where", describe(e))
+    isDatabaseError(e) && !isFailChannelError(e) -> Verdict(Outcome.CRASH, "db-error-$where", describe(e))
+    // Drivine's own error, for a statement the TCK runs: a semantic or syntax error it should not raise, or Neo4j's that the
+    // fail channel raises as the statement runs, where the compiled SQL fails as Neo4j does.
+    chain(e).any { it is DrivineException } || isFailChannelError(e) -> Verdict(Outcome.WRONG_ERROR, "drivine-error-$where", describe(e))
     else -> Verdict(Outcome.CRASH, "exception-$where", describe(e))
 }
 

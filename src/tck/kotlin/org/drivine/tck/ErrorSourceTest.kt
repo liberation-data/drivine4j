@@ -4,6 +4,7 @@ import org.drivine.DrivineException
 import org.junit.jupiter.api.Test
 import org.neo4j.driver.exceptions.ClientException
 import java.sql.SQLException
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -24,6 +25,14 @@ class ErrorSourceTest {
         val plain = DrivineException.withRootCause(store)
         assertFalse(isFailChannelError(plain))
         assertTrue(isDatabaseError(plain))
+    }
+
+    @Test
+    fun `where rows are expected, Neo4j's error the fail channel raised is a wrong error, and the store's own alone a crash`() {
+        val typed = DrivineException.withRootCause(ClientException("22012", "error: 22012", "Neo.ClientError.Statement.ArithmeticError", "/ by zero", emptyMap(), store))
+        assertEquals(Outcome.WRONG_ERROR, errorVerdict(typed, "query").outcome)
+        assertEquals(Outcome.CRASH, errorVerdict(DrivineException.withRootCause(store), "query").outcome)
+        assertEquals(Outcome.CRASH, errorVerdict(ClientException("Neo.ClientError.Statement.ArithmeticError", "/ by zero"), "query").outcome)
     }
 
     @Test
