@@ -94,6 +94,101 @@ class SqliteWriteFloorTest {
         assertEquals(listOf(ZONED.length.toLong()), reader.query(read))
     }
 
+    // The write floor's shared scenarios, which each library runs alike. drivine4j keeps no record of a floor raised: it raises
+    // the floor in the transaction immediately before each statement that needs it. So a floor and the write after it are
+    // undone together, and each scenario holds by the floor the store has alone.
+
+    private val zonedWrite = "CREATE (:E {at: datetime({year: 2024, month: 1, day: 1, timezone: 'Europe/Paris'})})"
+
+    /** [work] on a connection of the graph [pm] speaks to, in a transaction, committed unless it [rolledBack]. */
+    private fun transaction(rolledBack: Boolean = false, work: (org.drivine.connection.Connection) -> Unit) {
+        val connection = SqliteTestDatabase.connections(pm).connect()
+        try {
+            connection.startTransaction()
+            work(connection)
+            if (rolledBack) connection.rollbackTransaction() else connection.commitTransaction()
+        } finally {
+            connection.release()
+        }
+    }
+
+    private fun org.drivine.connection.Connection.cypher(text: String) = query(QuerySpecification.withStatement(CypherStatement(text)))
+    private fun org.drivine.connection.Connection.sql(text: String) = query(QuerySpecification.withStatement(sqlStatement(text)))
+
+    private fun zonedRows(): Long = pm.query(QuerySpecification.withStatement(CypherStatement("MATCH (e:E) RETURN count(e)")).transform(Long::class.java)).single()
+
+    private val raised get() = setOf("${graph}_floor", "${graph}_floor_nu", "${graph}_floor_eu")
+
+    @Test
+    fun `a zoned write rolled back to a savepoint, then another, commits with the floor`() {
+        transaction { c ->
+            c.sql("SAVEPOINT s"); c.cypher(zonedWrite); c.sql("ROLLBACK TO s"); c.sql("RELEASE s")
+            c.cypher(zonedWrite)
+        }
+        assertEquals(raised, floor())
+        assertEquals(1L, zonedRows())
+    }
+
+    @Test
+    fun `a zoned write rolled back to a savepoint, and nothing after it, commits no floor, and the next zoned write raises it`() {
+        transaction { c -> c.sql("SAVEPOINT s"); c.cypher(zonedWrite); c.sql("ROLLBACK TO s"); c.sql("RELEASE s") }
+        assertEquals(emptySet(), floor())
+        assertEquals(0L, zonedRows())
+        cypher(zonedWrite)
+        assertEquals(raised, floor())
+    }
+
+    @Test
+    fun `a transaction that drops the graph's tables after a zoned write commits, as nothing runs at its commit`() {
+        val other = "wfloor_dropped"
+        val dropped = SqliteTestDatabase.graphManager(other)
+        val connection = SqliteTestDatabase.connections(dropped).connect()
+        try {
+            connection.startTransaction()
+            connection.cypher(zonedWrite)
+            listOf("${other}_floor", "${other}_node", "${other}_edge").forEach { connection.sql("DROP TABLE IF EXISTS $it") }
+            connection.commitTransaction()
+        } finally {
+            connection.release()
+        }
+        assertEquals(emptyList(), dropped.query(QuerySpecification.withStatement(sqlStatement("SELECT name FROM sqlite_master WHERE name = '${other}_node'")).transform(String::class.java)))
+        org.drivine.backend.sqlite.SqliteGraph(other).ensure(dropped)
+    }
+
+    @Test
+    fun `a zoned write rolled back leaves no floor`() {
+        transaction(rolledBack = true) { c -> c.cypher(zonedWrite) }
+        assertEquals(emptySet(), floor())
+        assertEquals(0L, zonedRows())
+    }
+
+    @Test
+    fun `a zoned write committed by the caller's own COMMIT leaves the floor, and the next raises it again harmlessly`() {
+        val connection = SqliteTestDatabase.connections(pm).connect()
+        try {
+            connection.sql("BEGIN")
+            connection.cypher(zonedWrite)
+            connection.sql("COMMIT")
+        } finally {
+            connection.release()
+        }
+        assertEquals(raised, floor())
+        cypher(zonedWrite)
+        assertEquals(raised, floor())
+        assertEquals(2L, zonedRows())
+    }
+
+    @Test
+    fun `two graphs in one file each raise their own floor`() {
+        val other = SqliteTestDatabase.graphManager("wfloor_other")
+        SqliteTestDatabase.run("DROP TRIGGER IF EXISTS wfloor_other_floor_nu", "DROP TRIGGER IF EXISTS wfloor_other_floor_eu", "DROP TABLE IF EXISTS wfloor_other_floor")
+        cypher(zonedWrite)
+        assertEquals(raised, floor())
+        assertEquals(emptyList(), other.query(QuerySpecification.withStatement(sqlStatement("SELECT name FROM sqlite_master WHERE name LIKE 'wfloor_other_floor%'")).transform(String::class.java)))
+        other.query(QuerySpecification.withStatement(CypherStatement(zonedWrite)))
+        assertEquals(3, other.query(QuerySpecification.withStatement(sqlStatement("SELECT name FROM sqlite_master WHERE name LIKE 'wfloor_other_floor%'")).transform(String::class.java)).size)
+    }
+
     @Test
     fun `a value holds a zone only as a temporal tag's z, at any depth`() {
         assertTrue(SqliteWriteFloor.holdsZone(listOf("""{"a":[{"${'$'}t":"datetime","v":"2024-01-01T10:00:00+01:00","s":"1","z":"Europe/Paris"}]}""")))
