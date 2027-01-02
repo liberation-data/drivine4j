@@ -160,12 +160,14 @@ class RunTimeRefusalPostgresTest : StoredRunTimeRefusalContract() {
     override fun ensure(graph: String, pm: NonTransactionalPersistenceManager) = PostgresGraph(graph).ensure(pm)
 
     override fun assertOwnMessage(error: String, message: String) {
-        assertTrue("ERROR: $message" in error, error)
+        // The store's text, with the fail channel's code before the message (drivine-cypher-spec#1019).
+        assertTrue(Regex("ERROR: [0-9A-Z>_;.a-zA-Z]+\\|" + Regex.escape(message)).containsMatchIn(error), error)
         assertFalse("invalid input syntax" in error, error)
     }
 
     override fun assertCastMessage(error: String, message: String) {
-        assertTrue("invalid input syntax for type integer: \"$message" in error, error)
+        // The cast's quoted text, the fail channel's code before the message (drivine-cypher-spec#1019).
+        assertTrue(Regex("invalid input syntax for type integer: \"[0-9A-Z>_;.a-zA-Z]+\\|" + Regex.escape(message)).containsMatchIn(error), error)
     }
 
     @Test
@@ -266,7 +268,8 @@ class RunTimeRefusalOracleTest : StoredRunTimeRefusalContract() {
     override fun ensure(graph: String, pm: NonTransactionalPersistenceManager) = OracleGraph(graph).ensure(pm)
 
     override fun assertOwnMessage(error: String, message: String) {
-        assertTrue("ORA-20419: $message" in error, error)
+        // The store's text, with the fail channel's code before the message (drivine-cypher-spec#1019).
+        assertTrue(Regex("ORA-20419: [0-9A-Z>_;.a-zA-Z]+\\|" + Regex.escape(message)).containsMatchIn(error), error)
         assertFalse("ORA-01722" in error, error)
     }
 

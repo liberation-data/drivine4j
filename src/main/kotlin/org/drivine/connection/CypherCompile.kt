@@ -17,6 +17,8 @@ import org.drivine.cypher.store.StoreValues
 import org.drivine.cypher.store.ddl.PostgresDdl
 import org.drivine.query.JdbcParameterCoercer
 import org.drivine.schema.VectorIndexSpec
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 
 /**
  * A Cypher statement compiled to a SQL store's statement over a graph's tables, as [JdbcConnection] runs it: the one
@@ -46,7 +48,7 @@ internal object CypherCompile {
         typed: Boolean = false,
         failStored: () -> Boolean = { false },
         listTextStored: () -> Boolean = { false },
-    ): CompiledCypher = refusing {
+    ): CompiledCypher = refusing(parameters) {
         val values = drained(parameters)
         fun compiled(fail: Boolean, listText: Boolean) = PostgresCypherCompiler(graph, JacksonEncoder, listText)
             .apply { this.failStored = fail }
@@ -115,7 +117,7 @@ internal object CypherCompile {
         indexedProperties: Set<Pair<String, String>> = emptySet(),
         failStored: () -> Boolean = { false },
         casingStored: () -> Boolean = { true },
-    ): CompiledCypher = refusing {
+    ): CompiledCypher = refusing(parameters) {
         val values = drained(parameters)
         val compiler = OracleCypherCompiler(graph, nullsEqualStored = true, eraStored = true, indexedProperties = indexedProperties, encoder = JacksonEncoder)
             .apply { this.failStored = true }
@@ -255,7 +257,7 @@ internal object CypherCompile {
      * (`StoreValues.text`), each collection in it a list: what a save's plan and an id a node is found by are bound as
      * (`WritePlan.bindings`, `NodeIds.json`). A value the store holds as no number is refused as a `CREATE` given it is.
      */
-    fun storeText(value: Any?, store: Store): String = refusing { StoreValues.text(JdbcParameterCoercer.listed(value), store, JacksonEncoder) }
+    fun storeText(value: Any?, store: Store): String = refusing(value) { StoreValues.text(JdbcParameterCoercer.listed(value), store, JacksonEncoder) }
 
     /**
      * [compile], with the compiler's refusal thrown as drivine4j's. A refusal's [CompilerException.detail] is null until
@@ -267,5 +269,42 @@ internal object CypherCompile {
         compile()
     } catch (refusal: CompilerException) {
         throw DrivineException(refusal.message, refusal.rootCause).also { it.stackTrace = refusal.stackTrace }
+    }
+
+    /**
+     * [compile], as [refusing] runs it, over [values], the parameters or the value a save writes: where the compiler refuses a
+     * time zone by name that a [ZonedDateTime] among them is in, its refusal says too how to store the value, as Postgres and
+     * Oracle hold no zone by name yet (liberation-data/drivine-cypher-spec#255).
+     */
+    inline fun <T> refusing(values: Any?, compile: () -> T): T = try {
+        compile()
+    } catch (refusal: CompilerException) {
+        throw DrivineException(zoneHinted(refusal.message, values), refusal.rootCause).also { it.stackTrace = refusal.stackTrace }
+    }
+
+    /** The compiler's refusal of a time zone by name, in its own words. */
+    private val ZONE_REFUSED = Regex("""The time zone '([^']+)' is Cypher, and is not compiled to SQL yet\.""")
+
+    /**
+     * [message], with how to store the value after it where it refuses the time zone of a [ZonedDateTime] among [values], at any
+     * depth of their lists and maps: a value the caller gave in a zone by name, which the store can hold at its offset.
+     */
+    @PublishedApi
+    internal fun zoneHinted(message: String?, values: Any?): String? {
+        val zone = message?.let { ZONE_REFUSED.find(it) }?.groupValues?.get(1) ?: return message
+        return if (zone in zones(values)) "$message $ZONE_HINT" else message
+    }
+
+    /** What a refusal of a [ZonedDateTime]'s zone by name says after the compiler's words: the same text in the three libraries but for the host's types. */
+    const val ZONE_HINT = "Postgres and Oracle don't hold a time zone by name yet (liberation-data/drivine-cypher-spec#255). " +
+        "Pass an OffsetDateTime, or the value's withZoneSameInstant(ZoneOffset.UTC), to store it at its offset."
+
+    /** The ids of the zones by name of the [ZonedDateTime]s [value] holds, at any depth of its lists and maps. */
+    private fun zones(value: Any?): Set<String> = when (value) {
+        is ZonedDateTime -> if (value.zone is ZoneOffset) emptySet() else setOf(value.zone.id)
+        is Map<*, *> -> value.values.flatMapTo(mutableSetOf(), ::zones)
+        is Iterable<*> -> value.flatMapTo(mutableSetOf(), ::zones)
+        is Array<*> -> value.flatMapTo(mutableSetOf(), ::zones)
+        else -> emptySet()
     }
 }

@@ -14,7 +14,7 @@ import sample.simple.TestAppContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -34,10 +34,14 @@ data class TemporalsNode(
     companion object {
         val INSTANT: Instant = Instant.parse("2026-06-03T02:25:23.449563Z")
 
-        /** A node at [INSTANT] + [plusSeconds]; distinct ids keep the session snapshot from interfering. */
+        /**
+         * A node at [INSTANT] + [plusSeconds]; distinct ids keep the session snapshot from interfering. Its moment is at the
+         * offset UTC, not in the zone by name UTC, which Postgres and Oracle refuse until they hold a zone by name
+         * (liberation-data/drivine-cypher-spec#255): CypherCompileTest pins that refusal.
+         */
         fun at(id: String, plusSeconds: Long = 0): TemporalsNode {
             val i = INSTANT.plusSeconds(plusSeconds)
-            return TemporalsNode(id, i, i.atZone(ZoneId.of("UTC")), LocalDate.of(2026, 6, 3),
+            return TemporalsNode(id, i, i.atZone(ZoneOffset.UTC), LocalDate.of(2026, 6, 3),
                 LocalDateTime.of(2026, 6, 3, 2, 25, 23, 449563000))
         }
     }

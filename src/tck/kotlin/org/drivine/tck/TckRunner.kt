@@ -384,6 +384,15 @@ fun subMicrosecond(query: String): Boolean =
 /** Whether [e] came from the database, not from Drivine. */
 fun isDatabaseError(e: Throwable): Boolean = chain(e).any { it is SQLException || it is org.neo4j.driver.exceptions.Neo4jException }
 
+/**
+ * Whether [e] is Neo4j's error that Drivine raised for a compiled statement's failure, by the code its fail channel carries in
+ * the store's error, or for a store's own error it maps ([org.drivine.connection.FailChannel], drivine-cypher-spec#1019):
+ * a Neo4j driver's error above the store's SQLException. It is Drivine's own, the failure the compiled SQL was written to
+ * raise as Neo4j does, not one the database happened to raise.
+ */
+fun isFailChannelError(e: Throwable): Boolean =
+    chain(e).any { it is org.neo4j.driver.exceptions.Neo4jException } && chain(e).any { it is SQLException }
+
 fun describe(e: Throwable): String = chain(e).distinctBy { it.message }.joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message?.lineSequence()?.firstOrNull()?.take(300)}" }
 
 // ---------------------------------------------------------------- scenarios
@@ -465,7 +474,7 @@ fun run(scenario: Scenario, store: Store): Verdict {
                 if (e == null) return Verdict(Outcome.WRONG_ERROR, "no-error", "expected ${step.errorType()} at ${step.phase()} (${step.detail()}), got ${last.getOrNull()?.take(10)}")
                 if (isRefusal(e, currentQuery)) return Verdict(Outcome.REFUSED, "refused-expected-error", describe(e))
                 // The lenient score passes any error; the strict one keeps apart where it came from.
-                if (errorSource != "database") errorSource = if (isDatabaseError(e)) "database" else "drivine"
+                if (errorSource != "database") errorSource = if (isDatabaseError(e) && !isFailChannelError(e)) "database" else "drivine"
                 notes += "error ${step.errorType()}/${step.detail()} as ${describe(e).take(200)}"
             }
             is SideEffects -> {
@@ -494,9 +503,10 @@ fun run(scenario: Scenario, store: Store): Verdict {
 fun errorVerdict(e: Throwable, where: String, query: String? = null): Verdict = when {
     e is Failed -> e.verdict
     isRefusal(e, query) -> Verdict(Outcome.REFUSED, "refused-$where", describe(e))
-    isDatabaseError(e) -> Verdict(Outcome.CRASH, "db-error-$where", describe(e))
-    // Drivine's own compile-time error, for a statement the TCK runs: a semantic or syntax error it should not raise.
-    chain(e).any { it is DrivineException } -> Verdict(Outcome.WRONG_ERROR, "drivine-error-$where", describe(e))
+    isDatabaseError(e) && !isFailChannelError(e) -> Verdict(Outcome.CRASH, "db-error-$where", describe(e))
+    // Drivine's own error, for a statement the TCK runs: a semantic or syntax error it should not raise, or Neo4j's that the
+    // fail channel raises as the statement runs, where the compiled SQL fails as Neo4j does.
+    chain(e).any { it is DrivineException } || isFailChannelError(e) -> Verdict(Outcome.WRONG_ERROR, "drivine-error-$where", describe(e))
     else -> Verdict(Outcome.CRASH, "exception-$where", describe(e))
 }
 

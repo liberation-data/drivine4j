@@ -41,9 +41,10 @@ class JdbcParameterCoercerTest {
     @Test
     fun `a set is coerced as a list is, so its instants are temporal tags and not Jackson's numbers`() {
         assertEquals(mapper.valueToTree<JsonNode>(listOf(dateTime("2024-03-01T12:00:00Z"))), tree(coerced(setOf(Instant.parse("2024-03-01T12:00:00Z")))))
-        // A zoned date time inside is written as its offset form, without the zone Jackson refuses to read back.
+        // A zoned date time inside is written at its offset, with its zone by name beside it, as the store layout's tag holds it
+        // (liberation-data/drivine-cypher-spec#255), and never as Jackson's text of it, which it refuses to read back.
         assertEquals(
-            mapper.valueToTree<JsonNode>(listOf(dateTime("2024-03-01T12:00:05+01:00"))),
+            mapper.valueToTree<JsonNode>(listOf(dateTime("2024-03-01T12:00:05+01:00") + mapOf("s" to "10000020240301110005000000000068400 Europe/Paris", "z" to "Europe/Paris"))),
             tree(coerced(linkedSetOf(ZonedDateTime.parse("2024-03-01T12:00:05+01:00[Europe/Paris]")))),
         )
     }

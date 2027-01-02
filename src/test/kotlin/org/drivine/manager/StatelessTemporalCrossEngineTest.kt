@@ -49,7 +49,7 @@ private fun verifyTemporal(gom: StatelessGraphObjectManager, pm: PersistenceMana
 
     // an instant exactly on a minute round-trips too: ISO text may drop zero seconds, and an Instant is not read without them
     val onTheMinute = java.time.Instant.parse("2040-01-01T00:00:00Z")
-    gom.save(base.copy(id = "minute", instant = onTheMinute, zoned = onTheMinute.atZone(java.time.ZoneId.of("UTC")), optional = onTheMinute))
+    gom.save(base.copy(id = "minute", instant = onTheMinute, zoned = onTheMinute.atZone(java.time.ZoneOffset.UTC), optional = onTheMinute))
     val minute = gom.load("minute", TemporalsNode::class.java)!!
     assertEquals(onTheMinute, minute.instant)
     assertEquals(onTheMinute, minute.optional)

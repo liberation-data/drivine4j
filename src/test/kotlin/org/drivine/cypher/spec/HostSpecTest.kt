@@ -9,6 +9,8 @@ import org.drivine.DrivineException
 import org.drivine.backend.sqlite.SqliteDataSource
 import org.drivine.backend.sqlite.SqliteFunctions
 import org.drivine.connection.CypherCompile
+import org.drivine.connection.DatabaseType
+import org.drivine.connection.FailChannel
 import org.drivine.connection.JacksonEncoder
 import org.drivine.cypher.api.CompileJson
 import org.drivine.cypher.api.Store
@@ -16,6 +18,7 @@ import org.drivine.cypher.json.CypherJson
 import org.drivine.cypher.json.TemporalValue
 import org.drivine.cypher.spec.CypherSpec.Companion.expanded
 import org.drivine.cypher.sql.CompiledCypher
+import org.drivine.cypher.sql.FailCode
 import org.drivine.cypher.sql.Temporal
 import org.drivine.cypher.sql.Temporals
 import org.drivine.cypher.store.LowerCopies
@@ -26,6 +29,10 @@ import org.drivine.mapper.JdbcResultMapper
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
+import org.neo4j.driver.exceptions.ClientException
+import org.neo4j.driver.exceptions.Neo4jException
+import org.sqlite.SQLiteErrorCode
+import org.sqlite.SQLiteException
 import java.lang.reflect.Proxy
 import java.sql.Connection
 import java.sql.ResultSet
@@ -47,7 +54,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -72,7 +81,28 @@ import kotlin.test.fail
  */
 class HostSpecTest {
 
-    data class Spec(val cases: List<Case> = emptyList())
+    data class Spec(
+        /**
+         * The fail channel (liberation-data/drivine-cypher-spec#1019): how a host reads the code a compiled statement's failure
+         * carries, and what it raises for it. Each of its parts is held alike to the module's and drivine4j's own ([failures]).
+         */
+        val failures: Failures,
+        val cases: List<Case> = emptyList(),
+    )
+
+    data class Failures(
+        val format: String,
+        val description: String,
+        val pattern: String,
+        val excludes: String,
+        val context: String,
+        val raises: String,
+        val adopters: String,
+        val codes: List<Code>,
+        val native: List<Map<String, Any?>>,
+    )
+
+    data class Code(val code: String, val name: String, val gqlStatus: String, val causes: List<String>, val neo4j: String?, val meaning: String)
 
     data class Case(
         val name: String,
@@ -95,8 +125,12 @@ class HostSpecTest {
          */
         val SHAPES = setOf(
             setOf("function", "args", "result"), setOf("function", "args", "error"), setOf("function", "ascending"), setOf("read", "value"), setOf("key", "result"),
-            setOf("write", "result"), setOf("write", "error"),
+            setOf("write", "result"), setOf("write", "error"), setOf("failure", "code"), setOf("failure", "code", "neo4j"),
         )
+        /** A failure step's keys: the store whose error it is, the carrier that raised it, and its text as the driver gives it. */
+        val FAILURE = setOf("store", "carrier", "text")
+        /** A `failures.native` entry's keys, beside its optional `note`, `neo4j` and `message`. */
+        val NATIVE = setOf("store", "error", "code")
         /** A write's keys: the store's left out of a step that is refused for it. */
         val WRITE = setOf("store", "value")
         /** A statement that writes, as a pair of a `write` step: whether it compiles on the store or is refused. */
@@ -106,7 +140,7 @@ class HostSpecTest {
         val TEMPORAL_CALL = Regex("""\b(?:date|localtime|time|localdatetime|datetime)\s*\(""", RegexOption.IGNORE_CASE)
         val READ = setOf("store", "nonFinite", "column")
         /** Drivine's functions, and `regexp`, which SQLite calls, as `regexp(pattern, text)`, for its operator `text REGEXP pattern`. */
-        val FUNCTION = Regex("drivine_[a-z_]+|regexp")
+        val FUNCTION = Regex("drivine_[a-z_0-9]+|regexp")
         val REGEXP_OPERATOR = Regex("""\bREGEXP\b""", RegexOption.IGNORE_CASE)
         /**
          * SQL's quoted texts and names. A quote inside one is written twice, so splits it into two that touch, each matched
@@ -142,11 +176,12 @@ class HostSpecTest {
         const val BLOB = "\$blob"
 
         /**
-         * The functions a library calls itself, and no compiled statement does: `drivine_host_version`, once on each connection,
-         * and `drivine_fts_words`, in a full-text index's catch-up before a search (liberation-data/drivine-cypher-spec#834).
+         * The functions no compiled statement calls: `drivine_host_version`, once on each connection, and `drivine_fts_words`, in
+         * a full-text index's catch-up before a search (liberation-data/drivine-cypher-spec#834), which a library calls itself; and
+         * `drivine_writes_1`, which a store's write floor calls in a trigger (liberation-data/drivine-cypher-spec#255).
          * Their steps pair nothing.
          */
-        val UNPAIRED = setOf("drivine_host_version", "drivine_fts_words")
+        val UNPAIRED = setOf("drivine_host_version", "drivine_fts_words", org.drivine.cypher.store.SqliteFunctions.WRITES_FUNCTION)
     }
 
     private val spec: Spec = ObjectMapper(YAMLFactory()).registerKotlinModule()
@@ -159,6 +194,52 @@ class HostSpecTest {
             val held = check(case)
             if (held.isNotEmpty()) println("HostSpecTest: held for layout 2, and failing as they should: ${held.joinToString("; ")}.")
         }
+    }
+
+    @Test
+    fun `the fail channel's pattern, context, codes and the stores' own errors are the module's and drivine4j's`() {
+        val failures = spec.failures
+        assertEquals(FailCode.PATTERN, failures.pattern)
+        assertEquals(FailCode.CONTEXT, failures.context)
+        assertEquals(
+            FailCode.entries.map { listOf(it.code, it.name, it.gqlStatus, it.causes, it.neo4j) },
+            failures.codes.map { listOf(it.code, it.name, it.gqlStatus, it.causes, it.neo4j) },
+            "failures.codes, in the module's order",
+        )
+        assertTrue(failures.codes.all { it.meaning.isNotBlank() })
+        val native = failures.native.map { entry ->
+            val keys = entry.keys - "note"
+            require(keys.containsAll(NATIVE) && (keys - NATIVE).all { it == "neo4j" || it == "message" }) { "native ${entry["error"]}: $keys" }
+            FailChannel.Native(
+                DatabaseType.valueOf((entry["store"] as String).uppercase()),
+                (entry["error"] as String).split(' '),
+                FailCode.entries.single { it.code == entry["code"] },
+                entry["neo4j"] as String?,
+                entry["message"] as String?,
+            )
+        }
+        assertEquals(native, FailChannel.NATIVE, "failures.native, entry by entry")
+        assertTrue(spec.cases.any { case -> case.steps.any { "failure" in it } }, "No failure step")
+    }
+
+    @Test
+    fun `a failure step of another shape, or whose text carries another code or error code, fails`() {
+        val pairs = mapOf("queries.yaml" to listOf("keys()"))
+        fun step(text: String, code: String?, store: String = "postgres", neo4j: String? = null) =
+            mapOf("failure" to mapOf("store" to store, "carrier" to "cast", "text" to text), "code" to code) + (neo4j?.let { mapOf("neo4j" to it) } ?: emptyMap())
+        check(case(step("x: \"25N13|y\"", "25N13"), pairs = pairs))
+        check(case(step("ERROR: division by zero", null), pairs = pairs))
+        check(case(step("[SQLITE_ERROR] SQL error or missing database (22012>22N28|/ by zero)", "22012>22N28", store = "sqlite"), pairs = pairs))
+        check(case(step("x: \"22003>22N03;Neo.ClientError.Statement.TypeError|y\"", "22003>22N03", neo4j = "Neo.ClientError.Statement.TypeError"), pairs = pairs))
+        check(case(step("ERROR: DRIVINE_NOT_HELD|y", "DRIVINE_NOT_HELD"), pairs = pairs))
+        assertContains(assertFails { check(case(step("25N13|y", "G1001"), pairs = pairs)) }.message!!, "step 1")
+        assertContains(assertFails { check(case(step("25N13|y", null), pairs = pairs)) }.message!!, "carries no code")
+        assertContains(assertFails { check(case(step("ERROR: y", "25N13"), pairs = pairs)) }.message!!, "raises Neo4j's error")
+        assertContains(assertFails { check(case(step("22003>22N03|y", "22003>22N03", neo4j = "Neo.ClientError.Statement.TypeError"), pairs = pairs)) }.message!!, "Neo4j's error code")
+        assertContains(assertFails { check(case(step("ERROR: DRIVINE_NOT_HELD|y", "25N13"), pairs = pairs)) }.message!!, "raises Neo4j's error")
+        val misspelt = mapOf("failure" to mapOf("store" to "postgres", "carier" to "cast", "text" to "25N13|y"), "code" to "25N13")
+        assertContains(assertFails { check(case(misspelt, pairs = pairs)) }.message!!, "a failure has the keys")
+        assertContains(assertFails { check(case(step("25N13|y", "25N13") - "code", pairs = pairs)) }.message!!, "a step has the keys")
     }
 
     @Test
@@ -347,6 +428,8 @@ class HostSpecTest {
                     key(step, where)
                 } else if ("write" in keys) {
                     write(step, where)
+                } else if ("failure" in keys) {
+                    failure(step, where)
                 } else if ((step["note"] as? String)?.contains(HELD) != true) {
                     function(connection, step, where)
                 } else {
@@ -437,6 +520,56 @@ class HostSpecTest {
         assertEquals(result, Temporals.key(kind, v), where)
         // The tag a value is written as carries the same key.
         assertEquals(result, ValueLayout.tagMap(kind, v)[ValueLayout.KEY], where)
+    }
+
+    /**
+     * The step's text, as its store's driver gives its error, raised by drivine4j as a statement compiled from Cypher that
+     * fails with it ([FailChannel.raised]): Neo4j's error of the step's `code`, its GQLSTATE, a cause for each of the code's causes
+     * and Neo4j's error code, the step's `neo4j` or else the code's; a [DrivineException] for Drivine's own code; and the error
+     * as it was where the step's `code` is null.
+     */
+    private fun failure(step: Map<String, Any?>, where: String) {
+        val failure = step["failure"] as Map<*, *>
+        require(failure.keys == FAILURE) { "$where: a failure has the keys $FAILURE, not ${failure.keys}" }
+        val code = step["code"]?.let { it as? String ?: throw IllegalArgumentException("$where: code is a text or null, not $it") }
+        val store = requireNotNull(DatabaseType.entries.find { it.name.equals(failure["store"] as String, ignoreCase = true) }) { "$where: no store ${failure["store"]}" }
+        val text = failure["text"] as String
+        // As each store's driver raises it: SQLite's with its result code, the others' as a SQLException of the text.
+        val error = if (store == DatabaseType.SQLITE) SQLiteException(text, SQLiteErrorCode.SQLITE_ERROR) else SQLException(text)
+        val raised = FailChannel.raised(error, store)
+        when (code) {
+            null -> assertEquals(null, raised, "$where: carries no code")
+            FailCode.DRIVINE_NOT_HELD.code -> {
+                assertTrue(raised is DrivineException && raised !is Neo4jException, "$where: Drivine's own code raises a DrivineException, not $raised")
+                assertEquals(null, step["neo4j"], "$where: Drivine's own code carries no error code of Neo4j's")
+                message(text, code, raised.message!!.removePrefix(FailChannel.NOT_HELD), where)
+            }
+            else -> {
+                val entry = requireNotNull(FailCode.entries.find { it.code == code }) { "$where: $code is none of the module's codes" }
+                val top = assertIs<ClientException>(raised, "$where: raises Neo4j's error")
+                assertEquals(entry.gqlStatus, top.gqlStatus(), where)
+                assertEquals(entry.causes, generateSequence(top.gqlCause().orElse(null)) { it.gqlCause().orElse(null) }.map { it.gqlStatus() }.toList(), "$where: its causes")
+                assertEquals(step["neo4j"] as String? ?: entry.neo4j, top.code(), "$where: Neo4j's error code")
+                assertSame(error, generateSequence<Throwable>(top) { it.cause }.last(), "$where: the store's error beneath Neo4j's")
+                message(text, code, top.message!!, where)
+            }
+        }
+    }
+
+    /**
+     * [message], raised for a failure step's [text] that carries [code], is the text after the code's bar, exactly: on its line
+     * after it only the quote and the brackets the carrier's words before the code opened, which close around it, and the
+     * store's context. Neither a character of the message's own, a closing bracket among them, is taken off, nor one of the
+     * carrier's left on.
+     */
+    private fun message(text: String, code: String, message: String, where: String) {
+        val bar = requireNotNull(Regex(Regex.escape(code) + """(?:;Neo\.[A-Za-z.]+)?\|""").find(text)) { "$where: no $code| in $text" }
+        val before = text.substring(0, bar.range.first)
+        val after = text.substring(bar.range.last + 1)
+        assertTrue(after.startsWith(message), "$where: the message, $message, is the text after the bar, $after")
+        val left = FailCode.beforeContext(after.removePrefix(message).substringBefore('\n')).trimEnd()
+        val closing = "\"".repeat(before.count { it == '"' } % 2) + ")".repeat(before.count { it == '(' } - before.count { it == ')' })
+        assertEquals(closing, left, "$where: what the message, $message, leaves of its line")
     }
 
     /**
