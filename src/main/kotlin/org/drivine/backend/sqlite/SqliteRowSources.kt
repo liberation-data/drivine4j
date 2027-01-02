@@ -105,28 +105,45 @@ internal class SqliteRowSources(private val graph: SqliteGraph, private val scop
      * starts from, a relationship at a time, with the relationships it has taken so far, none of which
      * it takes again. A node reached by several ways is a row for each. SQLite has no arrays, so the
      * relationships taken are the text of their ids, each between commas, which a step looks in.
+     *
+     * Its joins are `CROSS JOIN`s, which SQLite keeps in the order written: each step a search of the
+     * relationship table's index on the node it reached (a step either way two, one on each index), each
+     * node reached a lookup of its `nid`. With no statistics, as on any store Drivine makes, SQLite
+     * guessed the walk's rows many and read it the other way round: every node of the label, or every
+     * relationship of the type through an automatic index built for the statement, so a cascading delete
+     * read the whole store however small its tree
+     * (drivine4j#1039). The walk always starts from the relationships of its anchor, or of the type where
+     * it has none, so reading it first is never the worse order.
      */
     private fun walk(anchor: Anchor?, step: Step, alias: String, where: List<String>, extra: List<Pair<String, String>>): RowSource {
         val walk = scope.row("walk")
         val type = SqliteSql.literal(step.type)
         val first = Ends.of(step.direction, "e")
-        val next = Ends.of(step.direction, "e")
-        val text = listOf(
+        // A step either way is a step out and a step in, each of which searches its own index: the edge table read
+        // both ways round as one derived table, which a step's node can't be pushed into, is read whole at each step.
+        // A relationship from a node to itself is taken out only, as edges() takes it once.
+        val ways = if (step.direction == Direction.UNDIRECTED) listOf(Direction.OUTGOING to "", Direction.INCOMING to " AND e.src <> e.dst") else listOf(step.direction to "")
+        val text = (listOf(
             "WITH RECURSIVE $walk (src, nid, depth, eids) AS (",
             "    SELECT ${first.near}, ${first.far}, 1, ',' || e.eid || ','",
             "    FROM ${edges(step.direction, "e")}",
             "    WHERE e.type = $type${anchor?.let { " AND ${it.test(first.near)}" }.orEmpty()}",
-            "    UNION ALL",
-            "    SELECT w.src, ${next.far}, w.depth + 1, w.eids || e.eid || ','",
-            "    FROM $walk w JOIN ${edges(step.direction, "e")} ON ${next.near} = w.nid",
-            "    WHERE e.type = $type AND w.depth < ${step.maxDepth} AND instr(w.eids, ',' || e.eid || ',') = 0",
+        ) + ways.flatMap { (direction, loop) ->
+            val next = Ends.of(direction, "e")
+            listOf(
+                "    UNION ALL",
+                "    SELECT w.src, ${next.far}, w.depth + 1, w.eids || e.eid || ','",
+                "    FROM $walk w CROSS JOIN ${edges(direction, "e")} ON ${next.near} = w.nid",
+                "    WHERE e.type = $type AND w.depth < ${step.maxDepth} AND instr(w.eids, ',' || e.eid || ',') = 0$loop",
+            )
+        } + listOf(
             ")",
             Query(
                 (listOf("w.src") + SqliteSql.NODE_COLUMNS.map { "$alias.$it" } + extra.map { (name, expression) -> "$expression AS $name" }).joinToString(", "),
-                Joined("$walk w\nJOIN ${graph.nodes} $alias ON $alias.nid = w.nid"),
+                Joined("$walk w\nCROSS JOIN ${graph.nodes} $alias ON $alias.nid = w.nid"),
                 listOfNotNull("w.depth >= ${step.minDepth}", SqliteSql.hasLabels(alias, step.labels)) + where,
             ).text(),
-        ).joinToString("\n")
+        )).joinToString("\n")
         return Derived(text, alias)
     }
 
